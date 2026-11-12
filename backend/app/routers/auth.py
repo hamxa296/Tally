@@ -1,0 +1,70 @@
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.deps import current_user
+from app.models import User
+from app.schemas import Credentials, DeleteAccountIn, RegisterIn, TokenOut, UserOut, UserPatch
+from app.security import create_token, hash_password, login_limiter, verify_password
+from app.services import ledger
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/register", response_model=TokenOut, status_code=201)
+def register(body: RegisterIn, db: Session = Depends(get_db)):
+    email = body.email.lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+    with ledger.atomic(db):
+        user = User(email=email, password_hash=hash_password(body.password), full_name=body.full_name)
+        db.add(user)
+        db.flush()
+        ledger.ensure_system_pots(db, user.id)
+    return TokenOut(access_token=create_token(user.id))
+
+
+@router.post("/login", response_model=TokenOut)
+def login(body: Credentials, request: Request, db: Session = Depends(get_db)):
+    client = request.client.host if request.client else "unknown"
+    if not login_limiter.allow(client):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-in attempts. Try again later.")
+    user = db.scalar(select(User).where(User.email == body.email.lower()))
+    if user is None or not verify_password(body.password, user.password_hash):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
+    return TokenOut(access_token=create_token(user.id))
+
+
+@router.post("/refresh", response_model=TokenOut)
+def refresh(user: User = Depends(current_user)):
+    """Clients call this on use, so a session only expires after 7 days of inactivity (REQ-AUTH-03)."""
+    return TokenOut(access_token=create_token(user.id))
+
+
+def _user_out(u: User) -> UserOut:
+    return UserOut(id=u.id, email=u.email, full_name=u.full_name, llm_opt_in=u.llm_opt_in,
+                   security_discards=u.security_discards or 0)
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: User = Depends(current_user)):
+    return _user_out(user)
+
+
+@router.patch("/me", response_model=UserOut)
+def update_me(body: UserPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    with ledger.atomic(db):
+        if body.full_name is not None:
+            user.full_name = body.full_name.strip() or None
+        if body.llm_opt_in is not None:
+            user.llm_opt_in = body.llm_opt_in
+    return _user_out(user)
+
+
+@router.delete("/me", status_code=204)
+def delete_me(body: DeleteAccountIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Permanently delete the account and all data (REQ-AUTH-05)."""
+    if body.confirm != "DELETE":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Type "DELETE" to confirm')
+    ledger.delete_user(db, user.id)

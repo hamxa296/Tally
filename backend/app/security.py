@@ -1,0 +1,65 @@
+"""Password hashing, session tokens and a simple sign-in rate limiter (SRS 4.1)."""
+import time
+from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
+
+import bcrypt
+import jwt
+
+from app.config import get_settings
+
+ALGORITHM = "HS256"
+
+
+def hash_password(password: str) -> str:
+    # bcrypt only uses the first 72 bytes; truncate explicitly so long passwords don't error.
+    return bcrypt.hashpw(password.encode()[:72], bcrypt.gensalt()).decode()
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode()[:72], hashed.encode())
+    except ValueError:
+        return False
+
+
+def create_token(user_id: int) -> str:
+    s = get_settings()
+    now = datetime.now(timezone.utc)
+    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(days=s.session_days)}
+    return jwt.encode(payload, s.secret_key, algorithm=ALGORITHM)
+
+
+def decode_token(token: str) -> int | None:
+    try:
+        payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGORITHM])
+        return int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+
+
+class RateLimiter:
+    """In-memory limiter: max `limit` attempts per `window` seconds per key (REQ-AUTH-06).
+
+    Fine for a single backend instance; swap for Redis if we ever run several.
+    """
+
+    def __init__(self, limit: int = 10, window: int = 15 * 60):
+        self.limit, self.window = limit, window
+        self.hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        q = self.hits[key]
+        while q and now - q[0] > self.window:
+            q.popleft()
+        if len(q) >= self.limit:
+            return False
+        q.append(now)
+        return True
+
+    def reset(self) -> None:
+        self.hits.clear()
+
+
+login_limiter = RateLimiter()

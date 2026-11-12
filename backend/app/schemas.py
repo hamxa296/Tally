@@ -1,0 +1,278 @@
+"""API request/response models. Money crosses the API as PKR strings ("249.50"), never floats."""
+from datetime import datetime
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from typing import Literal
+
+from app.models import AccountKind, CounterpartyKind, Direction, Intent, PotKind, ReviewReason, TxnStatus
+
+Institution = Literal["meezan", "nayapay", "askari", "other"]
+from app.money import MoneyError, to_paisa
+
+
+def _paisa(v) -> int:
+    try:
+        p = to_paisa(v)
+    except MoneyError as exc:
+        raise ValueError(str(exc)) from exc
+    return p
+
+
+class _Positive(BaseModel):
+    amount: str = Field(examples=["249.50"])
+
+    @field_validator("amount")
+    @classmethod
+    def _check(cls, v):
+        if _paisa(v) <= 0:
+            raise ValueError("Amount must be greater than zero")
+        return v
+
+    @property
+    def paisa(self) -> int:
+        return to_paisa(self.amount)
+
+
+# ---- auth
+class Credentials(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=200)
+
+
+class RegisterIn(Credentials):
+    full_name: str | None = Field(default=None, max_length=120,
+                                  description="Your name as banks show it; used to spot transfers to yourself")
+
+
+class UserPatch(BaseModel):
+    full_name: str | None = Field(default=None, max_length=120)
+    llm_opt_in: bool | None = None
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    full_name: str | None
+    llm_opt_in: bool
+    security_discards: int
+
+
+class DeleteAccountIn(BaseModel):
+    confirm: str = Field(description='Must be exactly "DELETE"')
+
+
+# ---- accounts & pots
+class AccountIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    kind: AccountKind
+    opening_balance: str = "0"
+    identifier: str | None = Field(default=None, max_length=20, description="e.g. last 4 digits, used to match alerts")
+    institution: Institution | None = Field(default=None, description="Set this to receive that bank's email alerts")
+    as_of: datetime | None = None
+
+    @field_validator("opening_balance")
+    @classmethod
+    def _ob(cls, v):
+        if _paisa(v) < 0:
+            raise ValueError("Opening balance cannot be negative")
+        return v
+
+
+class AccountOut(BaseModel):
+    id: int
+    name: str
+    kind: AccountKind
+    identifier: str | None
+    institution: str | None
+    archived: bool
+    balance: str
+
+
+class PotIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    protected: bool = False
+
+
+class PotPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    protected: bool | None = None
+    archived: bool | None = None
+
+
+class PotOut(BaseModel):
+    id: int
+    name: str
+    kind: PotKind
+    protected: bool
+    archived: bool
+    balance: str
+
+
+class SummaryOut(BaseModel):
+    combined_balance: str
+    reserved: str      # in protected pots
+    available: str     # in unprotected user pots + Unallocated
+    pending: str       # waiting for review
+    review_items: int
+
+
+# ---- money movements
+class TransferIn(_Positive):
+    from_account: int
+    to_account: int
+    operation_id: str | None = Field(default=None, max_length=64)
+    memo: str | None = Field(default=None, max_length=300)
+
+
+class ReallocationIn(_Positive):
+    from_pot: int
+    to_pot: int
+    confirm_protected: bool = False
+    operation_id: str | None = Field(default=None, max_length=64)
+
+
+class EntryOut(BaseModel):
+    id: int
+    kind: str
+    memo: str | None
+    effective_at: datetime
+
+
+class TransactionIn(_Positive):
+    account_id: int
+    direction: Direction
+    occurred_at: datetime
+    counterparty: str | None = Field(default=None, max_length=200)
+    external_ref: str | None = Field(default=None, max_length=100)
+    operation_id: str | None = Field(default=None, max_length=64)
+
+
+class TransactionOut(BaseModel):
+    id: int
+    account_id: int
+    amount: str
+    direction: Direction
+    occurred_at: datetime
+    counterparty: str | None
+    source: str
+    status: TxnStatus
+    intent: Intent | None
+    pot_id: int | None
+    fee: str
+    category: str | None
+    counterparty_id: int | None
+    related_txn_id: int | None
+
+
+class TransactionCreated(BaseModel):
+    transaction: TransactionOut
+    duplicate: bool
+
+
+class AssignIn(BaseModel):
+    intent: Intent
+    pot_id: int | None = None
+    operation_id: str | None = Field(default=None, max_length=64)
+
+
+class ImportRecord(BaseModel):
+    """One normalised record (from JSON import or a parsed CSV row/alert)."""
+    amount: str | None = None
+    direction: Direction | None = None
+    account: str | None = Field(default=None, description="Account identifier (e.g. last 4 digits) or exact name")
+    occurred_at: datetime | None = None
+    counterparty: str | None = None
+    reference: str | None = None
+
+
+class ImportIn(BaseModel):
+    records: list[ImportRecord] = Field(max_length=1000)
+
+
+class ImportResult(BaseModel):
+    posted: int
+    duplicates: int
+    sent_to_review: int
+    transaction_ids: list[int]
+
+
+class ReviewOut(BaseModel):
+    id: int
+    reason: ReviewReason
+    detail: str | None
+    created_at: datetime
+
+
+# ---- previews & reconciliation
+class SpendPreviewOut(BaseModel):
+    pot_id: int
+    pot_balance: str
+    pot_balance_after: str
+    available_total: str
+    protected: bool
+    fits_in_pot: bool
+
+
+class ReconcileIn(BaseModel):
+    account_id: int
+    confirmed_balance: str
+    as_of: datetime | None = None
+    adjust: bool = False
+
+    @field_validator("confirmed_balance")
+    @classmethod
+    def _cb(cls, v):
+        _paisa(v)
+        return v
+
+
+class ReconcileOut(BaseModel):
+    id: int
+    account_id: int
+    as_of: datetime
+    confirmed_balance: str
+    recorded_balance: str
+    difference: str
+    adjusted: bool
+
+
+# ---- email alerts & counterparties
+class EmailIn(BaseModel):
+    sender: str = Field(max_length=320, examples=["service@nayapay.com"])
+    subject: str = Field(default="", max_length=500)
+    body: str = Field(max_length=200_000, description="Plain text or HTML of the alert email")
+
+
+class EmailResult(BaseModel):
+    outcome: str
+    detail: str | None
+    transaction_id: int | None
+    paired_with: int | None
+
+
+class CounterpartyOut(BaseModel):
+    id: int
+    display_name: str
+    kind: CounterpartyKind
+    institution: str | None
+    account_last_digits: str | None
+    is_self: bool
+    notes: str | None
+    transactions: int
+
+
+class CounterpartyPatch(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=200)
+    kind: CounterpartyKind | None = None
+    is_self: bool | None = None
+    notes: str | None = Field(default=None, max_length=300)
+
+
+class MergeIn(BaseModel):
+    merge_id: int = Field(description="This counterparty is merged into the one in the URL and removed")
