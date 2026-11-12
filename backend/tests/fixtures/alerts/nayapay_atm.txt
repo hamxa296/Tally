@@ -1,0 +1,19 @@
+From: service@nayapay.com
+Subject: Cash withdrawal of Rs. 535 🏧
+
+NayaPay Email
+| Cha-Ching! You withdrew Rs. 535 🎉 |
+| Hi Test! |
+| You withdrew Rs. 535 using your NayaPay Visa debit card (●●●●4444) at Bank Al Habib ATM RAWALPINDI PK Pakistan! |
+| | Cash Withdrawal Bank Al Habib ATM 03 Nov 2026, 04:58 PM | - Rs. 535 |
+| AMOUNT DETAILS |
+| Amount Withdrawn | Rs. 500 |
+| Service Fee (Incl. Tax) | Rs. 35 |
+| Total Amount | Rs. 535 |
+| TRANSACTION DETAILS |
+| Transaction ID | 000004 |
+| ADDITIONAL INFORMATION |
+| Card | Visa ●●●●4444 |
+| Bank Name | Bank Al Habib |
+| ATM Location | RAWALPINDI PK |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |

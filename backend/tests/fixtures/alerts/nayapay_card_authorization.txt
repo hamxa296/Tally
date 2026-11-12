@@ -1,0 +1,5 @@
+From: service@nayapay.com
+Subject: Card Authorization
+
+Hi Test! You have authorized CLOUDFLARE +18889935273 US on Visa Virtual-5555. If you did not provide your card details to this merchant, please contact them immediately to remove your card information.
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |

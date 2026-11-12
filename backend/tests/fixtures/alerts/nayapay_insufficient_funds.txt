@@ -1,0 +1,5 @@
+From: service@nayapay.com
+Subject: POS transaction of Rs.480 at GHULAM ISHAQ KHAN IN SWABI PK failed
+
+Add funds to keep NayaPay-ments rolling. Hi Test! Your POS transaction of Rs. 480 at GHULAM ISHAQ KHAN IN SWABI PK failed because of insufficient funds in your wallet.
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |

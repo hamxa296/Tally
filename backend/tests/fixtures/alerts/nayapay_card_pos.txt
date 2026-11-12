@@ -1,0 +1,20 @@
+From: service@nayapay.com
+Subject: You spent Rs. 200 at GHULAM ISHAQ KHAN IN SWABI PK 💳
+
+NayaPay Email
+| Your transaction was successful |
+| | GHULAM ISHAQ KHAN IN SWABI PK POS Transaction 11 Nov 2026, 11:16 AM | - Rs. 200 |
+| AMOUNT DETAILS |
+| Amount Paid | Rs. 200 |
+| Service Fee (Incl. Tax) | Rs. 0 |
+| Total Amount | Rs. 200 |
+| TRANSACTION DETAILS |
+| Transaction ID | 000001 |
+| ADDITIONAL INFORMATION |
+| Card | Visa ●●●●4444 |
+| Type of Transaction | PAN auto entry via ICC read from contactless Interface Terminal does not have PIN entry capability. |
+| Acquiring Bank | - |
+| Merchant Category | Colleges, Universities, Professional Schools, and Junior Colleges |
+| Merchant Details | GHULAM ISHAQ KHAN IN SWABI PK |
+| Merchant UIC | 0000000000000 |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |

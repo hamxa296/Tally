@@ -1,0 +1,19 @@
+From: service@nayapay.com
+Subject: You spent Rs. 5,252.88 at APPLE.COM/BILL ITUNES.COM IE 💳
+
+NayaPay Email
+| Your online transaction was successful |
+| | APPLE.COM/BILL ITUNES.COM IE Online Transaction 08 Nov 2026, 12:54 PM | - Rs. 5,252.88 |
+| AMOUNT DETAILS |
+| Transaction Amount | Rs. 4,900 |
+| Int. Transaction Fees | Rs. 69.19 |
+| SST on Int. Transaction Fees | Rs. 10.38 |
+| FX Settlement Costs | Rs. 273.31 |
+| Total Amount | Rs. 5,252.88 |
+| TRANSACTION DETAILS |
+| Transaction ID | 000002 |
+| ADDITIONAL INFORMATION |
+| Card | Visa ●●●●5555 |
+| Merchant Category | Digital Goods - Large Digital Goods Merchant |
+| Merchant Details | APPLE.COM/BILL ITUNES.COM IE |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |
