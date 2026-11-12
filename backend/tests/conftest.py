@@ -1,0 +1,47 @@
+import os
+
+os.environ.setdefault("TALLY_DATABASE_URL", "sqlite://")
+os.environ.setdefault("TALLY_SECRET_KEY", "test-secret-key-that-is-at-least-32-bytes")
+
+import pytest
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from sqlalchemy import create_engine, event
+
+from app.db import Base
+from app.models import User
+from app.services import ledger
+
+
+@pytest.fixture()
+def engine():
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+
+    @event.listens_for(eng, "connect")
+    def _fk(dbapi_conn, _):
+        dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
+    Base.metadata.create_all(eng)
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture()
+def db(engine):
+    session = sessionmaker(bind=engine, expire_on_commit=False)()
+    yield session
+    session.close()
+
+
+def make_user(db, email="a@example.com"):
+    u = User(email=email, password_hash="x")
+    db.add(u)
+    db.flush()
+    ledger.ensure_system_pots(db, u.id)
+    db.commit()
+    return u
+
+
+@pytest.fixture()
+def user(db):
+    return make_user(db)
