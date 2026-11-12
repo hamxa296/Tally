@@ -1,0 +1,18 @@
+From: service@nayapay.com
+Subject: Refund for your transaction at MCDONALDS RESTAURANT
+
+NayaPay Email
+| Transaction failed, amount refunded! ✅ |
+| You have received a refund on NayaPay. |
+| | MCDONALDS RESTAURANT Full Refund 30 Jun 2026, 10:00 AM | Rs. 10 |
+| AMOUNT DETAILS |
+| Total amount refunded | Rs. 10 |
+| TRANSACTION DETAILS |
+| Reference Transaction Date | 21 Jun 2026 |
+| Refund Transaction ID | aaaa0000000000000000008 |
+| Refund Transaction Time | 30 Jun 2026, 10:00 AM |
+| ADDITIONAL INFORMATION |
+| Card | Visa ●●●●5555 |
+| Merchant Category | Fast Food Restaurants |
+| Merchant Details | MCDONALDS RESTAURANT |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |

@@ -1,0 +1,19 @@
+From: service@nayapay.com
+Subject: You got Rs. 3,584 from Test User 🎉
+
+NayaPay Email
+| Cha-Ching! |
+| | Test User Meezan-1111 11 Nov 2026, 06:09 PM | Rs. 3,584 |
+| AMOUNT DETAILS |
+| Amount Received | Rs. 3,584 |
+| Service Fee (Incl. Tax) | Rs. 0 |
+| Total Amount | Rs. 3,584 |
+| TRANSACTION DETAILS |
+| Transaction ID | AMEZNPKKA00300000000000000000000001 |
+| ADDITIONAL INFORMATION |
+| Source Acc. Title | Test User |
+| Source Bank | Meezan Bank |
+| Raast ID / IBAN | ●●●●1111 |
+| Destination Acc. Title | Test User |
+| Channel | Raast |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |

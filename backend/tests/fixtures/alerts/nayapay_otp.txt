@@ -1,0 +1,5 @@
+From: service@nayapay.com
+Subject: Your OTP to login without password
+
+Hi Test! We received a request to generate a One Time PIN (OTP) for logging in without password. Please enter the following One Time PIN in the NayaPay app to proceed: 000000 This OTP is valid for 5 minutes.
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |

@@ -1,0 +1,18 @@
+From: service@nayapay.com
+Subject: You spent Rs. 150 at CAMPUS GENERAL STORE 📱
+
+NayaPay Email
+| Your retail transaction was successful |
+| | CAMPUS GENERAL STORE Retail Transaction 11 Nov 2026, 11:29 AM | - Rs. 150 |
+| AMOUNT DETAILS |
+| Transaction Amount | Rs. 150 |
+| Service Fee (Incl. Tax) | Rs. 0 |
+| Total Amount | Rs. 150 |
+| TRANSACTION DETAILS |
+| Transaction ID | aaaa0000000000000000003 |
+| ADDITIONAL INFORMATION |
+| Type of Transaction | Retail |
+| Merchant Category | Grocery Stores and Supermarkets |
+| Merchant Details | CAMPUS GENERAL STORE |
+| Channel | Raast |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |
