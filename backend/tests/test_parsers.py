@@ -1,0 +1,166 @@
+"""Parsers against redacted real alert emails (DOC-01 Meezan, DOC-02 NayaPay, DOC-03 Askari)."""
+from datetime import datetime
+
+import pytest
+
+from app.models import CounterpartyKind, Direction
+from app.parsers import Ignored, ParsedAlert, Sensitive, parse_alert
+from app.parsers.base import PKT, html_to_text
+from tests.alerts import load
+
+
+def parse(name):
+    return parse_alert(*load(name))
+
+
+def t(y, mo, d, h, mi, s=0):
+    return datetime(y, mo, d, h, mi, s, tzinfo=PKT)
+
+
+# ---------------------------------------------------------------- Meezan
+def test_meezan_debit():
+    a = parse("meezan_debit")
+    assert isinstance(a, ParsedAlert)
+    assert (a.institution, a.kind, a.direction, a.amount, a.fee) == ("meezan", "sent", Direction.debit, 358_400, 0)
+    assert a.account_last_digits == "1111"
+    assert a.counterparty.name == "T.USER"
+    assert a.occurred_at == t(2026, 11, 11, 18, 9)
+
+
+def test_meezan_debit_without_subject_includes_fee():
+    a = parse("meezan_debit_nosubject_fee")
+    assert a.amount == 307_300 and a.fee == 300  # 3,070 sent + Rs 3 fee
+    assert a.counterparty.name == "TEST USER" and a.counterparty.institution == "Askari Bank"
+
+
+def test_meezan_credit_sender_is_in_beneficiary_field():
+    a = parse("meezan_credit")
+    assert a.direction == Direction.credit and a.amount == 3_500_000
+    assert a.counterparty.name == "A.KHAN" and a.counterparty.institution == "Askari Bank"
+
+
+def test_meezan_short_debit_has_no_counterparty():
+    a = parse("meezan_debit_short")
+    assert a.amount == 130_000 and a.counterparty is None and a.occurred_at == t(2026, 10, 21, 18, 18)
+
+
+def test_meezan_login_ignored():
+    assert isinstance(parse("meezan_login"), Ignored)
+
+
+# ---------------------------------------------------------------- NayaPay
+def test_nayapay_sent_captures_recipient():
+    a = parse("nayapay_sent")
+    assert (a.kind, a.direction, a.amount) == ("sent", Direction.debit, 300_000)
+    assert (a.counterparty.name, a.counterparty.institution, a.counterparty.last_digits) == (
+        "Bilal Ahmed", "SadaPay", "2222")
+    assert a.reference == "aaaa0000000000000000001"
+    assert a.occurred_at == t(2026, 11, 12, 10, 10)
+
+
+def test_nayapay_received_captures_sender():
+    a = parse("nayapay_received_from_meezan_self")
+    assert (a.kind, a.direction, a.amount) == ("received", Direction.credit, 358_400)
+    assert (a.counterparty.name, a.counterparty.institution, a.counterparty.last_digits) == (
+        "Test User", "Meezan Bank", "1111")
+
+
+def test_nayapay_card_spend_has_merchant_category_and_card():
+    a = parse("nayapay_card_pos")
+    assert (a.kind, a.amount, a.card_last_digits) == ("card", 20_000, "4444")
+    assert a.counterparty.kind == CounterpartyKind.merchant
+    assert a.counterparty.name == "GHULAM ISHAQ KHAN IN SWABI PK"
+    assert a.category.startswith("Colleges")
+
+
+def test_nayapay_fx_fees_are_separated():
+    a = parse("nayapay_card_online_fx")
+    assert a.amount == 525_288 and a.fee == 35_288  # 5,252.88 total, 4,900 principal
+
+
+def test_nayapay_retail_qr():
+    a = parse("nayapay_retail_qr")
+    assert (a.kind, a.amount, a.counterparty.name, a.category) == (
+        "retail", 15_000, "CAMPUS GENERAL STORE", "Grocery Stores and Supermarkets")
+
+
+def test_nayapay_atm_fee():
+    a = parse("nayapay_atm")
+    assert (a.kind, a.amount, a.fee) == ("atm", 53_500, 3_500)
+    assert a.counterparty.kind == CounterpartyKind.service
+
+
+def test_nayapay_topup_does_not_keep_phone_number():
+    a = parse("nayapay_topup")
+    assert a.kind == "topup" and a.counterparty.name == "Zong top-up"
+    assert "0300" not in repr(a)
+
+
+def test_nayapay_reversal_links_to_original():
+    a = parse("nayapay_sent_then_reversed_2")
+    assert (a.kind, a.direction, a.amount) == ("reversal", Direction.credit, 100_000)
+    assert a.related_reference == "aaaa0000000000000000006"
+    assert a.reference == "M0000000007"
+
+
+def test_nayapay_refund_uses_refund_time():
+    a = parse("nayapay_refund")
+    assert (a.kind, a.direction, a.amount) == ("refund", Direction.credit, 1_000)
+    assert a.counterparty.name == "MCDONALDS RESTAURANT"
+
+
+@pytest.mark.parametrize("name", ["nayapay_card_authorization", "nayapay_insufficient_funds", "askari_login"])
+def test_non_money_emails_ignored(name):
+    assert isinstance(parse(name), Ignored)
+
+
+@pytest.mark.parametrize("name", ["nayapay_otp", "meezan_otp", "askari_account_opening_credentials"])
+def test_secrets_are_flagged_sensitive(name):
+    assert isinstance(parse(name), Sensitive)
+
+
+def test_normal_nayapay_footer_is_not_treated_as_sensitive():
+    assert isinstance(parse("nayapay_sent"), ParsedAlert)
+
+
+# ---------------------------------------------------------------- Askari
+def test_askari_raast_transfer():
+    a = parse("askari_raast_to_nayapay_self")
+    assert (a.institution, a.direction, a.amount) == ("askari", Direction.debit, 50_000)
+    assert a.account_last_digits == "6666"
+    assert (a.counterparty.name, a.counterparty.institution, a.counterparty.last_digits) == (
+        "TEST USER", "NAYAPAY", "7777")
+    assert a.reference == "000000000001"
+    assert a.occurred_at == t(2026, 11, 7, 22, 42, 8)
+
+
+# ---------------------------------------------------------------- misc
+def test_unknown_sender_returns_none():
+    assert parse_alert("promo@shop.com", "Sale!", "Rs. 500 off") is None
+
+
+def test_html_tables_become_parseable_text():
+    html = ("<table><tr><td>Amount Sent</td><td>Rs. 3,000</td></tr>"
+            "<tr><td>Destination Acc. Title</td><td>Bilal Ahmed</td></tr></table>")
+    text = html_to_text(html)
+    assert "Amount Sent | Rs. 3,000" in " ".join(text.split())
+
+
+@pytest.mark.parametrize("sender", ["askari.dobapp@askaribank.com.pk", "dobc@askaribank.com.pk",
+                                    "updates@askaribank.com.pk", "communications@info.meezanbank.com",
+                                    "no-reply@meezanbank.com.evil.com", "service@nayapay.com.pk", "nayapay@gmail.com"])
+def test_only_exact_transaction_senders_are_accepted(sender):
+    """Same bank, different address (or look-alike domains) -> not processed at all."""
+    _, subject, body = load("nayapay_sent")
+    assert parse_alert(sender, subject, body) is None
+
+
+def test_display_name_sender_format():
+    _, subject, body = load("nayapay_sent")
+    assert isinstance(parse_alert("NayaPay <service@nayapay.com>", subject, body), ParsedAlert)
+
+
+@pytest.mark.parametrize("subject", ["Your card is frozen", "Welcome to NayaPay!", "Important update", "Hello"])
+def test_unknown_subjects_from_shared_sender_are_ignored(subject):
+    _, _, body = load("nayapay_sent")
+    assert not isinstance(parse_alert("service@nayapay.com", subject, body), ParsedAlert)
