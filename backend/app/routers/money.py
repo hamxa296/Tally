@@ -1,0 +1,110 @@
+"""Accounts, pots, transfers, reallocations, summaries, previews and reconciliation."""
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.deps import current_user
+from app.models import Account, Pot, PotKind, ReviewItem, User
+from app.money import to_paisa, to_pkr
+from app.schemas import (
+    AccountIn, AccountOut, EntryOut, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
+    SpendPreviewOut, SummaryOut, TransferIn,
+)
+from app.services import ledger
+
+router = APIRouter(tags=["money"])
+
+
+def _entry(e) -> EntryOut:
+    return EntryOut(id=e.id, kind=e.kind.value, memo=e.memo, effective_at=e.effective_at)
+
+
+@router.get("/accounts", response_model=list[AccountOut])
+def list_accounts(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    b = ledger.balances(db, user.id)
+    rows = db.scalars(select(Account).where(Account.user_id == user.id).order_by(Account.id))
+    return [AccountOut(id=a.id, name=a.name, kind=a.kind, identifier=a.identifier, institution=a.institution,
+                       archived=a.archived, balance=to_pkr(b.accounts.get(a.id, 0))) for a in rows]
+
+
+@router.post("/accounts", response_model=AccountOut, status_code=201)
+def create_account(body: AccountIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    a = ledger.create_account(db, user.id, body.name, body.kind, to_paisa(body.opening_balance),
+                              identifier=body.identifier, institution=body.institution, as_of=body.as_of)
+    return AccountOut(id=a.id, name=a.name, kind=a.kind, identifier=a.identifier, institution=a.institution,
+                      archived=a.archived,
+                      balance=to_pkr(to_paisa(body.opening_balance)))
+
+
+def _pot_out(p: Pot, bal: int) -> PotOut:
+    return PotOut(id=p.id, name=p.name, kind=p.kind, protected=p.protected, archived=p.archived, balance=to_pkr(bal))
+
+
+@router.get("/pots", response_model=list[PotOut])
+def list_pots(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    b = ledger.balances(db, user.id)
+    rows = db.scalars(select(Pot).where(Pot.user_id == user.id).order_by(Pot.id))
+    return [_pot_out(p, b.pots.get(p.id, 0)) for p in rows]
+
+
+@router.post("/pots", response_model=PotOut, status_code=201)
+def create_pot(body: PotIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _pot_out(ledger.create_pot(db, user.id, body.name, body.protected), 0)
+
+
+@router.patch("/pots/{pot_id}", response_model=PotOut)
+def update_pot(pot_id: int, body: PotPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = ledger.update_pot(db, user.id, pot_id, name=body.name, protected=body.protected, archived=body.archived)
+    return _pot_out(p, ledger.balances(db, user.id).pots.get(p.id, 0))
+
+
+@router.get("/summary", response_model=SummaryOut)
+def summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Combined, reserved and available funds for the dashboard (REQ-AFF-03)."""
+    b = ledger.balances(db, user.id)
+    pots = {p.id: p for p in db.scalars(select(Pot).where(Pot.user_id == user.id))}
+    reserved = sum(v for pid, v in b.pots.items() if pots[pid].protected)
+    pending = sum(v for pid, v in b.pots.items() if pots[pid].kind == PotKind.pending)
+    open_reviews = db.scalar(select(func.count()).select_from(ReviewItem).where(
+        ReviewItem.user_id == user.id, ReviewItem.resolved.is_(False)))
+    return SummaryOut(combined_balance=to_pkr(b.total_accounts), reserved=to_pkr(reserved),
+                      available=to_pkr(b.total_pots - reserved - pending), pending=to_pkr(pending),
+                      review_items=open_reviews)
+
+
+@router.post("/transfers", response_model=EntryOut, status_code=201)
+def transfer(body: TransferIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _entry(ledger.transfer(db, user.id, body.from_account, body.to_account, body.paisa,
+                                  operation_id=body.operation_id, memo=body.memo))
+
+
+@router.post("/reallocations", response_model=EntryOut, status_code=201)
+def reallocate(body: ReallocationIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _entry(ledger.reallocate(db, user.id, body.from_pot, body.to_pot, body.paisa,
+                                    confirm_protected=body.confirm_protected, operation_id=body.operation_id))
+
+
+@router.post("/entries/{entry_id}/reverse", response_model=EntryOut, status_code=201)
+def reverse(entry_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _entry(ledger.reverse_entry(db, user.id, entry_id))
+
+
+@router.get("/preview/spend", response_model=SpendPreviewOut)
+def preview_spend(pot_id: int, amount: str = Query(examples=["3000"]),
+                  user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Read-only affordability check (REQ-AFF-01/02)."""
+    p = ledger.preview_spend(db, user.id, pot_id, to_paisa(amount))
+    return SpendPreviewOut(pot_id=p.pot_id, pot_balance=to_pkr(p.pot_balance),
+                           pot_balance_after=to_pkr(p.pot_balance_after), available_total=to_pkr(p.available_total),
+                           protected=p.protected, fits_in_pot=p.pot_balance_after >= 0)
+
+
+@router.post("/reconciliations", response_model=ReconcileOut, status_code=201)
+def reconcile(body: ReconcileIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    r = ledger.reconcile(db, user.id, body.account_id, to_paisa(body.confirmed_balance), body.as_of,
+                         adjust=body.adjust)
+    return ReconcileOut(id=r.id, account_id=r.account_id, as_of=r.as_of,
+                        confirmed_balance=to_pkr(r.confirmed_balance), recorded_balance=to_pkr(r.recorded_balance),
+                        difference=to_pkr(r.confirmed_balance - r.recorded_balance),
+                        adjusted=r.adjustment_entry_id is not None)

@@ -1,0 +1,147 @@
+"""Transactions, imports and the review inbox (SRS 4.4, 4.6)."""
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.deps import current_user
+from sqlalchemy import func
+
+from app.models import Counterparty, ReviewItem, Transaction, TxnStatus, User
+from app.money import to_pkr
+from app.schemas import (
+    AssignIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, TransactionCreated, TransactionIn, TransactionOut,
+)
+from app import forwarding
+from app.services import counterparties, imports, ingest, ledger
+
+router = APIRouter(tags=["transactions"])
+LOCAL_TZ = ZoneInfo("Asia/Karachi")
+
+
+def txn_out(t: Transaction) -> TransactionOut:
+    return TransactionOut(id=t.id, account_id=t.account_id, amount=to_pkr(t.amount), direction=t.direction,
+                          occurred_at=t.occurred_at, counterparty=t.counterparty, source=t.source,
+                          status=t.status, intent=t.intent, pot_id=t.pot_id, fee=to_pkr(t.fee or 0),
+                          category=t.category, counterparty_id=t.counterparty_id, related_txn_id=t.related_txn_id)
+
+
+@router.get("/transactions", response_model=list[TransactionOut])
+def list_transactions(status_: TxnStatus | None = Query(None, alias="status"), limit: int = Query(100, le=500),
+                      offset: int = 0, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    q = select(Transaction).where(Transaction.user_id == user.id)
+    if status_:
+        q = q.where(Transaction.status == status_)
+    q = q.order_by(Transaction.occurred_at.desc(), Transaction.id.desc()).limit(limit).offset(offset)
+    return [txn_out(t) for t in db.scalars(q)]
+
+
+@router.post("/transactions", response_model=TransactionCreated, status_code=201)
+def create_transaction(body: TransactionIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Manually record a transaction (also used for cash)."""
+    when = body.occurred_at if body.occurred_at.tzinfo else body.occurred_at.replace(tzinfo=LOCAL_TZ)
+    t, created = ledger.record_transaction(
+        db, user.id, body.account_id, body.paisa, body.direction, when, counterparty=body.counterparty,
+        source="manual", external_ref=body.external_ref, operation_id=body.operation_id,
+    )
+    return TransactionCreated(transaction=txn_out(t), duplicate=not created)
+
+
+@router.post("/transactions/{txn_id}/assign", response_model=TransactionOut)
+def assign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return txn_out(ledger.assign_transaction(db, user.id, txn_id, body.intent, body.pot_id,
+                                             operation_id=body.operation_id))
+
+
+@router.post("/transactions/{txn_id}/unassign", response_model=TransactionOut)
+def unassign(txn_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return txn_out(ledger.unassign_transaction(db, user.id, txn_id))
+
+
+@router.post("/transactions/{txn_id}/reassign", response_model=TransactionOut)
+def reassign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return txn_out(ledger.reassign_transaction(db, user.id, txn_id, body.intent, body.pot_id))
+
+
+@router.post("/imports/records", response_model=ImportResult)
+def import_json(body: ImportIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    s = imports.import_records(db, user.id, body.records, source="json")
+    return ImportResult(**s.__dict__)
+
+
+@router.post("/imports/csv", response_model=ImportResult)
+def import_csv(text: str = Body(..., media_type="text/csv"), user: User = Depends(current_user),
+               db: Session = Depends(get_db)):
+    """Upload CSV with header: date,amount,direction,account,counterparty,reference (REQ-IMP-06)."""
+    try:
+        records = imports.parse_csv(text)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    s = imports.import_records(db, user.id, records, source="csv")
+    return ImportResult(**s.__dict__)
+
+
+@router.get("/review", response_model=list[ReviewOut])
+def review_inbox(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Items that could not be posted. Pending transactions are listed via /transactions?status=pending."""
+    rows = db.scalars(select(ReviewItem).where(ReviewItem.user_id == user.id, ReviewItem.resolved.is_(False))
+                      .order_by(ReviewItem.created_at))
+    return [ReviewOut(id=r.id, reason=r.reason, detail=r.detail, created_at=r.created_at) for r in rows]
+
+
+@router.post("/review/{item_id}/resolve", status_code=204)
+def resolve(item_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Mark handled and delete the raw content (REQ-ING-06)."""
+    item = db.get(ReviewItem, item_id)
+    if item is None or item.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Review item not found")
+    with ledger.atomic(db):
+        item.resolved, item.raw_text = True, None
+
+
+@router.post("/imports/email", response_model=EmailResult)
+def import_email(body: EmailIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Paste one Meezan, NayaPay or Askari alert email. The forwarding worker will call the same pipeline.
+
+    Login alerts and failed payments are ignored; emails with OTPs or passwords are discarded unstored.
+    """
+    r = ingest.ingest_email(db, user, body.sender, body.subject, body.body)
+    return EmailResult(outcome=r.outcome.value, detail=r.detail, transaction_id=r.transaction_id,
+                       paired_with=r.paired_with)
+
+
+def _cp_out(db: Session, c: Counterparty) -> CounterpartyOut:
+    n = db.scalar(select(func.count()).select_from(Transaction).where(Transaction.counterparty_id == c.id))
+    return CounterpartyOut(id=c.id, display_name=c.display_name, kind=c.kind, institution=c.institution,
+                           account_last_digits=c.account_last_digits, is_self=c.is_self, notes=c.notes,
+                           transactions=n)
+
+
+@router.get("/counterparties", response_model=list[CounterpartyOut], tags=["counterparties"])
+def list_counterparties(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(Counterparty).where(Counterparty.user_id == user.id).order_by(Counterparty.display_name))
+    return [_cp_out(db, c) for c in rows]
+
+
+@router.patch("/counterparties/{cp_id}", response_model=CounterpartyOut, tags=["counterparties"])
+def update_counterparty(cp_id: int, body: CounterpartyPatch, user: User = Depends(current_user),
+                        db: Session = Depends(get_db)):
+    """Rename, mark as yourself (enables automatic own-transfer pairing) or add a note like 'roommate'."""
+    c = counterparties.update(db, user.id, cp_id, display_name=body.display_name, is_self=body.is_self,
+                              kind=body.kind, notes=body.notes)
+    return _cp_out(db, c)
+
+
+@router.post("/counterparties/{cp_id}/merge", response_model=CounterpartyOut, tags=["counterparties"])
+def merge_counterparty(cp_id: int, body: MergeIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _cp_out(db, counterparties.merge(db, user.id, cp_id, body.merge_id))
+
+
+@router.get("/settings/forwarding-filters", tags=["settings"])
+def forwarding_filters(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Gmail filter queries for the banks this user has accounts at, plus setup steps."""
+    from app.models import Account
+    banks = {a.institution for a in db.scalars(select(Account).where(Account.user_id == user.id)) if a.institution}
+    return {"filters": {b: f for b, f in forwarding.FILTERS.items() if b in banks}, "steps": forwarding.STEPS}
