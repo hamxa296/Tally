@@ -1,0 +1,14 @@
+From: service@nayapay.com
+Subject: You topped up your mobile balance with Rs. 200 📱
+
+NayaPay Email
+| Your Mobile Top-Up was successful |
+| | Zong Mobile Top-Up 21 Oct 2026, 07:01 PM | - Rs. 200 |
+| AMOUNT DETAILS |
+| Amount Paid | Rs. 200 |
+| Service Fee (Incl. Tax) | Rs. 0 |
+| Total Amount | Rs. 200 |
+| TRANSACTION DETAILS |
+| Mobile Number | 03000000000 |
+| Transaction ID | aaaa0000000000000000005 |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |

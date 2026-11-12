@@ -1,0 +1,18 @@
+From: service@nayapay.com
+Subject: You sent Rs. 1,000 to Waqar Khan 💸
+
+NayaPay Email
+| | Waqar Khan JazzCash/Mobilink MFB-3333 03 Nov 2026, 06:15 PM | - Rs. 1,000 |
+| AMOUNT DETAILS |
+| Amount Sent | Rs. 1,000 |
+| Service Fee (Incl. Tax) | Rs. 0 |
+| Total Amount | Rs. 1,000 |
+| TRANSACTION DETAILS |
+| Transaction ID | aaaa0000000000000000006 |
+| ADDITIONAL INFORMATION |
+| Destination Acc. Title | Waqar Khan |
+| Destination Bank | JazzCash - Mobilink Microfinance Bank |
+| Destination Acc. Number | ●●●●3333 |
+| Source Acc. Title | Test User |
+| Channel | Raast |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |
