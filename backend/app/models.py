@@ -1,0 +1,238 @@
+"""Database models.
+
+Ledger design (see SRS Appendix B):
+- Every balance change is a JournalEntry with Postings.
+- A Posting hits exactly one Account or one Pot.
+- In every entry, account postings and pot postings sum to the same amount,
+  so total of all accounts == total of all pots at all times (REQ-LED-04).
+- Balances are never stored; they are the sum of postings.
+- Entries are append-only; mistakes are fixed with reversing entries (REQ-REV-04).
+"""
+import enum
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    BigInteger, Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Integer, String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class AccountKind(str, enum.Enum):
+    bank = "bank"
+    wallet = "wallet"
+    cash = "cash"
+
+
+class PotKind(str, enum.Enum):
+    user = "user"
+    pending = "pending"          # valid transactions whose purpose is not yet confirmed
+    unallocated = "unallocated"  # money not yet assigned to any purpose
+
+
+class EntryKind(str, enum.Enum):
+    opening = "opening"
+    transaction = "transaction"      # a bank/wallet movement posted to account + Pending
+    assignment = "assignment"        # Pending -> pot
+    transfer = "transfer"            # own account -> own account
+    reallocation = "reallocation"    # pot -> pot
+    adjustment = "adjustment"        # reconciliation difference
+    reversal = "reversal"
+
+
+class Actor(str, enum.Enum):
+    user = "user"
+    rule = "rule"
+    suggestion = "suggestion"
+    system = "system"
+
+
+class Direction(str, enum.Enum):
+    debit = "debit"    # money out
+    credit = "credit"  # money in
+
+
+class TxnStatus(str, enum.Enum):
+    pending = "pending"
+    assigned = "assigned"
+
+
+class Intent(str, enum.Enum):
+    purchase = "purchase"
+    own_transfer = "own_transfer"
+    reversal = "reversal"            # a failed/reversed payment and its refund cancel out
+    income = "income"
+    loan_given = "loan_given"
+    loan_repayment = "loan_repayment"
+    other = "other"
+
+
+class ReviewReason(str, enum.Enum):
+    unknown_format = "unknown_format"
+    possible_duplicate = "possible_duplicate"
+    missing_fields = "missing_fields"
+    unmatched_account = "unmatched_account"
+    failed_authentication = "failed_authentication"
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    full_name: Mapped[str | None] = mapped_column(String(120))  # used to recognise transfers to yourself
+    llm_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Count only (never content) of emails discarded because they looked like OTP/password mails,
+    # shown to the user so they can see the protection working.
+    security_discards: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[AccountKind] = mapped_column(Enum(AccountKind))
+    identifier: Mapped[str | None] = mapped_column(String(20))  # e.g. last 4 digits, used to match alerts
+    institution: Mapped[str | None] = mapped_column(String(30))  # meezan, nayapay, askari, ... (matches alert source)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Pot(Base):
+    __tablename__ = "pots"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[PotKind] = mapped_column(Enum(PotKind), default=PotKind.user)
+    protected: Mapped[bool] = mapped_column(Boolean, default=False)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Transaction(Base):
+    """A real money movement on one account, as reported by a bank alert or entered manually."""
+    __tablename__ = "transactions"
+    __table_args__ = (
+        UniqueConstraint("user_id", "fingerprint"),
+        CheckConstraint("amount > 0", name="txn_amount_positive"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    amount: Mapped[int] = mapped_column(BigInteger)  # paisa, always positive; direction gives the sign
+    direction: Mapped[Direction] = mapped_column(Enum(Direction))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    counterparty: Mapped[str | None] = mapped_column(String(200))  # name exactly as the alert showed it
+    counterparty_id: Mapped[int | None] = mapped_column(ForeignKey("counterparties.id"), index=True)
+    fee: Mapped[int] = mapped_column(BigInteger, default=0)  # paisa included in amount (service/FX/ATM fees)
+    category: Mapped[str | None] = mapped_column(String(120))  # e.g. merchant category from NayaPay
+    related_txn_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id"))  # transfer pair or reversal
+    source: Mapped[str] = mapped_column(String(30))  # manual, csv, email:meezan, email:nayapay
+    external_ref: Mapped[str | None] = mapped_column(String(100))
+    fingerprint: Mapped[str] = mapped_column(String(64))  # duplicate detection, REQ-IMP-04
+    status: Mapped[TxnStatus] = mapped_column(Enum(TxnStatus), default=TxnStatus.pending)
+    intent: Mapped[Intent | None] = mapped_column(Enum(Intent))
+    pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id"))
+    assignment_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", use_alter=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CounterpartyKind(str, enum.Enum):
+    person = "person"
+    merchant = "merchant"
+    service = "service"   # ATM, mobile top-up, bank fees
+
+
+class Counterparty(Base):
+    """Someone you pay or get paid by. Persists across transactions so labels stick.
+
+    Identified by institution + last digits of their account when the alert shows them
+    (NayaPay, Askari), otherwise by name.
+    """
+    __tablename__ = "counterparties"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    display_name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[CounterpartyKind] = mapped_column(Enum(CounterpartyKind), default=CounterpartyKind.person)
+    institution: Mapped[str | None] = mapped_column(String(80))
+    account_last_digits: Mapped[str | None] = mapped_column(String(10))
+    is_self: Mapped[bool] = mapped_column(Boolean, default=False)
+    notes: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    aliases: Mapped[list["CounterpartyAlias"]] = relationship(back_populates="counterparty",
+                                                              cascade="all, delete-orphan")
+
+
+class CounterpartyAlias(Base):
+    __tablename__ = "counterparty_aliases"
+    __table_args__ = (UniqueConstraint("counterparty_id", "normalized"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    counterparty_id: Mapped[int] = mapped_column(ForeignKey("counterparties.id", ondelete="CASCADE"), index=True)
+    normalized: Mapped[str] = mapped_column(String(200), index=True)
+    counterparty: Mapped[Counterparty] = relationship(back_populates="aliases")
+
+
+class JournalEntry(Base):
+    __tablename__ = "journal_entries"
+    __table_args__ = (UniqueConstraint("user_id", "operation_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    operation_id: Mapped[str] = mapped_column(String(64))  # idempotency key, REQ-IMP-07
+    kind: Mapped[EntryKind] = mapped_column(Enum(EntryKind))
+    actor: Mapped[Actor] = mapped_column(Enum(Actor), default=Actor.user)
+    memo: Mapped[str | None] = mapped_column(String(300))
+    effective_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id"))
+    reverses_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"), unique=True)
+    postings: Mapped[list["Posting"]] = relationship(back_populates="entry", cascade="all, delete-orphan")
+
+
+class Posting(Base):
+    __tablename__ = "postings"
+    __table_args__ = (
+        CheckConstraint(
+            "(account_id IS NULL) <> (pot_id IS NULL)", name="posting_exactly_one_target"
+        ),
+        CheckConstraint("amount <> 0", name="posting_nonzero"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("journal_entries.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), index=True)
+    pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id"), index=True)
+    amount: Mapped[int] = mapped_column(BigInteger)  # signed paisa
+    entry: Mapped[JournalEntry] = relationship(back_populates="postings")
+
+
+class ReviewItem(Base):
+    """Something that needs a human decision and could not be posted (REQ-REV-01)."""
+    __tablename__ = "review_items"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    reason: Mapped[ReviewReason] = mapped_column(Enum(ReviewReason))
+    detail: Mapped[str | None] = mapped_column(String(500))
+    raw_text: Mapped[str | None] = mapped_column(String(10000))  # deleted on resolve, REQ-ING-06
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Reconciliation(Base):
+    __tablename__ = "reconciliations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    as_of: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    confirmed_balance: Mapped[int] = mapped_column(BigInteger)
+    recorded_balance: Mapped[int] = mapped_column(BigInteger)
+    adjustment_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
