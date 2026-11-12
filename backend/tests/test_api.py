@@ -1,0 +1,162 @@
+"""API-level tests: auth, per-user isolation, imports, protected pots, previews (SRS 4.1, 4.4, 4.8, 4.9)."""
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
+
+from app.db import get_db
+from app.main import app
+from app.security import login_limiter
+
+
+@pytest.fixture()
+def client(engine):
+    Session = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def _db():
+        s = Session()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = _db
+    login_limiter.reset()
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+def signup(client, email="me@example.com", password="password123"):
+    r = client.post("/auth/register", json={"email": email, "password": password})
+    assert r.status_code == 201, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def setup_workspace(client, h):
+    a = client.post("/accounts", json={"name": "Meezan", "kind": "bank", "opening_balance": "30000",
+                                       "identifier": "1234"}, headers=h).json()
+    n = client.post("/accounts", json={"name": "NayaPay", "kind": "wallet", "opening_balance": "5000.50",
+                                       "identifier": "9876"}, headers=h).json()
+    pots = {p["name"]: p for p in client.get("/pots", headers=h).json()}
+    savings = client.post("/pots", json={"name": "Savings", "protected": True}, headers=h).json()
+    everyday = client.post("/pots", json={"name": "Everyday"}, headers=h).json()
+    client.post("/reallocations", json={"from_pot": pots["Unallocated"]["id"], "to_pot": savings["id"],
+                                        "amount": "20000"}, headers=h)
+    client.post("/reallocations", json={"from_pot": pots["Unallocated"]["id"], "to_pot": everyday["id"],
+                                        "amount": "15000.50"}, headers=h)
+    return a, n, savings, everyday
+
+
+def test_requires_auth(client):
+    assert client.get("/accounts").status_code == 401
+    assert client.get("/accounts", headers={"Authorization": "Bearer junk"}).status_code == 401
+
+
+def test_register_login_and_duplicate_email(client):
+    signup(client)
+    assert client.post("/auth/register", json={"email": "ME@example.com", "password": "password123"}).status_code == 409
+    assert client.post("/auth/login", json={"email": "me@example.com", "password": "wrongpass1"}).status_code == 401
+    assert client.post("/auth/login", json={"email": "me@example.com", "password": "password123"}).status_code == 200
+
+
+def test_short_password_rejected(client):
+    assert client.post("/auth/register", json={"email": "x@example.com", "password": "short"}).status_code == 422
+
+
+def test_login_rate_limited(client):
+    signup(client)
+    codes = [client.post("/auth/login", json={"email": "me@example.com", "password": "wrongpass1"}).status_code
+             for _ in range(11)]
+    assert codes[:10] == [401] * 10 and codes[10] == 429
+
+
+def test_summary_and_paisa_amounts(client):
+    h = signup(client)
+    setup_workspace(client, h)
+    s = client.get("/summary", headers=h).json()
+    assert s["combined_balance"] == "35000.50"
+    assert s["reserved"] == "20000.00"
+    assert s["available"] == "15000.50"
+
+
+def test_users_cannot_see_each_other(client):
+    h1, h2 = signup(client, "one@example.com"), signup(client, "two@example.com")
+    a, _, _, everyday = setup_workspace(client, h1)
+    assert client.get("/accounts", headers=h2).json() == []
+    r = client.post("/transactions", json={"account_id": a["id"], "amount": "100", "direction": "debit",
+                                           "occurred_at": "2026-11-12T10:00:00"}, headers=h2)
+    assert r.status_code == 404
+    assert client.get(f"/preview/spend?pot_id={everyday['id']}&amount=10", headers=h2).status_code == 404
+
+
+def test_protected_pot_flow(client):
+    h = signup(client)
+    _, _, savings, everyday = setup_workspace(client, h)
+    body = {"from_pot": savings["id"], "to_pot": everyday["id"], "amount": "1000"}
+    r = client.post("/reallocations", json=body, headers=h)
+    assert r.status_code == 409 and r.json()["error"] == "protected_pot_confirmation_required"
+    assert r.json()["balance_after_paisa"] == 1_900_000
+    assert client.post("/reallocations", json=body | {"confirm_protected": True}, headers=h).status_code == 201
+
+
+def test_csv_import_dedupe_and_review(client):
+    h = signup(client)
+    setup_workspace(client, h)
+    csv = (
+        "date,amount,direction,account,counterparty,reference\n"
+        "2026-11-10T13:05:00,450,debit,1234,Cafe,FT001\n"
+        "2026-11-10T13:05:00,450,debit,1234,Cafe,FT001\n"
+        "2026-11-10T18:00:00,2000,credit,9876,Ali,\n"
+        "2026-11-11T09:00:00,,debit,1234,Shop,\n"
+        "2026-11-11T09:00:00,300,debit,0000,Shop,\n"
+    )
+    r = client.post("/imports/csv", content=csv, headers=h | {"Content-Type": "text/csv"})
+    assert r.status_code == 200, r.text
+    assert r.json() | {"transaction_ids": None} == {"posted": 2, "duplicates": 1, "sent_to_review": 2,
+                                                     "transaction_ids": None}
+    # re-uploading the same file posts nothing new
+    r2 = client.post("/imports/csv", content=csv, headers=h | {"Content-Type": "text/csv"}).json()
+    assert r2["posted"] == 0 and r2["duplicates"] == 3
+    reasons = sorted(i["reason"] for i in client.get("/review", headers=h).json())
+    assert reasons == ["missing_fields", "missing_fields", "unmatched_account", "unmatched_account"]
+    assert len(client.get("/transactions?status=pending", headers=h).json()) == 2
+
+
+def test_bad_csv_header(client):
+    h = signup(client)
+    r = client.post("/imports/csv", content="a,b\n1,2", headers=h | {"Content-Type": "text/csv"})
+    assert r.status_code == 422
+
+
+def test_assign_then_reassign_and_preview(client):
+    h = signup(client)
+    a, _, _, everyday = setup_workspace(client, h)
+    other = client.post("/pots", json={"name": "Clothing"}, headers=h).json()
+    t = client.post("/transactions", json={"account_id": a["id"], "amount": "250", "direction": "debit",
+                                           "occurred_at": "2026-11-12T10:00:00"}, headers=h).json()["transaction"]
+    assert client.post(f"/transactions/{t['id']}/assign", json={"intent": "purchase", "pot_id": everyday["id"]},
+                       headers=h).json()["status"] == "assigned"
+    pots = {p["name"]: p["balance"] for p in client.get("/pots", headers=h).json()}
+    assert pots["Everyday"] == "14750.50" and pots["Pending"] == "0.00"
+    client.post(f"/transactions/{t['id']}/reassign", json={"intent": "purchase", "pot_id": other["id"]}, headers=h)
+    pots = {p["name"]: p["balance"] for p in client.get("/pots", headers=h).json()}
+    assert pots["Everyday"] == "15000.50" and pots["Clothing"] == "-250.00"
+    p = client.get(f"/preview/spend?pot_id={everyday['id']}&amount=20000", headers=h).json()
+    assert p["fits_in_pot"] is False and p["pot_balance_after"] == "-4999.50"
+
+
+def test_invalid_amounts(client):
+    h = signup(client)
+    a, *_ = setup_workspace(client, h)
+    for bad in ["-5", "0", "1.234", "abc"]:
+        r = client.post("/transactions", json={"account_id": a["id"], "amount": bad, "direction": "debit",
+                                               "occurred_at": "2026-11-12T10:00:00"}, headers=h)
+        assert r.status_code == 422, bad
+
+
+def test_delete_account(client):
+    h = signup(client)
+    setup_workspace(client, h)
+    assert client.request("DELETE", "/auth/me", json={"confirm": "nope"}, headers=h).status_code == 400
+    assert client.request("DELETE", "/auth/me", json={"confirm": "DELETE"}, headers=h).status_code == 204
+    assert client.get("/auth/me", headers=h).status_code == 401
