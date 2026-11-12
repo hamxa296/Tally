@@ -1,0 +1,40 @@
+# Private data: never commit
+data/real/
+docs/04-elicitation/interviews/raw/
+docs/04-elicitation/questionnaire/raw/
+*.env
+.env*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.sqlite3
+*.db
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.vercel/
+
+# Cloudflare
+.wrangler/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+~$*
+
+# Test tool caches
+.hypothesis/
+
+# Files downloaded from Claude chats (old copies, not part of the repo)
+Claude outputs/
