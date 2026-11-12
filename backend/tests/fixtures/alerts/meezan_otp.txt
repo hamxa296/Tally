@@ -1,0 +1,4 @@
+From: no-reply@meezanbank.com
+Subject: OTP Alert
+
+Dear Customer, Your One Time Password (OTP) has been generated upon request for User Registration. Your OTP is 000000, that can be used only once and is valid for next 5 mins. For your own security, please do not share it with anyone.
