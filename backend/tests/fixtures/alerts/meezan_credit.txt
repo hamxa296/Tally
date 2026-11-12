@@ -1,0 +1,10 @@
+From: no-reply@meezanbank.com
+Subject: Credit Transaction Alert
+
+Dear Customer,
+PKR 35,000.00 received to your account xxx1111 with the following details:
+Beneficiary Account : A.KHAN AC# RAAST PYMT PK00ASCM00000
+Branch : MEEZAN DIGITAL CENTRE
+Transaction Date : 21-Oct-2026
+Transaction Time : 15:19
+| For Any Inquiry, Please do not hesitate to contact us at 111-331-331 or visit our website: www.meezanbank.com Copyright © 2005, Meezan Bank Limited All Rights Reserved |

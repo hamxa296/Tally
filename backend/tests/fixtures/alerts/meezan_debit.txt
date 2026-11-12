@@ -1,0 +1,11 @@
+From: no-reply@meezanbank.com
+Subject: Debit Transaction Alert
+
+| |
+Dear Customer,
+PKR 3,584.00 sent from your account xxx1111 with the following details:
+Beneficiary Account Title: : T.USER
+Branch : MEEZAN DIGITAL CENTRE
+Transaction Date : 11-Nov-2026
+Transaction Time : 18:09
+| For Any Inquiry, Please do not hesitate to contact us at 111-331-331 or visit our website: www.meezanbank.com Copyright © 2005, Meezan Bank Limited All Rights Reserved |

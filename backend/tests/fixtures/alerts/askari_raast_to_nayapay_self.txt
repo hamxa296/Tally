@@ -1,0 +1,21 @@
+From: askari.inet@askaribank.com.pk
+Subject: Raast Fund Transfer
+
+ Askari Bank Limited
+| Dear TEST USER |
+| This is to confirm that the following RAAST Funds Transfer Transaction has been carried out by you: |
+| Date : | 07 Nov 2026 |
+| Time : | 22:42:08 PM |
+| Amount in PKR: | 500.00 |
+| Sender Details |
+| Name: | TEST USER |
+| Bank: | Askari Bank Limited |
+| A/C No: | PK**ASCM************6666 |
+| Beneficiary Details |
+| Name: | TEST USER |
+| Bank: | NAYAPAY |
+| RAAST ID/IBAN: | PK**NAYA************7777 |
+| Your Reference No: | N/A |
+| Transaction Reference: | 000000000001 |
+| Purpose: | Other |
+| For assistance, please call our Contact Center at 111-000-787 |
