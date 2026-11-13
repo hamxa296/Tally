@@ -15,7 +15,7 @@ from app.schemas import (
     AssignIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
-from app.services import counterparties, imports, ingest, ledger
+from app.services import counterparties, imports, ingest, ledger, rules
 
 router = APIRouter(tags=["transactions"])
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
@@ -25,7 +25,8 @@ def txn_out(t: Transaction) -> TransactionOut:
     return TransactionOut(id=t.id, account_id=t.account_id, amount=to_pkr(t.amount), direction=t.direction,
                           occurred_at=t.occurred_at, counterparty=t.counterparty, source=t.source,
                           status=t.status, intent=t.intent, pot_id=t.pot_id, fee=to_pkr(t.fee or 0),
-                          category=t.category, counterparty_id=t.counterparty_id, related_txn_id=t.related_txn_id)
+                          category=t.category, counterparty_id=t.counterparty_id, related_txn_id=t.related_txn_id,
+                          rule_id=t.rule_id)
 
 
 @router.get("/transactions", response_model=list[TransactionOut])
@@ -46,6 +47,8 @@ def create_transaction(body: TransactionIn, user: User = Depends(current_user), 
         db, user.id, body.account_id, body.paisa, body.direction, when, counterparty=body.counterparty,
         source="manual", external_ref=body.external_ref, operation_id=body.operation_id,
     )
+    if created:
+        rules.apply(db, user.id, t)
     return TransactionCreated(transaction=txn_out(t), duplicate=not created)
 
 

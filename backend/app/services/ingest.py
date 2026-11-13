@@ -15,7 +15,7 @@ from app.models import (
 from app.parsers import Ignored, ParsedAlert, ParseError, Sensitive, normalize, parse_alert
 from app import db_guard  # noqa: F401  (registers the storage guard)
 from app.sensitive import redact
-from app.services import counterparties, ledger
+from app.services import counterparties, ledger, rules
 
 PAIR_WINDOW = timedelta(minutes=30)
 
@@ -111,6 +111,8 @@ def post_alert(db: Session, user: User, alert: ParsedAlert, raw: str | None = No
         paired = _link_reversal(db, user.id, txn, alert.related_reference)
     elif cp is not None and cp.is_self:
         paired = pair_own_transfer(db, user.id, txn)
+    if paired is None:
+        rules.apply(db, user.id, txn)  # approved rules run before any model suggestion (REQ-RUL-03)
     return IngestResult(Outcome.posted, transaction_id=txn.id, paired_with=paired)
 
 

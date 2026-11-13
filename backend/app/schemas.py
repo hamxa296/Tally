@@ -179,6 +179,7 @@ class TransactionOut(BaseModel):
     category: str | None
     counterparty_id: int | None
     related_txn_id: int | None
+    rule_id: int | None = None
 
 
 class TransactionCreated(BaseModel):
@@ -287,3 +288,58 @@ class CounterpartyPatch(BaseModel):
 
 class MergeIn(BaseModel):
     merge_id: int = Field(description="This counterparty is merged into the one in the URL and removed")
+
+
+# ---- rules (SRS 4.7)
+class RuleIn(BaseModel):
+    counterparty_text: str | None = Field(default=None, max_length=200, description="Matches if the name contains this")
+    counterparty_id: int | None = None
+    account_id: int | None = None
+    source: str | None = Field(default=None, max_length=30, description='"email", "email:meezan", "csv" or "manual"')
+    direction: Direction | None = None
+    min_amount: str | None = None
+    max_amount: str | None = None
+    intent: Intent
+    pot_id: int | None = None
+    enabled: bool = True
+    apply_now: bool = Field(default=True, description="Also sort matching transactions already waiting in Review")
+
+    @field_validator("min_amount", "max_amount")
+    @classmethod
+    def _amt(cls, v):
+        if v is not None and _paisa(v) < 0:
+            raise ValueError("Amount cannot be negative")
+        return v
+
+
+class RulePatch(BaseModel):
+    counterparty_text: str | None = Field(default=None, max_length=200)
+    account_id: int | None = None
+    source: str | None = Field(default=None, max_length=30)
+    direction: Direction | None = None
+    min_amount: str | None = None
+    max_amount: str | None = None
+    intent: Intent | None = None
+    pot_id: int | None = None
+    enabled: bool | None = None
+
+
+class RuleOut(BaseModel):
+    id: int
+    priority: int
+    enabled: bool
+    counterparty_text: str | None
+    counterparty_id: int | None
+    account_id: int | None
+    source: str | None
+    direction: Direction | None
+    min_amount: str | None
+    max_amount: str | None
+    intent: Intent
+    pot_id: int | None
+    times_applied: int
+    sorted_now: int = 0
+
+
+class ReorderIn(BaseModel):
+    ids: list[int] = Field(max_length=500)

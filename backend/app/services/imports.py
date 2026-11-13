@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.models import Account, Direction, ReviewItem, ReviewReason
 from app.money import MoneyError, to_paisa
 from app.schemas import ImportRecord
-from app.services import ledger
+from app.services import ledger, rules
 
 # Times without a timezone are treated as Pakistan time.
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
@@ -73,6 +73,7 @@ def import_records(db: Session, user_id: int, records: list[ImportRecord], sourc
             counterparty=r.counterparty, source=source, external_ref=r.reference,
         )
         if created:
+            rules.apply(db, user_id, txn)
             out.posted += 1
             out.transaction_ids.append(txn.id)
         else:
