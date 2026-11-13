@@ -412,3 +412,13 @@ class SuggestionOut(BaseModel):
     confidence: float
     provider: str
     flags: list[str]
+
+
+class LoanOut(BaseModel):
+    name: str
+    counterparty_id: int | None
+    lent: str
+    repaid: str
+    outstanding: str  # negative means they paid back more than you recorded lending
+    last_at: UTCDateTime | None
+    transaction_ids: list[int]

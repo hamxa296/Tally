@@ -7,8 +7,8 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import Commitment, User
 from app.money import to_paisa, to_pkr
-from app.schemas import CommitmentIn, CommitmentOut, CommitmentPatch, LimitIn, LimitOut
-from app.services import budget, ledger
+from app.schemas import LoanOut, CommitmentIn, CommitmentOut, CommitmentPatch, LimitIn, LimitOut
+from app.services import budget, ledger, loans
 
 router = APIRouter(tags=["budget"])
 
@@ -78,3 +78,11 @@ def delete_commitment(cid: int, user: User = Depends(current_user), db: Session 
     with ledger.atomic(db):
         db.delete(c)
     return Response(status_code=204)
+
+
+@router.get("/loans", response_model=list[LoanOut], tags=["loans"])
+def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """What each person owes you, from transactions you sorted as Loan given / Loan repaid (SRS 4.12)."""
+    return [LoanOut(name=b.name, counterparty_id=b.counterparty_id, lent=to_pkr(b.lent), repaid=to_pkr(b.repaid),
+                    outstanding=to_pkr(b.outstanding), last_at=b.last_at, transaction_ids=b.transaction_ids)
+            for b in loans.balances(db, user.id)]

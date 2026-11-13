@@ -161,3 +161,14 @@ def test_budget_api_and_preview(client, engine):
     assert client.put("/limits", json={"pot_id": mess["id"], "period": "day", "amount": "1"}, headers=other).status_code == 404
     assert client.delete(f"/limits/{lim['id']}", headers=h).status_code == 204
     assert client.delete(f"/commitments/{cid}", headers=h).status_code == 204
+
+
+def test_loans_outstanding_per_person(db, w):
+    from app.services import loans
+    a = spend(db, w, 500_000, w.mess, intent=Intent.loan_given, who="Bilal")
+    spend(db, w, 200_000, w.mess, intent=Intent.loan_repayment, direction=Direction.credit, who="Bilal")
+    spend(db, w, 100_000, w.mess, intent=Intent.loan_given, who="Sara")
+    spend(db, w, 300_000, direction=Direction.credit, who="Bilal")  # matching-ish money in, not confirmed: ignored
+    got = {b.name: (b.lent, b.repaid, b.outstanding) for b in loans.balances(db, w.u.id)}
+    assert got == {"Bilal": (500_000, 200_000, 300_000), "Sara": (100_000, 0, 100_000)}
+    assert a.id in loans.balances(db, w.u.id)[0].transaction_ids
