@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Account, AccountKind, Actor, Counterparty, CounterpartyAlias, Direction, EntryKind, Intent, JournalEntry, Posting, Pot, PotKind,
-    Reconciliation, ReviewItem, Transaction, TxnStatus, User, Forwarding,
+    Reconciliation, ReviewItem, Transaction, TxnStatus, User, Forwarding, Rule,
 )
 
 
@@ -187,6 +187,8 @@ def delete_user(db: Session, user_id: int) -> None:
             Transaction.__table__.update().where(Transaction.user_id == user_id).values(
                 related_txn_id=None, counterparty_id=None)
         )
+        db.execute(Transaction.__table__.update().where(Transaction.user_id == user_id).values(rule_id=None))
+        db.execute(delete(Rule).where(Rule.user_id == user_id))
         db.execute(delete(Transaction).where(Transaction.user_id == user_id))
         cp_ids = select(Counterparty.id).where(Counterparty.user_id == user_id)
         db.execute(delete(CounterpartyAlias).where(CounterpartyAlias.counterparty_id.in_(cp_ids)))
@@ -360,6 +362,7 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
         if txn.assignment_entry_id is not None:
             _reverse(db, user_id, txn.assignment_entry_id, operation_id or new_operation_id())
         txn.intent, txn.pot_id, txn.status, txn.assignment_entry_id = None, None, TxnStatus.pending, None
+        txn.rule_id = None  # a user correction means no rule is responsible any more
     return txn
 
 

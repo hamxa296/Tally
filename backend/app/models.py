@@ -144,6 +144,7 @@ class Transaction(Base):
     intent: Mapped[Intent | None] = mapped_column(Enum(Intent))
     pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id"))
     assignment_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", use_alter=True))
+    rule_id: Mapped[int | None] = mapped_column(ForeignKey("rules.id", ondelete="SET NULL"))  # which rule sorted it
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -260,4 +261,30 @@ class Forwarding(Base):
     confirm_code: Mapped[str | None] = mapped_column(String(16))
     confirm_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_alert_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Rule(Base):
+    """An approved categorisation rule (SRS 4.7): when a new transaction matches, sort it automatically.
+
+    Every condition that is set must match; unset conditions match anything. Rules run in ascending
+    `priority` before any model suggestion, and the first match wins (REQ-RUL-03).
+    """
+    __tablename__ = "rules"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    priority: Mapped[int] = mapped_column(Integer, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # conditions
+    counterparty_text: Mapped[str | None] = mapped_column(String(200))  # case-insensitive "contains"
+    counterparty_id: Mapped[int | None] = mapped_column(ForeignKey("counterparties.id", ondelete="CASCADE"))
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    source: Mapped[str | None] = mapped_column(String(30))  # "email" matches email:*, or exact e.g. "csv"
+    direction: Mapped[Direction | None] = mapped_column(Enum(Direction))
+    min_amount: Mapped[int | None] = mapped_column(BigInteger)  # paisa, inclusive
+    max_amount: Mapped[int | None] = mapped_column(BigInteger)
+    # action
+    intent: Mapped[Intent] = mapped_column(Enum(Intent))
+    pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id"))
+    times_applied: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
