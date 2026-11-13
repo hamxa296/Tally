@@ -1,0 +1,146 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+/** Synthetic data only. Each test registers a fresh user. */
+async function register(page: Page) {
+  const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+  await page.goto('/register');
+  await page.getByPlaceholder('you@giki.edu.pk').fill(email);
+  await page.getByPlaceholder('At least 8 characters').fill('password123');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Please accept the privacy notice')).toBeVisible();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+  return email;
+}
+
+async function pick(select: Locator, pattern: string) {
+  const value = await select.evaluate((el: HTMLSelectElement, src) => [...el.options].find((o) => new RegExp(src).test(o.text))?.value, pattern);
+  await select.selectOption(value!);
+}
+
+async function setUp(page: Page) {
+  await page.getByRole('button', { name: /Add your bank accounts/ }).click();
+  await page.getByRole('radio', { name: 'Meezan Bank' }).click();
+  await page.getByPlaceholder('1234').fill('4321');
+  await page.getByLabel('Balance right now (PKR)').fill('20,000');
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await expect(page.getByText('Account added')).toBeVisible();
+
+  await page.getByRole('button', { name: /Create pots like/ }).click();
+  await page.getByPlaceholder('Mess, Transport, Eid…').fill('Mess');
+  await page.getByRole('dialog').getByRole('button', { name: 'Create pot' }).click();
+  await expect(page.getByText('Pot "Mess" created')).toBeVisible();
+
+  await page.goto('/pots');
+  await page.getByRole('button', { name: 'Move money' }).first().click();
+  await page.getByRole('dialog').getByPlaceholder('PKR 0').fill('5000');
+  await page.getByRole('dialog').getByRole('button', { name: 'Move money' }).click();
+  await expect(page.getByText('Money moved')).toBeVisible();
+}
+
+test('sign-up, accounts, pots and moving money', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await expect(page.getByText('PKR 5,000').first()).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByText('Free to spend')).toBeVisible();
+  await expect(page.getByText('PKR 20,000').first()).toBeVisible();
+});
+
+test('a transaction goes through review into a pot, and can be undone', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await page.goto('/transactions');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByPlaceholder('PKR 0').fill('450');
+  await page.getByPlaceholder('Chai and samosa').fill('Ali Store');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('Added. Give it a pot in Review.')).toBeVisible();
+
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Mess', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText('Sorted into Mess')).toBeVisible();
+  await expect(page.getByText('All caught up')).toBeVisible();
+
+  await page.goto('/pots');
+  await expect(page.getByText('PKR 4,550').first()).toBeVisible();
+
+  await page.goto('/transactions');
+  await page.getByText('Ali Store').filter({ visible: true }).first().click();
+  await page.getByRole('button', { name: 'Send back to Review' }).click();
+  await expect(page.getByText('Moved back to Review')).toBeVisible();
+  await page.goto('/review');
+  await expect(page.getByText('Ali Store')).toBeVisible();
+});
+
+test('affordability check and balance reconciliation', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await page.goto('/afford');
+  await page.getByPlaceholder('PKR 0').fill('6000');
+  await page.getByRole('button', { name: /^Mess/ }).click();
+  await page.getByRole('button', { name: 'Check' }).click();
+  await expect(page.getByText('Not from this pot')).toBeVisible();
+  await page.getByPlaceholder('PKR 0').fill('3000');
+  await page.getByRole('button', { name: 'Check' }).click();
+  await expect(page.getByText('Yes, it fits')).toBeVisible();
+
+  await page.goto('/check-balance');
+  await page.getByPlaceholder('PKR 0').fill('19850');
+  await page.getByRole('button', { name: 'Compare' }).click();
+  await expect(page.getByText('PKR 150 less in bank')).toBeVisible();
+  await page.getByRole('button', { name: /Record PKR 150 adjustment/ }).click();
+  await expect(page.getByText('Recorded PKR 150 adjustment')).toBeVisible();
+});
+
+test('protected pots ask before money leaves', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await page.goto('/pots');
+  await page.getByRole('button', { name: 'New pot' }).first().click();
+  await page.getByPlaceholder('Mess, Transport, Eid…').fill('Savings');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Create pot' }).click();
+  await expect(page.getByText('Pot "Savings" created')).toBeVisible();
+
+  const d = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Move money' }).first().click();
+  await d.getByPlaceholder('PKR 0').fill('1000');
+  await pick(d.getByLabel('To'), 'Savings');
+  await d.getByRole('button', { name: 'Move money' }).click();
+  await expect(page.getByText('Money moved')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Move money' }).first().click();
+  await d.getByPlaceholder('PKR 0').fill('500');
+  await pick(d.getByLabel('From'), 'Savings');
+  await pick(d.getByLabel('To'), 'Unallocated');
+  await d.getByRole('button', { name: 'Move money' }).click();
+  await expect(d.getByText('Savings is protected')).toBeVisible();
+  await d.getByRole('button', { name: 'Yes, move it' }).click();
+  await expect(page.getByText('Money moved')).toBeVisible();
+});
+
+test('forwarding address, login errors and account deletion', async ({ page }) => {
+  const email = await register(page);
+  await page.goto('/settings/forwarding');
+  await expect(page.getByText(/tally\.inbox\+/)).toBeVisible();
+  await expect(page.getByText('We never keep OTP or password emails')).toBeVisible();
+
+  await page.goto('/more');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.getByPlaceholder('you@giki.edu.pk').fill(email);
+  await page.locator('input[type=password]').fill('wrongpassword');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.locator('input[type=password]').fill('password123');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Delete my data' }).click();
+  await page.getByLabel('Type DELETE to confirm').fill('DELETE');
+  await page.getByRole('button', { name: 'Delete everything' }).click();
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
+});
