@@ -15,7 +15,13 @@ export interface Transaction {
   rule_id?: number | null;
 }
 export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string }
-export interface SpendPreview { pot_id: number; pot_balance: string; pot_balance_after: string; available_total: string; protected: boolean; fits_in_pot: boolean }
+export type LimitPeriod = 'day' | 'month';
+export interface Limit { id: number; pot_id: number | null; period: LimitPeriod; limit: string; spent: string; ratio: number; level: 'ok' | 'warn' | 'over' }
+export interface Commitment { id: number; name: string; amount: string; due_date: string; pot_id: number | null; done: boolean }
+export interface SpendPreview {
+  pot_id: number; pot_balance: string; pot_balance_after: string; available_total: string; protected: boolean; fits_in_pot: boolean;
+  limits_after: Limit[]; commitments_due: Commitment[]; pot_after_commitments: string | null;
+}
 export interface Reconciliation { id: number; account_id: number; as_of: string; confirmed_balance: string; recorded_balance: string; difference: string; adjusted: boolean }
 export interface ImportResult { posted: number; duplicates: number; sent_to_review: number; transaction_ids: number[] }
 export interface Forwarding { address: string; status: 'not_set' | 'awaiting_confirmation' | 'active'; source: string | null; confirmation_code: string | null; last_alert_at: string | null }

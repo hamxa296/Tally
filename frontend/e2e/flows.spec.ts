@@ -198,3 +198,41 @@ test('review suggests the pot used last time for the same payee', async ({ page 
   await page.getByRole('button', { name: 'Apply once' }).click();   // pot already chosen by the suggestion
   await expect(page.getByText('Sorted into Mess')).toBeVisible();
 });
+
+test('bills and limits show up in the afford check and on Home', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await page.goto('/plan');
+  await page.getByRole('button', { name: 'Upcoming bill' }).click();
+  await page.getByPlaceholder('Mess bill, semester fee, phone package…').fill('Mess bill');
+  await page.getByLabel('Amount (PKR)').fill('4000');
+  await pick(page.getByLabel('Paid from'), 'Mess');
+  await page.getByRole('button', { name: 'Add bill' }).click();
+  await expect(page.getByText('Bill added')).toBeVisible();
+  await expect(page.getByText('Due today')).toBeVisible();
+
+  await page.getByRole('button', { name: /^Mess/ }).filter({ hasText: 'Set limit' }).click();
+  await page.getByLabel('Monthly limit (PKR)').fill('1000');
+  await page.getByRole('button', { name: 'Save limits' }).click();
+  await expect(page.getByText('Limits saved')).toBeVisible();
+
+  await page.goto('/afford');
+  await page.getByPlaceholder('PKR 0').fill('900');
+  await page.getByRole('button', { name: /^Mess/ }).click();
+  await page.getByRole('button', { name: 'Check' }).click();
+  await expect(page.getByText('Yes, it fits')).toBeVisible();
+  await expect(page.getByText('90% used')).toBeVisible();
+  await expect(page.getByText('After those bills: PKR 100 left.')).toBeVisible();
+
+  await page.goto('/transactions');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByPlaceholder('PKR 0').fill('1200');
+  await page.getByPlaceholder('Chai and samosa').fill('Tuck shop');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Mess', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply once' }).click();
+  await page.goto('/');
+  await expect(page.getByText('Over your monthly Mess limit')).toBeVisible();
+  await expect(page.getByText('Bills due this week')).toBeVisible();
+});

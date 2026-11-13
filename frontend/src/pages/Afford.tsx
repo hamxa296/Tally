@@ -6,6 +6,7 @@ import { useLoad } from '../lib/data';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
 import { ErrorNote, PageHead, Skeleton } from '../components/ui';
+import { dueLabel, LimitBar } from './Plan';
 
 export default function Afford() {
   const pots = useLoad(api.pots);
@@ -65,6 +66,18 @@ export default function Afford() {
                 <div style={{ width: `${before > 0 ? Math.max(0, Math.min(100, (after / before) * 100)) : 0}%`, background: potColor(sel, pots.data) }} />
               </div>
               {res.protected && <div className="warn small row"><Lock size={15} /> {sel.name} is protected. Tally will ask before money leaves it.</div>}
+              {res.limits_after.map((l) => <LimitBar key={l.id} l={l} label={`${l.pot_id ? sel.name : 'All spending'} ${l.period === 'day' ? 'today' : 'this month'}, with this`} />)}
+              {res.commitments_due.length > 0 && (
+                <div className="warn small stack" style={{ gap: 4 }}>
+                  <b>Bills due from {sel.name} in the next 30 days</b>
+                  {res.commitments_due.map((c) => <div key={c.id} className="row"><span className="grow">{c.name} · {dueLabel(c.due_date)}</span><b>{pkr(c.amount)}</b></div>)}
+                  {res.pot_after_commitments && (
+                    <div style={toPaisa(res.pot_after_commitments) < 0 ? { color: 'var(--danger)', fontWeight: 700 } : undefined}>
+                      After those bills: {pkr(res.pot_after_commitments)}{toPaisa(res.pot_after_commitments) < 0 ? '. Not enough left for them.' : ' left.'}
+                    </div>
+                  )}
+                </div>
+              )}
               {!res.fits_in_pot && toPaisa(res.available_total) >= toPaisa(parseAmount(amount) ?? '0') && (
                 <div className="small muted">You could move money in from another pot first.</div>
               )}

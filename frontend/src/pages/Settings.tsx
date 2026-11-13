@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Check, ChevronRight, CircleHelp, LineChart, LogOut, Mail, Minus, Settings as Cog, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Check, ChevronRight, CircleHelp, LineChart, LogOut, Mail, Minus, Settings as Cog, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
@@ -122,6 +122,7 @@ export function More() {
           <Row to="/transactions" icon={ArrowLeftRight} label="Transactions" />
           <Row to="/rules" icon={Wand2} label="Rules" extra={rules.data?.length ? <span className="pill">{rules.data.length} rule{rules.data.length === 1 ? '' : 's'}</span> : undefined} />
           <Row to="/summaries" icon={LineChart} label="Summaries" />
+          <Row to="/plan" icon={CalendarClock} label="Bills & limits" />
           <Row to="/afford" icon={CircleHelp} label="Can I afford it?" />
         </div>
         <div className="group-label" style={{ padding: '6px 4px 0' }}>Setup</div>

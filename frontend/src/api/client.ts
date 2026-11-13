@@ -1,5 +1,5 @@
 import type {
-  Account, Forwarding, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
+  Account, Commitment, Forwarding, Limit, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, User,
 } from './types';
 
@@ -110,6 +110,14 @@ export const api = {
   deleteRule: (id: number) => request<void>('DELETE', `/rules/${id}`),
   reorderRules: (ids: number[]) => request<Rule[]>('POST', '/rules/reorder', { ids }),
   runRules: () => request<{ sorted: number }>('POST', '/rules/run'),
+
+  limits: () => request<Limit[]>('GET', '/limits'),
+  setLimit: (period: LimitPeriod, amount: string, pot_id: number | null) => request<Limit>('PUT', '/limits', { period, amount, pot_id }),
+  deleteLimit: (id: number) => request<void>('DELETE', `/limits/${id}`),
+  commitments: (include_done = false) => request<Commitment[]>('GET', `/commitments${include_done ? '?include_done=true' : ''}`),
+  addCommitment: (c: { name: string; amount: string; due_date: string; pot_id: number | null }) => request<Commitment>('POST', '/commitments', c),
+  updateCommitment: (id: number, patch: Partial<Omit<Commitment, 'id'>>) => request<Commitment>('PATCH', `/commitments/${id}`, patch),
+  deleteCommitment: (id: number) => request<void>('DELETE', `/commitments/${id}`),
 
   forwarding: () => request<Forwarding>('GET', '/settings/forwarding'),
   regenerateForwarding: () => request<Forwarding>('POST', '/settings/forwarding/regenerate'),
