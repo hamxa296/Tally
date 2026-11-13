@@ -16,6 +16,16 @@ class Settings(BaseSettings):
     # Origin of the React client allowed by CORS (NFR / 3.4).
     frontend_origin: str = "http://localhost:5173"
 
+    # SC-05: bank alerts are forwarded to one Gmail inbox, <inbox_user>+<token>@gmail.com,
+    # which the backend reads over IMAP when the scheduler calls /internal/poll-inbox.
+    inbox_address: str = "tally.inbox@gmail.com"
+    imap_host: str = "imap.gmail.com"
+    imap_password: str = ""          # Gmail app password for inbox_address; empty disables polling
+    poll_batch: int = 200            # max emails per poll, keeps one run well under the function time limit
+    cron_secret: str = ""            # shared secret the scheduler sends in X-Cron-Secret; empty disables
+    # Require a passing DKIM signature from the bank's domain on every forwarded alert (TBD-3).
+    require_dkim: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:

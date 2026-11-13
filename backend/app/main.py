@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.db import Base, engine
 from app.money import MoneyError
 from app.sensitive import SensitiveDataBlocked
-from app.routers import auth, money, transactions
+from app.routers import auth, inbox, money, transactions
 from app.services.ledger import InvalidOperation, InvariantViolation, LedgerError, NotFound, ProtectedPotError
 
 
@@ -31,9 +31,9 @@ async def lifespan(_: FastAPI):
     s = get_settings()
     if not s.database_url.startswith("sqlite") and s.secret_key.startswith("dev-only"):
         raise RuntimeError("Set TALLY_SECRET_KEY before running against a real database")
-    # TODO: replace with Alembic migrations before the first production deploy (SRS 6.1).
     logging_filter.install()
-    Base.metadata.create_all(engine)
+    if s.database_url.startswith("sqlite"):
+        Base.metadata.create_all(engine)  # local dev only; Postgres schema comes from Alembic (alembic upgrade head)
     yield
 
 
@@ -89,3 +89,4 @@ def health():
 app.include_router(auth.router)
 app.include_router(money.router)
 app.include_router(transactions.router)
+app.include_router(inbox.router)

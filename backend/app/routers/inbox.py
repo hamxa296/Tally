@@ -1,0 +1,52 @@
+"""SC-05 routes: the user's forwarding address, and the scheduler hook that polls the inbox."""
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.config import Settings, get_settings
+from app.db import SessionLocal, get_db
+from app.deps import current_user
+from app.models import User
+from app.services import mailbox
+
+router = APIRouter()
+
+
+def _out(fwd, settings: Settings) -> dict:
+    from datetime import datetime, timezone
+    code = fwd.confirm_code
+    if fwd.confirm_expires_at and fwd.confirm_expires_at.replace(tzinfo=fwd.confirm_expires_at.tzinfo or timezone.utc) < datetime.now(timezone.utc):
+        code = None
+    return {
+        "address": mailbox.address_for(fwd.token, settings.inbox_address),
+        "status": fwd.status.value,
+        "source": fwd.source,
+        "confirmation_code": code,
+        "last_alert_at": fwd.last_alert_at,
+    }
+
+
+@router.get("/settings/forwarding", tags=["settings"])
+def get_forwarding(user: User = Depends(current_user), db: Session = Depends(get_db),
+                   settings: Settings = Depends(get_settings)):
+    """The user's private forwarding address and its setup status."""
+    return _out(mailbox.get_or_create(db, user.id), settings)
+
+
+@router.post("/settings/forwarding/regenerate", tags=["settings"])
+def regenerate_forwarding(user: User = Depends(current_user), db: Session = Depends(get_db),
+                          settings: Settings = Depends(get_settings)):
+    """Issue a new address (e.g. if the old one leaked). The old one stops working at once."""
+    return _out(mailbox.regenerate(db, user.id), settings)
+
+
+@router.post("/internal/poll-inbox", tags=["internal"], include_in_schema=False)
+def poll_inbox(x_cron_secret: str = Header(default=""), settings: Settings = Depends(get_settings)):
+    """Called by the scheduler every minute. Opens the database only if there is mail."""
+    if not settings.cron_secret or not hmac.compare_digest(x_cron_secret, settings.cron_secret):
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    if not settings.imap_password:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Inbox polling is not configured")
+    res = mailbox.poll(settings, SessionLocal)
+    return {"fetched": res.fetched, "outcomes": dict(res.outcomes)}

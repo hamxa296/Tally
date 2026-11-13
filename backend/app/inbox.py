@@ -1,0 +1,105 @@
+"""Reading one email from the shared Tally inbox (SC-05).
+
+Users forward bank alerts from their own Gmail to <inbox>+<token>@gmail.com. This module turns
+the raw message into the few facts the pipeline needs, without logging or storing the content:
+
+  token          which user it is for (from Delivered-To / X-Forwarded-To)
+  forwarded_for  which Gmail account forwarded it (first address in X-Forwarded-For)
+  sender         the original From address (Gmail keeps it when it auto-forwards)
+  dkim_domains   domains with a passing DKIM signature, from the Authentication-Results header that
+                 OUR Gmail added on arrival (the topmost one); headers further down could be forged
+  subject, body  decoded text; HTML is preferred because the bank parsers expect the table layout
+
+Gmail's own forwarding-confirmation email is recognised separately so its code can be shown.
+"""
+import re
+from dataclasses import dataclass, field
+from email import message_from_bytes, policy
+from email.message import EmailMessage
+from email.utils import getaddresses, parseaddr
+
+GMAIL_CONFIRM_SENDER = "forwarding-noreply@google.com"
+_CONFIRM_SUBJECT = re.compile(r"\(#(\d{6,12})\)\s*Gmail Forwarding Confirmation.*?from\s+(\S+@\S+)", re.I)
+_DKIM_PASS = re.compile(r"\bdkim=pass\b[^;]*?header\.(?:i=@?|d=)([A-Za-z0-9.-]+)", re.I)
+
+
+@dataclass
+class InboundMail:
+    token: str | None
+    forwarded_for: str | None
+    sender: str
+    subject: str
+    body: str
+    dkim_domains: set[str] = field(default_factory=set)
+    confirm_code: str | None = None
+    confirm_source: str | None = None
+
+    @property
+    def is_gmail_confirmation(self) -> bool:
+        return self.sender == GMAIL_CONFIRM_SENDER and self.confirm_code is not None
+
+
+def _addr(value: str | None) -> str:
+    return parseaddr(value or "")[1].strip().lower()
+
+
+def extract_token(msg: EmailMessage, inbox_address: str) -> str | None:
+    local, _, domain = inbox_address.lower().partition("@")
+    pattern = re.compile(rf"^{re.escape(local)}\+([a-z0-9]{{20,32}})@{re.escape(domain)}$")
+    # Delivered-To is added by our own mailbox on arrival, so the first one is ours.
+    for header in ("Delivered-To", "X-Forwarded-To", "To"):
+        for _, address in getaddresses(msg.get_all(header, [])):
+            m = pattern.match(address.strip().lower())
+            if m:
+                return m.group(1)
+    return None
+
+
+def dkim_domains(msg: EmailMessage) -> set[str]:
+    """Domains with dkim=pass in the topmost Authentication-Results added by mx.google.com."""
+    results = msg.get_all("Authentication-Results", [])
+    if not results:
+        return set()
+    top = " ".join(str(results[0]).split())
+    if not top.lower().startswith("mx.google.com"):
+        return set()
+    return {d.lower().strip(".") for d in _DKIM_PASS.findall(top)}
+
+
+def dkim_aligned(sender: str, domains: set[str]) -> bool:
+    """True if a passing DKIM signature belongs to the sender's domain (or a subdomain of it)."""
+    sender_domain = sender.rpartition("@")[2]
+    return any(d == sender_domain or d.endswith("." + sender_domain) or sender_domain.endswith("." + d)
+               for d in domains)
+
+
+def _body(msg: EmailMessage) -> str:
+    part = msg.get_body(preferencelist=("html", "plain"))
+    if part is None:
+        return ""
+    try:
+        return part.get_content()
+    except (LookupError, UnicodeDecodeError):
+        payload = part.get_payload(decode=True) or b""
+        return payload.decode("utf-8", errors="replace")
+
+
+def parse(raw: bytes, inbox_address: str) -> InboundMail:
+    msg = message_from_bytes(raw, policy=policy.default)
+    sender = _addr(msg.get("From"))
+    subject = " ".join(str(msg.get("Subject", "")).split())
+    forwarded = msg.get("X-Forwarded-For", "")
+    forwarded_for = forwarded.split()[0].strip().lower() if forwarded.strip() else None
+    mail = InboundMail(
+        token=extract_token(msg, inbox_address),
+        forwarded_for=forwarded_for,
+        sender=sender,
+        subject=subject,
+        body=_body(msg),
+        dkim_domains=dkim_domains(msg),
+    )
+    if sender == GMAIL_CONFIRM_SENDER:
+        m = _CONFIRM_SUBJECT.search(subject)
+        if m:
+            mail.confirm_code, mail.confirm_source = m.group(1), _addr(m.group(2))
+    return mail

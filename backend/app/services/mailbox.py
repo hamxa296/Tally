@@ -1,0 +1,165 @@
+"""The shared inbox poller (SC-05): IMAP -> checks -> existing ingestion pipeline -> delete.
+
+Called by POST /internal/poll-inbox, which a free external scheduler hits every minute.
+Security layers, in order (nothing about a rejected email is stored or logged):
+  1. Token: the +token in the address must belong to a user.
+  2. Forwarder: once Gmail's confirmation told us which Gmail account forwards for this user,
+     mail forwarded from any other account is rejected (a leaked address alone is not enough).
+  3. Sender allow-list: exact bank sender addresses only (REQ-ING-03).
+  4. DKIM: the bank's own signature must still pass, so a forged "From: bank" is rejected (TBD-3).
+  5. Then the existing pipeline: OTP/password screening, parsing, posting, DB storage guard.
+Every processed email is deleted from the inbox, whatever the outcome.
+
+The database is not touched when the inbox is empty, so Neon can stay suspended between alerts.
+"""
+import imaplib
+import logging
+import secrets
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from app import forwarding as filters
+from app import inbox
+from app.config import Settings
+from app.models import Forwarding, ForwardingStatus, User
+from app.services import ingest
+
+log = logging.getLogger("tally.mailbox")
+
+BANK_SENDERS = {f["from"] for f in filters.FILTERS.values()}
+CONFIRM_TTL = timedelta(hours=24)
+_TOKEN_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"  # no 0/o/1/l, easy to read aloud
+TOKEN_LEN = 26  # 32 symbols ** 26 = 130 bits of randomness (REQ-ING-01 asks for at least 128)
+
+
+def new_token() -> str:
+    return "".join(secrets.choice(_TOKEN_ALPHABET) for _ in range(TOKEN_LEN))
+
+
+def address_for(token: str, inbox_address: str) -> str:
+    local, _, domain = inbox_address.partition("@")
+    return f"{local}+{token}@{domain}"
+
+
+def get_or_create(db: Session, user_id: int) -> Forwarding:
+    fwd = db.get(Forwarding, user_id)
+    if fwd is None:
+        fwd = Forwarding(user_id=user_id, token=new_token())
+        db.add(fwd)
+        db.commit()
+    return fwd
+
+
+def regenerate(db: Session, user_id: int) -> Forwarding:
+    """New address; the old one stops working immediately and the forwarder must be confirmed again."""
+    fwd = get_or_create(db, user_id)
+    fwd.token, fwd.source, fwd.status = new_token(), None, ForwardingStatus.not_set
+    fwd.confirm_code = fwd.confirm_expires_at = None
+    db.commit()
+    return fwd
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def handle(db: Session, raw: bytes, settings: Settings) -> str:
+    """Process one raw email. Returns an outcome key; never raises for bad input."""
+    mail = inbox.parse(raw, settings.inbox_address)
+    if mail.token is None:
+        return "unknown_token"
+    fwd = db.scalar(select(Forwarding).where(Forwarding.token == mail.token))
+    if fwd is None:
+        return "unknown_token"
+
+    if mail.sender == inbox.GMAIL_CONFIRM_SENDER:
+        if not mail.is_gmail_confirmation or "google.com" not in mail.dkim_domains:
+            return "rejected"
+        fwd.confirm_code, fwd.confirm_expires_at = mail.confirm_code, _now() + CONFIRM_TTL
+        fwd.source = mail.confirm_source
+        if fwd.status != ForwardingStatus.active:
+            fwd.status = ForwardingStatus.awaiting_confirmation
+        db.commit()
+        return "confirmation"
+
+    if fwd.source and mail.forwarded_for != fwd.source:
+        return "rejected"
+    if mail.sender not in BANK_SENDERS:
+        return "unsupported"
+    if settings.require_dkim and not inbox.dkim_aligned(mail.sender, mail.dkim_domains):
+        return "rejected"
+
+    user = db.get(User, fwd.user_id)
+    result = ingest.ingest_email(db, user, mail.sender, mail.subject, mail.body)
+    fwd.status, fwd.last_alert_at = ForwardingStatus.active, _now()
+    fwd.confirm_code = fwd.confirm_expires_at = None  # forwarding works, the code is no longer needed
+    db.commit()
+    return result.outcome.value
+
+
+@dataclass
+class PollResult:
+    fetched: int = 0
+    outcomes: Counter = field(default_factory=Counter)
+    db_used: bool = False
+
+
+def poll(settings: Settings, session_factory, imap_factory=None) -> PollResult:
+    """Read up to settings.poll_batch emails, process and delete each one."""
+    res = PollResult()
+    conn = imap_factory() if imap_factory else imaplib.IMAP4_SSL(settings.imap_host)
+    try:
+        conn.login(settings.inbox_address, settings.imap_password)
+        conn.select("INBOX")
+        _, data = conn.uid("SEARCH", None, "ALL")
+        uids = (data[0] or b"").split()[: settings.poll_batch]
+        if not uids:
+            return res  # empty inbox: the database is never opened
+        db = session_factory()
+        res.db_used = True
+        processed = []
+        try:
+            for uid in uids:
+                _, msg = conn.uid("FETCH", uid, "(BODY.PEEK[])")
+                raw = msg[0][1] if msg and isinstance(msg[0], tuple) else b""
+                res.fetched += 1
+                try:
+                    outcome = handle(db, raw, settings)
+                except OperationalError:
+                    db.rollback()
+                    res.outcomes["db_unavailable"] += 1
+                    break  # database down: leave this and the rest in the inbox for the next run
+                except Exception:  # noqa: BLE001 - fail closed: drop the email, keep nothing
+                    db.rollback()
+                    log.warning("mailbox: email could not be processed and was discarded")
+                    outcome = "error"
+                res.outcomes[outcome] += 1
+                processed.append(uid)
+        finally:
+            db.close()
+        _delete(conn, processed)
+        return res
+    finally:
+        try:
+            conn.logout()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _delete(conn, uids) -> None:
+    """Move to Gmail's Trash, then empty those messages from Trash (permanent delete)."""
+    if not uids:
+        return
+    uid_set = b",".join(uids)
+    conn.uid("MOVE", uid_set, "[Gmail]/Trash")
+    conn.select("[Gmail]/Trash")
+    _, data = conn.uid("SEARCH", None, "ALL")
+    trash = (data[0] or b"").split()
+    if trash:
+        conn.uid("STORE", b",".join(trash), "+FLAGS", r"(\Deleted)")
+        conn.expunge()

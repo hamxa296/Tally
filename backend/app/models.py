@@ -187,7 +187,7 @@ class JournalEntry(Base):
     __table_args__ = (UniqueConstraint("user_id", "operation_id"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    operation_id: Mapped[str] = mapped_column(String(64))  # idempotency key, REQ-IMP-07
+    operation_id: Mapped[str] = mapped_column(String(100))  # idempotency key, REQ-IMP-07
     kind: Mapped[EntryKind] = mapped_column(Enum(EntryKind))
     actor: Mapped[Actor] = mapped_column(Enum(Actor), default=Actor.user)
     memo: Mapped[str | None] = mapped_column(String(300))
@@ -235,4 +235,29 @@ class Reconciliation(Base):
     confirmed_balance: Mapped[int] = mapped_column(BigInteger)
     recorded_balance: Mapped[int] = mapped_column(BigInteger)
     adjustment_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ForwardingStatus(str, enum.Enum):
+    not_set = "not_set"                    # address shown, nothing received yet
+    awaiting_confirmation = "awaiting_confirmation"  # Gmail sent its confirmation code
+    active = "active"                      # at least one alert has arrived
+
+
+class Forwarding(Base):
+    """The user's private forwarding address (SC-05): <inbox>+<token>@gmail.com.
+
+    `source` is the Gmail address that forwards to us, learned from Gmail's confirmation email.
+    Once known, mail forwarded from any other address is rejected even if it has the right token.
+    The confirmation code is Gmail's forwarding-verification code (not a bank OTP); it is kept only
+    until it expires or the first alert arrives, so the user can paste it into Gmail.
+    """
+    __tablename__ = "forwarding"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    token: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    status: Mapped[ForwardingStatus] = mapped_column(Enum(ForwardingStatus), default=ForwardingStatus.not_set)
+    source: Mapped[str | None] = mapped_column(String(320))
+    confirm_code: Mapped[str | None] = mapped_column(String(16))
+    confirm_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_alert_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

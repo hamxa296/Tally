@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Account, AccountKind, Actor, Counterparty, CounterpartyAlias, Direction, EntryKind, Intent, JournalEntry, Posting, Pot, PotKind,
-    Reconciliation, ReviewItem, Transaction, TxnStatus, User,
+    Reconciliation, ReviewItem, Transaction, TxnStatus, User, Forwarding,
 )
 
 
@@ -192,6 +192,7 @@ def delete_user(db: Session, user_id: int) -> None:
         db.execute(delete(CounterpartyAlias).where(CounterpartyAlias.counterparty_id.in_(cp_ids)))
         db.execute(delete(Counterparty).where(Counterparty.user_id == user_id))
         db.execute(delete(ReviewItem).where(ReviewItem.user_id == user_id))
+        db.execute(delete(Forwarding).where(Forwarding.user_id == user_id))
         db.execute(delete(Account).where(Account.user_id == user_id))
         db.execute(delete(Pot).where(Pot.user_id == user_id))
         db.execute(delete(User).where(User.id == user_id))
