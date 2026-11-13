@@ -147,9 +147,27 @@ def test_gmail_confirmation_records_code_and_source(db, me, fwd):
 
 
 def test_fake_confirmation_without_google_dkim_is_rejected(db, me, fwd):
-    assert mailbox.handle(db, confirmation(fwd.token, dkim_domain="evil.com"), SETTINGS) == "rejected"
+    assert mailbox.handle(db, confirmation(fwd.token, dkim_domain="evil.com"), SETTINGS) == "confirm_unverified"
     db.refresh(fwd)
     assert fwd.source is None and fwd.confirm_code is None
+
+
+def test_confirmation_signed_by_google_subdomain_is_accepted(db, me, fwd):
+    assert mailbox.handle(db, confirmation(fwd.token, dkim_domain="accounts.google.com"), SETTINGS) == "confirmation"
+
+
+def test_confirmation_code_read_from_body_when_subject_differs(db, me, fwd):
+    raw = raw_mail(fwd.token, inbox.GMAIL_CONFIRM_SENDER, "Confirmación de reenvío",
+                   f"<p>{SRC} has requested to automatically forward mail to your email address.</p>"
+                   "<p>Confirmation code: 987654321</p>", dkim_domain="google.com", forwarded_for=None)
+    assert mailbox.handle(db, raw, SETTINGS) == "confirmation"
+    assert fwd.confirm_code == "987654321" and fwd.source == SRC
+
+
+def test_unparseable_confirmation_is_reported(db, me, fwd):
+    raw = raw_mail(fwd.token, inbox.GMAIL_CONFIRM_SENDER, "Hello", "nothing here",
+                   dkim_domain="google.com", forwarded_for=None)
+    assert mailbox.handle(db, raw, SETTINGS) == "confirm_unparsed"
 
 
 def test_after_confirmation_only_that_gmail_may_forward(db, me, fwd):

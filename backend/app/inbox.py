@@ -20,6 +20,8 @@ from email.utils import getaddresses, parseaddr
 
 GMAIL_CONFIRM_SENDER = "forwarding-noreply@google.com"
 _CONFIRM_SUBJECT = re.compile(r"\(#(\d{6,12})\)\s*Gmail Forwarding Confirmation.*?from\s+(\S+@\S+)", re.I)
+_CONFIRM_BODY_CODE = re.compile(r"confirmation code[:\s]*([0-9]{6,12})", re.I)
+_CONFIRM_BODY_SOURCE = re.compile(r"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\s+has requested to automatically forward", re.I)
 _DKIM_PASS = re.compile(r"\bdkim=pass\b[^;]*?header\.(?:i=@?|d=)([A-Za-z0-9.-]+)", re.I)
 
 
@@ -31,6 +33,7 @@ class InboundMail:
     subject: str
     body: str
     dkim_domains: set[str] = field(default_factory=set)
+    auth_results: str = ""
     confirm_code: str | None = None
     confirm_source: str | None = None
 
@@ -66,6 +69,11 @@ def dkim_domains(msg: EmailMessage) -> set[str]:
     return {d.lower().strip(".") for d in _DKIM_PASS.findall(top)}
 
 
+def top_auth_results(msg: EmailMessage) -> str:
+    results = msg.get_all("Authentication-Results", [])
+    return " ".join(str(results[0]).split()) if results else ""
+
+
 def dkim_aligned(sender: str, domains: set[str]) -> bool:
     """True if a passing DKIM signature belongs to the sender's domain (or a subdomain of it)."""
     sender_domain = sender.rpartition("@")[2]
@@ -97,9 +105,15 @@ def parse(raw: bytes, inbox_address: str) -> InboundMail:
         subject=subject,
         body=_body(msg),
         dkim_domains=dkim_domains(msg),
+        auth_results=top_auth_results(msg),
     )
     if sender == GMAIL_CONFIRM_SENDER:
         m = _CONFIRM_SUBJECT.search(subject)
         if m:
             mail.confirm_code, mail.confirm_source = m.group(1), _addr(m.group(2))
+        else:  # subject wording differs (e.g. another UI language): fall back to the body
+            text = re.sub(r"<[^>]+>", " ", mail.body)
+            code, src = _CONFIRM_BODY_CODE.search(text), _CONFIRM_BODY_SOURCE.search(text)
+            if code and src:
+                mail.confirm_code, mail.confirm_source = code.group(1), _addr(src.group(1))
     return mail

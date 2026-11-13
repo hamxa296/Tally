@@ -1,14 +1,15 @@
 """The shared inbox poller (SC-05): IMAP -> checks -> existing ingestion pipeline -> delete.
 
 Called by POST /internal/poll-inbox, which a free external scheduler hits every minute.
-Security layers, in order (nothing about a rejected email is stored or logged):
+Security layers, in order (nothing about a rejected email is stored):
   1. Token: the +token in the address must belong to a user.
   2. Forwarder: once Gmail's confirmation told us which Gmail account forwards for this user,
      mail forwarded from any other account is rejected (a leaked address alone is not enough).
   3. Sender allow-list: exact bank sender addresses only (REQ-ING-03).
   4. DKIM: the bank's own signature must still pass, so a forged "From: bank" is rejected (TBD-3).
   5. Then the existing pipeline: OTP/password screening, parsing, posting, DB storage guard.
-Every processed email is deleted from the inbox, whatever the outcome.
+Every processed email is deleted from the inbox, whatever the outcome. The only thing ever logged
+is the Authentication-Results header of an unverified Gmail confirmation (no content).
 
 The database is not touched when the inbox is empty, so Neon can stay suspended between alerts.
 """
@@ -78,8 +79,12 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
         return "unknown_token"
 
     if mail.sender == inbox.GMAIL_CONFIRM_SENDER:
-        if not mail.is_gmail_confirmation or "google.com" not in mail.dkim_domains:
-            return "rejected"
+        if not mail.is_gmail_confirmation:
+            return "confirm_unparsed"
+        if not inbox.dkim_aligned(mail.sender, mail.dkim_domains):
+            # Header only: it names the checks Gmail ran, never message content.
+            log.warning("forwarding confirmation not verified; auth-results=%s", mail.auth_results[:600])
+            return "confirm_unverified"
         fwd.confirm_code, fwd.confirm_expires_at = mail.confirm_code, _now() + CONFIRM_TTL
         fwd.source = mail.confirm_source
         if fwd.status != ForwardingStatus.active:
