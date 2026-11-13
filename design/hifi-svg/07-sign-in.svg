@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<g id="07 Sign in">
+<rect x="0.0" y="0.0" width="390.0" height="844.0" fill="#F5F4EF" rx="40" id="Background"/>
+<text x="32.0" y="28.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">9:41</text>
+<rect x="163.0" y="118.0" width="64.0" height="64.0" fill="#1E5C45" rx="20"/>
+<text x="195.0" y="158.5" font-family="Plus Jakarta Sans" font-size="32" font-weight="800" fill="#FFFFFF" text-anchor="middle">T</text>
+<text x="195.0" y="227.8" font-family="Plus Jakarta Sans" font-size="30" font-weight="800" fill="#16201C" text-anchor="middle">Tally</text>
+<text x="195.0" y="256.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="500" fill="#5F6964" text-anchor="middle">Know where every rupee goes.</text>
+<text x="20.0" y="311.2" font-family="Plus Jakarta Sans" font-size="13" font-weight="600" fill="#5F6964">Email</text>
+<rect x="20.0" y="324.0" width="350.0" height="50.0" fill="#FFFFFF" rx="14" stroke="#E4E2DA" stroke-width="1"/>
+<g transform="translate(36.0 340.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></g>
+<text x="64.0" y="353.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="500" fill="#16201C">you@giki.edu.pk</text>
+<text x="20.0" y="401.2" font-family="Plus Jakarta Sans" font-size="13" font-weight="600" fill="#5F6964">Password</text>
+<rect x="20.0" y="414.0" width="350.0" height="50.0" fill="#FFFFFF" rx="14" stroke="#E4E2DA" stroke-width="1"/>
+<g transform="translate(36.0 430.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></g>
+<text x="64.0" y="443.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="500" fill="#16201C">••••••••••</text>
+<g transform="translate(334.0 430.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g>
+<g id="Button / Log in">
+<rect x="20.0" y="488.0" width="350.0" height="52.0" fill="#1E5C45" rx="12"/>
+<text x="173.6" y="518.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#FFFFFF">Log in</text>
+</g>
+<rect x="20.0" y="573.0" width="110.0" height="1.0" fill="#E4E2DA"/>
+<rect x="260.0" y="573.0" width="110.0" height="1.0" fill="#E4E2DA"/>
+<text x="195.0" y="575.2" font-family="Plus Jakarta Sans" font-size="13" font-weight="500" fill="#5F6964" text-anchor="middle">New to Tally?</text>
+<g id="Button / Create an account">
+<rect x="20.0" y="600.0" width="350.0" height="52.0" fill="#FFFFFF" rx="12" stroke="#E4E2DA" stroke-width="1"/>
+<text x="128.4" y="630.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">Create an account</text>
+</g>
+<g id="Trust note">
+<g transform="translate(92.0 760.0) scale(0.6667)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></g>
+<text x="114.0" y="770.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964">We never ask for your bank password.</text>
+</g>
+</g>
+</svg>

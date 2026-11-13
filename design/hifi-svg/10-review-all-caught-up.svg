@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<g id="10 Review all caught up">
+<rect x="0.0" y="0.0" width="390.0" height="844.0" fill="#F5F4EF" rx="40" id="Background"/>
+<text x="32.0" y="28.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">9:41</text>
+<text x="20.0" y="67.2" font-family="Plus Jakarta Sans" font-size="13" font-weight="500" fill="#5F6964">Nothing waiting</text>
+<text x="20.0" y="96.4" font-family="Plus Jakarta Sans" font-size="26" font-weight="800" fill="#16201C">Review</text>
+<g id="Empty state">
+<circle cx="195" cy="210" r="60" fill="#E3EFE8"/>
+<g transform="translate(171.0 186.0) scale(2.0000)" fill="none" stroke="#1E5C45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></g>
+<text x="195.0" y="312.6" font-family="Plus Jakarta Sans" font-size="24" font-weight="800" fill="#16201C" text-anchor="middle">All caught up</text>
+<text x="195.0" y="342.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="400" fill="#5F6964" text-anchor="middle">Every transaction is in a pot.</text>
+<text x="195.0" y="362.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="400" fill="#5F6964" text-anchor="middle">New bank alerts show up here within a minute.</text>
+</g>
+<g id="Button / See this month's spending">
+<rect x="60.0" y="392.0" width="270.0" height="48.0" fill="#E3EFE8" rx="12"/>
+<g transform="translate(87.3 407.0) scale(0.7500)" fill="none" stroke="#1E5C45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/></g>
+<text x="113.3" y="420.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#1E5C45">See this month's spending</text>
+</g>
+<text x="20.0" y="482.6" font-family="Plus Jakarta Sans" font-size="17" font-weight="700" fill="#16201C">Recently sorted</text>
+<g id="Recently sorted">
+<rect x="20.0" y="500.0" width="350.0" height="146.0" fill="#FFFFFF" rx="18" stroke="#E4E2DA" stroke-width="1" id="Card"/>
+<g id="Transaction / Ali Store">
+<circle cx="56.0" cy="536.0" r="20.0" fill="#E07A5F"/>
+<text x="56.0" y="540.8" font-family="Plus Jakarta Sans" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">AS</text>
+<text x="88.0" y="530.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">Ali Store</text>
+<text x="88.0" y="549.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">Food · Mess pot</text>
+<text x="354.0" y="539.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="700" fill="#16201C" text-anchor="end">-PKR 450</text>
+</g>
+<rect x="88.0" y="572.0" width="266.0" height="1.0" fill="#E4E2DA"/>
+<g id="Transaction / Bilal (roommate)">
+<rect x="36.0" y="588.0" width="40.0" height="40.0" fill="#F5F4EF" rx="20"/>
+<g transform="translate(46.0 598.0) scale(0.8333)" fill="none" stroke="#16201C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-4-4M17 17H4l4 4"/></g>
+<text x="88.0" y="602.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">Bilal (roommate)</text>
+<text x="88.0" y="621.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">Loan given · confirmed</text>
+<text x="354.0" y="611.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="700" fill="#16201C" text-anchor="end">-PKR 2,000</text>
+</g>
+</g>
+<g id="Tab bar">
+<rect x="0.0" y="760.0" width="390.0" height="84.0" fill="#FFFFFF"/>
+<rect x="0.0" y="760.0" width="390.0" height="1.0" fill="#E4E2DA"/>
+<g transform="translate(34.4 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></g>
+<text x="45.4" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Home</text>
+<g transform="translate(109.2 772.0) scale(0.9167)" fill="none" stroke="#1E5C45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></g>
+<text x="120.2" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="700" fill="#1E5C45" text-anchor="middle">Review</text>
+<g transform="translate(184.0 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></g>
+<text x="195.0" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Pots</text>
+<g transform="translate(258.8 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="16" cy="13.5" r="1.5"/></g>
+<text x="269.8" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Accounts</text>
+<g transform="translate(333.6 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></g>
+<text x="344.6" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">More</text>
+</g>
+</g>
+</svg>

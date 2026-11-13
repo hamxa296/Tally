@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<g id="08 Accounts">
+<rect x="0.0" y="0.0" width="390.0" height="844.0" fill="#F5F4EF" rx="40" id="Background"/>
+<text x="32.0" y="28.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">9:41</text>
+<text x="20.0" y="67.2" font-family="Plus Jakarta Sans" font-size="13" font-weight="500" fill="#5F6964">PKR 48,250 across 3</text>
+<text x="20.0" y="96.4" font-family="Plus Jakarta Sans" font-size="26" font-weight="800" fill="#16201C">Accounts</text>
+<circle cx="348" cy="78" r="22" fill="#FFFFFF" stroke="#E4E2DA" stroke-width="1"/>
+<g transform="translate(338.0 68.0) scale(0.8333)" fill="none" stroke="#16201C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g>
+<g id="Account list">
+<rect x="20.0" y="120.0" width="350.0" height="196.0" fill="#FFFFFF" rx="18" stroke="#E4E2DA" stroke-width="1" id="Card"/>
+<g id="Account / Meezan Bank">
+<circle cx="54.0" cy="158.0" r="20.0" fill="#E3EFE8"/>
+<text x="54.0" y="162.8" font-family="Plus Jakarta Sans" font-size="14" font-weight="700" fill="#1E5C45" text-anchor="middle">M</text>
+<text x="86.0" y="151.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="600" fill="#16201C">Meezan Bank</text>
+<text x="86.0" y="169.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">..1234 · checked 3 days ago</text>
+<text x="328.0" y="159.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="700" fill="#16201C" text-anchor="end">PKR 30,100</text>
+<g transform="translate(338.0 149.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></g>
+</g>
+<rect x="86.0" y="186.0" width="270.0" height="1.0" fill="#E4E2DA"/>
+<g id="Account / NayaPay">
+<circle cx="54.0" cy="218.0" r="20.0" fill="#FBF0DC"/>
+<text x="54.0" y="222.8" font-family="Plus Jakarta Sans" font-size="14" font-weight="700" fill="#9A5F08" text-anchor="middle">N</text>
+<text x="86.0" y="211.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="600" fill="#16201C">NayaPay</text>
+<text x="86.0" y="229.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">..5678 · checked today</text>
+<text x="328.0" y="219.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="700" fill="#16201C" text-anchor="end">PKR 15,650</text>
+<g transform="translate(338.0 209.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></g>
+</g>
+<rect x="86.0" y="246.0" width="270.0" height="1.0" fill="#E4E2DA"/>
+<g id="Account / Cash">
+<circle cx="54.0" cy="278.0" r="20.0" fill="#F5F4EF"/>
+<text x="54.0" y="282.8" font-family="Plus Jakarta Sans" font-size="14" font-weight="700" fill="#5F6964" text-anchor="middle">C</text>
+<text x="86.0" y="271.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="600" fill="#16201C">Cash</text>
+<text x="86.0" y="289.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">Added by hand</text>
+<text x="328.0" y="279.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="700" fill="#16201C" text-anchor="end">PKR 2,500</text>
+<g transform="translate(338.0 269.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></g>
+</g>
+</g>
+<text x="20.0" y="346.6" font-family="Plus Jakarta Sans" font-size="17" font-weight="700" fill="#16201C">How money gets in</text>
+<g id="Email alerts status">
+<rect x="20.0" y="364.0" width="350.0" height="76.0" fill="#FFFFFF" rx="18" stroke="#E4E2DA" stroke-width="1" id="Card"/>
+<rect x="36.0" y="382.0" width="40.0" height="40.0" fill="#E3EFE8" rx="12"/>
+<g transform="translate(46.0 392.0) scale(0.8333)" fill="none" stroke="#1E5C45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></g>
+<text x="88.0" y="394.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">Bank alert emails</text>
+<text x="88.0" y="413.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">Last alert 2 hours ago</text>
+<g id="Chip / Working">
+<rect x="285.1" y="389.0" width="68.9" height="26.0" fill="#E3EFE8" rx="13"/>
+<text x="295.1" y="405.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="600" fill="#1E5C45">Working</text>
+</g>
+</g>
+<g id="CSV import">
+<rect x="20.0" y="452.0" width="350.0" height="76.0" fill="#FFFFFF" rx="18" stroke="#E4E2DA" stroke-width="1" id="Card"/>
+<rect x="36.0" y="470.0" width="40.0" height="40.0" fill="#F5F4EF" rx="12"/>
+<g transform="translate(46.0 480.0) scale(0.8333)" fill="none" stroke="#16201C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></g>
+<text x="88.0" y="482.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">Import a statement</text>
+<text x="88.0" y="501.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">CSV from your bank, any time</text>
+<g transform="translate(336.0 481.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></g>
+</g>
+<g id="Button / Check a balance">
+<rect x="20.0" y="544.0" width="350.0" height="48.0" fill="#FFFFFF" rx="12" stroke="#E4E2DA" stroke-width="1"/>
+<g transform="translate(122.4 559.0) scale(0.7500)" fill="none" stroke="#16201C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 21h14M3 7h18M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z"/></g>
+<text x="148.4" y="572.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">Check a balance</text>
+</g>
+<g id="Tab bar">
+<rect x="0.0" y="760.0" width="390.0" height="84.0" fill="#FFFFFF"/>
+<rect x="0.0" y="760.0" width="390.0" height="1.0" fill="#E4E2DA"/>
+<g transform="translate(34.4 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></g>
+<text x="45.4" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Home</text>
+<g transform="translate(109.2 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></g>
+<text x="120.2" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Review</text>
+<g transform="translate(184.0 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></g>
+<text x="195.0" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Pots</text>
+<g transform="translate(258.8 772.0) scale(0.9167)" fill="none" stroke="#1E5C45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="16" cy="13.5" r="1.5"/></g>
+<text x="269.8" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="700" fill="#1E5C45" text-anchor="middle">Accounts</text>
+<g transform="translate(333.6 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></g>
+<text x="344.6" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">More</text>
+</g>
+</g>
+</svg>

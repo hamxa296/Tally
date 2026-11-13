@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<g id="05 Check balance">
+<rect x="0.0" y="0.0" width="390.0" height="844.0" fill="#F5F4EF" rx="40" id="Background"/>
+<text x="32.0" y="28.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">9:41</text>
+<g id="Back">
+<circle cx="42" cy="78" r="22" fill="#FFFFFF" stroke="#E4E2DA" stroke-width="1"/>
+<g transform="translate(32.0 68.0) scale(0.8333)" fill="none" stroke="#16201C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></g>
+</g>
+<text x="76.0" y="67.2" font-family="Plus Jakarta Sans" font-size="13" font-weight="500" fill="#5F6964">Make sure Tally matches your bank</text>
+<text x="76.0" y="96.4" font-family="Plus Jakarta Sans" font-size="26" font-weight="800" fill="#16201C">Check balance</text>
+<g id="Picker / Meezan Bank">
+<rect x="20.0" y="120.0" width="350.0" height="64.0" fill="#FFFFFF" rx="16" stroke="#E4E2DA" stroke-width="1"/>
+<circle cx="54.0" cy="152.0" r="20.0" fill="#E3EFE8"/>
+<text x="54.0" y="156.8" font-family="Plus Jakarta Sans" font-size="14" font-weight="700" fill="#1E5C45" text-anchor="middle">M</text>
+<text x="86.0" y="146.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">Meezan Bank</text>
+<text x="86.0" y="165.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">..1234 · Tally shows PKR 30,100</text>
+<g transform="translate(338.0 143.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g>
+</g>
+<text x="20.0" y="213.2" font-family="Plus Jakarta Sans" font-size="13" font-weight="600" fill="#5F6964">What does your bank app show?</text>
+<rect x="20.0" y="226.0" width="350.0" height="60.0" fill="#FFFFFF" rx="14" stroke="#1E5C45" stroke-width="2"/>
+<text x="36.0" y="263.6" font-family="Plus Jakarta Sans" font-size="24" font-weight="800" fill="#16201C">PKR 29,750</text>
+<text x="20.0" y="315.2" font-family="Plus Jakarta Sans" font-size="13" font-weight="600" fill="#5F6964">When did you check?</text>
+<rect x="20.0" y="328.0" width="350.0" height="50.0" fill="#FFFFFF" rx="14" stroke="#E4E2DA" stroke-width="1"/>
+<g transform="translate(36.0 344.0) scale(0.7500)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></g>
+<text x="64.0" y="357.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="500" fill="#16201C">Today, 2:00 pm</text>
+<g id="Comparison">
+<rect x="20.0" y="396.0" width="350.0" height="164.0" fill="#FFFFFF" rx="20" stroke="#E4E2DA" stroke-width="1" id="Card"/>
+<text x="38.0" y="426.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="500" fill="#5F6964">Tally shows</text>
+<text x="352.0" y="426.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="600" fill="#16201C" text-anchor="end">PKR 30,100</text>
+<text x="38.0" y="454.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="500" fill="#5F6964">Bank app shows</text>
+<text x="352.0" y="454.0" font-family="Plus Jakarta Sans" font-size="14" font-weight="600" fill="#16201C" text-anchor="end">PKR 29,750</text>
+<rect x="38.0" y="474.0" width="314.0" height="1.0" fill="#E4E2DA"/>
+<text x="38.0" y="504.9" font-family="Plus Jakarta Sans" font-size="15" font-weight="700" fill="#16201C">Difference</text>
+<g id="Chip / PKR 350 less in bank">
+<rect x="215.3" y="489.0" width="136.7" height="26.0" fill="#F8E4DF" rx="13"/>
+<text x="225.3" y="505.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="600" fill="#B03A27">PKR 350 less in bank</text>
+</g>
+<text x="38.0" y="536.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="400" fill="#5F6964">Usually a bank fee or a cash spend that wasn't logged.</text>
+</g>
+<g id="Button / Record PKR 350 adjustment">
+<rect x="20.0" y="576.0" width="350.0" height="48.0" fill="#1E5C45" rx="12"/>
+<text x="93.6" y="604.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#FFFFFF">Record PKR 350 adjustment</text>
+</g>
+<g id="Button / Look into it first">
+<rect x="20.0" y="634.0" width="350.0" height="48.0" fill="#FFFFFF" rx="12" stroke="#E4E2DA" stroke-width="1"/>
+<text x="139.5" y="662.4" font-family="Plus Jakarta Sans" font-size="15" font-weight="600" fill="#16201C">Look into it first</text>
+</g>
+<g id="Tab bar">
+<rect x="0.0" y="760.0" width="390.0" height="84.0" fill="#FFFFFF"/>
+<rect x="0.0" y="760.0" width="390.0" height="1.0" fill="#E4E2DA"/>
+<g transform="translate(34.4 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></g>
+<text x="45.4" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Home</text>
+<g transform="translate(109.2 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></g>
+<text x="120.2" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Review</text>
+<g transform="translate(184.0 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></g>
+<text x="195.0" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">Pots</text>
+<g transform="translate(258.8 772.0) scale(0.9167)" fill="none" stroke="#1E5C45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="16" cy="13.5" r="1.5"/></g>
+<text x="269.8" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="700" fill="#1E5C45" text-anchor="middle">Accounts</text>
+<g transform="translate(333.6 772.0) scale(0.9167)" fill="none" stroke="#5F6964" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></g>
+<text x="344.6" y="808.3" font-family="Plus Jakarta Sans" font-size="12" font-weight="500" fill="#5F6964" text-anchor="middle">More</text>
+</g>
+</g>
+</svg>
