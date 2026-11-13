@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Lock, RefreshCw } from 'lucide-react';
+import { Check, ExternalLink, Lock, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
 import { refresh, useLoad } from '../lib/data';
 import { relative } from '../lib/dates';
@@ -59,17 +59,23 @@ export default function Forwarding() {
               <span className={`step-num${step > 3 ? ' done' : ''}`}>{step > 3 ? <Check size={15} /> : 3}</span>
               <b className="grow">Confirm in Gmail</b>
               <span className={`pill ${status === 'active' ? 'ok' : status === 'awaiting_confirmation' ? 'warn' : ''}`}>
-                {status === 'active' ? 'Done' : status === 'awaiting_confirmation' ? 'Code ready' : 'Waiting'}
+                {status === 'active' ? 'Done' : status === 'awaiting_confirmation' ? (f.confirmation_code ? 'Code ready' : 'Link ready') : 'Waiting'}
               </span>
             </div>
+            {f.confirmation_url && f.confirmation_url.startsWith('https://mail.google.com/mail/vf-') && (
+              <>
+                <p className="small" style={{ margin: 0 }}>Gmail sent a confirmation link{f.source ? ` for ${f.source}` : ''}. Open it and click <b>Confirm</b> to start forwarding.</p>
+                <a className="btn primary block" href={f.confirmation_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} /> Confirm forwarding in Gmail</a>
+              </>
+            )}
             {f.confirmation_code ? (
               <>
                 <p className="small" style={{ margin: 0 }}>Gmail sent a confirmation code{f.source ? ` for ${f.source}` : ''}. Enter it in Gmail → Settings → Forwarding:</p>
                 <div className="copy-row"><code style={{ fontSize: 20, letterSpacing: '.08em' }}>{f.confirmation_code}</code><CopyButton text={f.confirmation_code} /></div>
               </>
-            ) : (
+            ) : !f.confirmation_url && (
               <p className="small muted" style={{ margin: 0 }}>
-                {status === 'active' ? 'Forwarding is confirmed.' : 'When you add the address in Gmail, its confirmation code shows up here within about 5 minutes.'}
+                {status === 'active' ? 'Forwarding is confirmed.' : 'When you add the address in Gmail, its confirmation shows up here within about 5 minutes.'}
               </p>
             )}
             {status !== 'active' && <button className="btn sm" onClick={() => refresh()}><RefreshCw size={15} /> Check again</button>}

@@ -164,6 +164,24 @@ def test_confirmation_code_read_from_body_when_subject_differs(db, me, fwd):
     assert fwd.confirm_code == "987654321" and fwd.source == SRC
 
 
+def test_confirmation_with_only_a_link_is_accepted(db, me, fwd):
+    link = "https://mail.google.com/mail/vf-%5BANGjdJ9_abc%5D-xyz123"
+    raw = raw_mail(fwd.token, inbox.GMAIL_CONFIRM_SENDER,
+                   f"Gmail Forwarding Confirmation - Receive Mail from {SRC}",
+                   f"<p>{SRC} has requested to automatically forward mail to your email address "
+                   f"tally.inbox+{fwd.token}@gmail.com. To allow {SRC} to automatically forward mail to your "
+                   f"address, please click the link below to confirm the request:</p><a href=\"{link}\">{link}</a>",
+                   dkim_domain="google.com", forwarded_for=None)
+    assert mailbox.handle(db, raw, SETTINGS) == "confirmation"
+    assert fwd.confirm_url == link and fwd.source == SRC and fwd.confirm_code is None
+    assert fwd.status == ForwardingStatus.awaiting_confirmation
+
+
+def test_confirmation_link_must_be_on_mail_google_com():
+    assert inbox.confirmation_url('<a href="https://evil.example/mail/vf-abcdefghijkl">x</a>') is None
+    assert inbox.confirmation_url("https://mail.google.com.evil.io/mail/vf-abcdefghijkl") is None
+
+
 def test_unparseable_confirmation_is_reported(db, me, fwd):
     raw = raw_mail(fwd.token, inbox.GMAIL_CONFIRM_SENDER, "Hello", "nothing here",
                    dkim_domain="google.com", forwarded_for=None)

@@ -23,6 +23,7 @@ GMAIL_CONFIRM_SENDER = "forwarding-noreply@google.com"
 _CONFIRM_SUBJECT = re.compile(r"\(#(\d{6,12})\)\s*Gmail Forwarding Confirmation.*?from\s+(\S+@\S+)", re.I)
 _HASH_CODE = re.compile(r"\(#\s*(\d{6,12})\s*\)")
 _CODE_WORD = re.compile(r"code\D{0,40}?(\d{6,12})\b", re.I)
+_CONFIRM_URL = re.compile(r"https://mail\.google\.com/mail/vf-[A-Za-z0-9_\-.~%=&?/+]{10,900}")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _DKIM_PASS = re.compile(r"\bdkim=pass\b[^;]*?header\.(?:i=@?|d=)([A-Za-z0-9.-]+)", re.I)
 
@@ -38,10 +39,11 @@ class InboundMail:
     auth_results: str = ""
     confirm_code: str | None = None
     confirm_source: str | None = None
+    confirm_url: str | None = None
 
     @property
     def is_gmail_confirmation(self) -> bool:
-        return self.sender == GMAIL_CONFIRM_SENDER and self.confirm_code is not None
+        return self.sender == GMAIL_CONFIRM_SENDER and (self.confirm_code or self.confirm_url) is not None
 
 
 def _addr(value: str | None) -> str:
@@ -115,6 +117,12 @@ def _confirmation(subject: str, body: str, inbox_address: str) -> tuple[str | No
     return (code.group(1) if code else None), source
 
 
+def confirmation_url(body: str) -> str | None:
+    """Gmail's one-click confirmation link. Only https://mail.google.com/mail/vf-... is accepted."""
+    m = _CONFIRM_URL.search(html.unescape(body))
+    return m.group(0).rstrip(".") if m else None
+
+
 def redacted_shape(text: str) -> str:
     """Wording with addresses and digits masked, for diagnosing an unparsed confirmation."""
     return re.sub(r"\d", "9", _EMAIL.sub("<addr>", text))[:300]
@@ -137,4 +145,5 @@ def parse(raw: bytes, inbox_address: str) -> InboundMail:
     )
     if sender == GMAIL_CONFIRM_SENDER:
         mail.confirm_code, mail.confirm_source = _confirmation(subject, mail.body, inbox_address)
+        mail.confirm_url = confirmation_url(mail.body)
     return mail

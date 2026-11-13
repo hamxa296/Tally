@@ -251,7 +251,8 @@ class Forwarding(Base):
     `source` is the Gmail address that forwards to us, learned from Gmail's confirmation email.
     Once known, mail forwarded from any other address is rejected even if it has the right token.
     The confirmation code is Gmail's forwarding-verification code (not a bank OTP); it is kept only
-    until it expires or the first alert arrives, so the user can paste it into Gmail.
+    until it expires or the first alert arrives, so the user can paste it into Gmail. Gmail now often
+    sends only a one-click link (`confirm_url`, always on mail.google.com), kept under the same rules.
     """
     __tablename__ = "forwarding"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -259,6 +260,7 @@ class Forwarding(Base):
     status: Mapped[ForwardingStatus] = mapped_column(Enum(ForwardingStatus), default=ForwardingStatus.not_set)
     source: Mapped[str | None] = mapped_column(String(320))
     confirm_code: Mapped[str | None] = mapped_column(String(16))
+    confirm_url: Mapped[str | None] = mapped_column(String(1000))
     confirm_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_alert_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

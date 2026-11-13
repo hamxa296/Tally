@@ -62,7 +62,7 @@ def regenerate(db: Session, user_id: int) -> Forwarding:
     """New address; the old one stops working immediately and the forwarder must be confirmed again."""
     fwd = get_or_create(db, user_id)
     fwd.token, fwd.source, fwd.status = new_token(), None, ForwardingStatus.not_set
-    fwd.confirm_code = fwd.confirm_expires_at = None
+    fwd.confirm_code = fwd.confirm_url = fwd.confirm_expires_at = None
     db.commit()
     return fwd
 
@@ -90,7 +90,8 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
             # Header only: it names the checks Gmail ran, never message content.
             log.warning("forwarding confirmation not verified; auth-results=%s", mail.auth_results[:600])
             return "confirm_unverified"
-        fwd.confirm_code, fwd.confirm_expires_at = mail.confirm_code, _now() + CONFIRM_TTL
+        fwd.confirm_code, fwd.confirm_url = mail.confirm_code, mail.confirm_url
+        fwd.confirm_expires_at = _now() + CONFIRM_TTL
         fwd.source = mail.confirm_source
         if fwd.status != ForwardingStatus.active:
             fwd.status = ForwardingStatus.awaiting_confirmation
@@ -107,7 +108,7 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
     user = db.get(User, fwd.user_id)
     result = ingest.ingest_email(db, user, mail.sender, mail.subject, mail.body)
     fwd.status, fwd.last_alert_at = ForwardingStatus.active, _now()
-    fwd.confirm_code = fwd.confirm_expires_at = None  # forwarding works, the code is no longer needed
+    fwd.confirm_code = fwd.confirm_url = fwd.confirm_expires_at = None  # forwarding works, the code is no longer needed
     db.commit()
     return result.outcome.value
 

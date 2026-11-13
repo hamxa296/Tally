@@ -16,14 +16,15 @@ router = APIRouter()
 
 def _out(fwd, settings: Settings) -> dict:
     from datetime import datetime, timezone
-    code = fwd.confirm_code
+    code, url = fwd.confirm_code, fwd.confirm_url
     if fwd.confirm_expires_at and fwd.confirm_expires_at.replace(tzinfo=fwd.confirm_expires_at.tzinfo or timezone.utc) < datetime.now(timezone.utc):
-        code = None
+        code = url = None
     return {
         "address": mailbox.address_for(fwd.token, settings.inbox_address),
         "status": fwd.status.value,
         "source": fwd.source,
         "confirmation_code": code,
+        "confirmation_url": url,
         "last_alert_at": _utc(fwd.last_alert_at) if fwd.last_alert_at else None,
     }
 
