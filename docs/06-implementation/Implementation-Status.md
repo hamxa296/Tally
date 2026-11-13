@@ -4,7 +4,7 @@ As of 13 November 2026. Maps every SRS v1.4 feature (Section 4) to what is built
 The traceability matrix in the SRS (Appendix C) will be updated from this table in the next SRS revision.
 
 **Tests:**
-- 380 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
+- 384 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
 - 3 frontend unit tests.
 - 8 end-to-end browser flows, each run on a phone and a desktop viewport (16 runs).
 - CI also checks that the database migrations match the models.
@@ -15,7 +15,7 @@ The traceability matrix in the SRS (Appendix C) will be updated from this table 
 | 4.2 | Multi-account and pot ledger | Must | Built | `services/ledger.py`; Home, Pots, Accounts | `test_ledger.py` (invariant, idempotency); e2e: accounts, pots, move money |
 | 4.3 | Automatic email ingestion | Must | Built (SC-05: Gmail inbox) | `services/mailbox.py`, `inbox.py`; Email forwarding screen | `test_mailbox.py` (tokens, forwarder lock, DKIM, deletion, DB outage), `test_security_otp.py`; e2e: forwarding page. Open: TBD-3 live DKIM check |
 | 4.4 | Alert parsing, validation and import | Must | Built (Meezan, NayaPay, Askari, CSV, JSON) | `parsers/`, `services/imports.py`; CSV import sheet | `test_parsers.py`, `test_ingest.py` |
-| 4.5 | Categorisation suggestions | Must | Payee baseline built; LLM/ML candidate pending (TBD-2) | `services/suggest.py`, `services/evaluate.py`; Review pre-selects | `test_suggest.py` (schema and evidence validation, safety flags, read-only, chronological evaluation); e2e: suggestion |
+| 4.5 | Categorisation suggestions | Must | Payee baseline and ML classifier (naive Bayes) built; LLM candidate pending (TBD-2) | `services/suggest.py`, `services/evaluate.py`; Review pre-selects | `test_suggest.py` (schema and evidence validation, safety flags, read-only, chronological evaluation); e2e: suggestion |
 | 4.6 | Review inbox and reversible corrections | Must | Built | Review, Transactions detail (send back to Review, re-sort) | `test_ledger.py` (reassign, reversal); e2e: review, undo |
 | 4.7 | Approved categorisation rules | Must | Built | `services/rules.py`; Rules page, Save as rule | `test_rules.py` (conditions, priority, loan and protected-pot safety, API); e2e: save as rule |
 | 4.8 | Protected pots, commitments and limits | Must | Built | `services/budget.py`; Bills & limits page, pot limit bars, Home warnings | `test_budget.py` (80%/100% levels, what counts as spending, daily vs monthly); e2e: protected pot confirmation, bills and limits |

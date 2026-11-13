@@ -13,9 +13,9 @@ from sqlalchemy import select
 from app.db import SessionLocal
 from app.models import Pot, User
 from app.services.evaluate import evaluate
-from app.services.suggest import PayeeBaseline, history_for
+from app.services.suggest import Combined, NaiveBayes, PayeeBaseline, history_for
 
-PROVIDERS = [PayeeBaseline()]  # add the ML classifier / LLM adapter here once built (TBD-2)
+PROVIDERS = [PayeeBaseline(), NaiveBayes(), Combined()]  # add the LLM adapter here once chosen (TBD-2)
 
 
 def main() -> int:

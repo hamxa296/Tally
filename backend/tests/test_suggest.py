@@ -131,3 +131,44 @@ def test_chronological_evaluation_never_peeks_ahead(db, w):
     # test = Cafe d8 (no prior Cafe -> no suggestion), Cafe d9 (-> Treats, correct), Cafe d10 (-> Treats, wrong)
     assert (r.suggested, r.correct, r.intent_correct) == (2, 1, 2)
     assert r.coverage == pytest.approx(2 / 3) and r.corrections_per_100 == pytest.approx(200 / 3)
+
+
+def _history(db, w):
+    i = 0
+    for who, pot in [("Daewoo Express", w.treats), ("Daewoo Express Islamabad", w.treats), ("Faisal Movers", w.treats),
+                     ("GIKI Cafe", w.mess), ("GIKI Tuck Shop", w.mess), ("Ali Store", w.mess), ("Ali Store", w.mess),
+                     ("Cafe Hut", w.mess), ("Tuck Shop", w.mess), ("Daewoo Express", w.treats), ("Faisal Movers", w.treats)]:
+        i += 1
+        sorted_(db, w, pot, who=who, day=i, amount=10_000 + i)
+
+
+def test_naive_bayes_handles_unseen_payee_by_similar_words(db, w):
+    from app.services.suggest import NaiveBayes
+    _history(db, w)
+    new = txn(db, w, who="Daewoo Express Lahore", day=20, amount=12_345)
+    [s] = suggest.suggest_pending(db, w.u.id, NaiveBayes())
+    assert s.transaction_id == new.id and s.pot_id == w.treats.id and s.provider == "naive_bayes"
+    assert "Daewoo Express" in s.explanation and s.evidence_ids
+
+
+def test_naive_bayes_does_not_guess_from_amount_alone(db, w):
+    from app.services.suggest import NaiveBayes
+    _history(db, w)
+    txn(db, w, who="Zzz Unknown", day=20)
+    assert suggest.suggest_pending(db, w.u.id, NaiveBayes()) == []
+
+
+def test_naive_bayes_needs_enough_history(db, w):
+    from app.services.suggest import NaiveBayes
+    for i in range(5):
+        sorted_(db, w, w.mess, who="GIKI Cafe", day=i, amount=1000 + i)
+    txn(db, w, who="GIKI Cafe", day=9)
+    assert suggest.suggest_pending(db, w.u.id, NaiveBayes()) == []
+
+
+def test_default_combines_baseline_then_classifier(db, w):
+    _history(db, w)
+    exact = txn(db, w, who="Ali Store", day=20)
+    similar = txn(db, w, who="Daewoo Express Lahore", day=21, amount=12_345)
+    got = {s.transaction_id: s.provider for s in suggest.suggest_pending(db, w.u.id)}
+    assert got == {exact.id: "payee_baseline", similar.id: "naive_bayes"}

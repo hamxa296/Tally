@@ -77,6 +77,95 @@ class PayeeBaseline:
                           evidence, round(n / len(same), 2), self.name)
 
 
+class NaiveBayes:
+    """ML classifier candidate (SC-01): multinomial naive Bayes over simple features, in pure Python so it
+    costs almost nothing on a serverless function. Learns from the user's own confirmed history at
+    request time (no stored model), so it also covers payees the baseline has never seen."""
+    name = "naive_bayes"
+    MIN_HISTORY = 10
+    MIN_PROB = 0.6
+
+    def __init__(self):
+        self._cache: dict = {}
+
+    def _model(self, history, direction):
+        """Train once per (history list, direction) and reuse for every pending transaction in the request."""
+        key = (id(history), len(history), direction)
+        if key not in self._cache:
+            same_dir = [h for h in history if h.direction == direction]
+            if len(same_dir) < self.MIN_HISTORY:
+                self._cache[key] = None
+            else:
+                hf, labels, feats, vocab = {}, Counter(), {}, set()
+                for h in same_dir:
+                    f = self.features(h)
+                    hf[h.id] = set(f)
+                    lab = (h.intent, h.pot_id)
+                    labels[lab] += 1
+                    c = feats.setdefault(lab, Counter())
+                    c.update(f)
+                    vocab.update(f)
+                self._cache = {k: v for k, v in self._cache.items() if k[0] == id(history)}  # drop stale
+                self._cache[key] = (same_dir, hf, labels, feats, vocab)
+        return self._cache[key]
+
+    @staticmethod
+    def features(t: Transaction) -> list[str]:
+        words = [w for w in _norm(t.counterparty).replace("-", " ").split() if len(w) > 1 and not w.isdigit()]
+        f = [f"w:{w}" for w in words] or ["w:<none>"]
+        f.append(f"amt:{max(0, t.amount).bit_length()}")      # log2 amount bucket
+        f.append(f"src:{t.source}")
+        f.append(f"acct:{t.account_id}")
+        f += [f"cat:{w}" for w in _norm(t.category).split()]
+        return f
+
+    def suggest(self, txn, history, pots):
+        import math
+        model = self._model(history, txn.direction)
+        if model is None:
+            return None
+        same_dir, hf, labels, feats, vocab = model
+        x = self.features(txn)
+        if not any(f in vocab for f in x if f.startswith("w:")):
+            return None  # nothing known about this payee's words: don't guess from amount alone
+        total, v = sum(labels.values()), len(vocab) + 1
+        scores = {}
+        for lab, n in labels.items():
+            c, denom = feats[lab], sum(feats[lab].values()) + v
+            scores[lab] = math.log(n / total) + sum(math.log((c[f] + 1) / denom) for f in x)
+        m = max(scores.values())
+        probs = {k: math.exp(s - m) for k, s in scores.items()}
+        z = sum(probs.values())
+        (intent, pot_id), p = max(((k, q / z) for k, q in probs.items()), key=lambda kv: kv[1])
+        if p < self.MIN_PROB:
+            return None
+        xw = {f for f in x if f.startswith("w:")}
+        support = sorted((h for h in same_dir if (h.intent, h.pot_id) == (intent, pot_id)),
+                         key=lambda h: (len(xw & hf[h.id]), _when(h)), reverse=True)
+        evidence = [h.id for h in support if xw & hf[h.id]][:MAX_EVIDENCE]
+        if not evidence:
+            return None
+        examples = ", ".join(dict.fromkeys(h.counterparty for h in support[:3] if h.counterparty))
+        where = pots[pot_id].name if pot_id in pots else intent.value.replace("_", " ")
+        return Suggestion(txn.id, intent, pot_id, f"Similar to {examples}, which you put in {where}.",
+                          evidence, round(p, 2), self.name)
+
+
+class Combined:
+    """Production default: the exact-payee baseline when it has an answer, else the classifier."""
+    name = "baseline+nb"
+
+    def __init__(self):
+        self.parts = (PayeeBaseline(), NaiveBayes())
+
+    def suggest(self, txn, history, pots):
+        for p in self.parts:
+            s = p.suggest(txn, history, pots)
+            if s is not None:
+                return s
+        return None
+
+
 def history_for(db: Session, user_id: int, limit: int = 2000) -> list[Transaction]:
     """The user's own confirmed transactions only (REQ-SUG-02); newest first."""
     return list(db.scalars(select(Transaction).where(
@@ -115,7 +204,7 @@ def validate(s: Suggestion, txn: Transaction, history_ids: set[int], pots: dict[
 
 
 def suggest_pending(db: Session, user_id: int, suggester: Suggester | None = None) -> list[Suggestion]:
-    suggester = suggester or PayeeBaseline()
+    suggester = suggester or Combined()
     pending = list(db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.status == TxnStatus.pending)))
     if not pending:
