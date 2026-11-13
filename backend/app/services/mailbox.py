@@ -8,13 +8,15 @@ Security layers, in order (nothing about a rejected email is stored):
   3. Sender allow-list: exact bank sender addresses only (REQ-ING-03).
   4. DKIM: the bank's own signature must still pass, so a forged "From: bank" is rejected (TBD-3).
   5. Then the existing pipeline: OTP/password screening, parsing, posting, DB storage guard.
-Every processed email is deleted from the inbox, whatever the outcome. The only thing ever logged
-is the Authentication-Results header of an unverified Gmail confirmation (no content).
+Every processed email is deleted from the inbox, whatever the outcome. The only things ever logged are about
+Gmail's own confirmation email: its Authentication-Results header, or its wording with addresses
+and digits masked when it cannot be parsed. Bank email content is never logged.
 
 The database is not touched when the inbox is empty, so Neon can stay suspended between alerts.
 """
 import imaplib
 import logging
+import re
 import secrets
 from collections import Counter
 from dataclasses import dataclass, field
@@ -79,7 +81,10 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
         return "unknown_token"
 
     if mail.sender == inbox.GMAIL_CONFIRM_SENDER:
-        if not mail.is_gmail_confirmation:
+        if not mail.is_gmail_confirmation or not mail.confirm_source:
+            text = " ".join(re.sub(r"<[^>]+>", " ", mail.body).split())
+            log.warning("forwarding confirmation not parsed; subject=%r body=%r",
+                        inbox.redacted_shape(mail.subject), inbox.redacted_shape(text))
             return "confirm_unparsed"
         if not inbox.dkim_aligned(mail.sender, mail.dkim_domains):
             # Header only: it names the checks Gmail ran, never message content.

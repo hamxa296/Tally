@@ -12,6 +12,7 @@ the raw message into the few facts the pipeline needs, without logging or storin
 
 Gmail's own forwarding-confirmation email is recognised separately so its code can be shown.
 """
+import html
 import re
 from dataclasses import dataclass, field
 from email import message_from_bytes, policy
@@ -20,8 +21,9 @@ from email.utils import getaddresses, parseaddr
 
 GMAIL_CONFIRM_SENDER = "forwarding-noreply@google.com"
 _CONFIRM_SUBJECT = re.compile(r"\(#(\d{6,12})\)\s*Gmail Forwarding Confirmation.*?from\s+(\S+@\S+)", re.I)
-_CONFIRM_BODY_CODE = re.compile(r"confirmation code[:\s]*([0-9]{6,12})", re.I)
-_CONFIRM_BODY_SOURCE = re.compile(r"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\s+has requested to automatically forward", re.I)
+_HASH_CODE = re.compile(r"\(#\s*(\d{6,12})\s*\)")
+_CODE_WORD = re.compile(r"code\D{0,40}?(\d{6,12})\b", re.I)
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _DKIM_PASS = re.compile(r"\bdkim=pass\b[^;]*?header\.(?:i=@?|d=)([A-Za-z0-9.-]+)", re.I)
 
 
@@ -92,6 +94,32 @@ def _body(msg: EmailMessage) -> str:
         return payload.decode("utf-8", errors="replace")
 
 
+def _confirmation(subject: str, body: str, inbox_address: str) -> tuple[str | None, str | None]:
+    """Code and requesting address from Gmail's confirmation email, tolerant of wording changes."""
+    m = _CONFIRM_SUBJECT.search(subject)
+    if m:
+        return m.group(1), _addr(m.group(2))
+    text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", body)).split())
+    code = _HASH_CODE.search(subject) or _CODE_WORD.search(text) or _HASH_CODE.search(text)
+    inbox_local, _, inbox_domain = inbox_address.lower().partition("@")
+    source = None
+    for candidate in _EMAIL.findall(subject) + _EMAIL.findall(text):
+        a = candidate.lower().strip(".")
+        local, _, domain = a.partition("@")
+        if domain == inbox_domain and local.split("+")[0] == inbox_local:
+            continue  # our own address, not the forwarder
+        if a == GMAIL_CONFIRM_SENDER or domain.endswith("google.com"):
+            continue
+        source = a
+        break
+    return (code.group(1) if code else None), source
+
+
+def redacted_shape(text: str) -> str:
+    """Wording with addresses and digits masked, for diagnosing an unparsed confirmation."""
+    return re.sub(r"\d", "9", _EMAIL.sub("<addr>", text))[:300]
+
+
 def parse(raw: bytes, inbox_address: str) -> InboundMail:
     msg = message_from_bytes(raw, policy=policy.default)
     sender = _addr(msg.get("From"))
@@ -108,12 +136,5 @@ def parse(raw: bytes, inbox_address: str) -> InboundMail:
         auth_results=top_auth_results(msg),
     )
     if sender == GMAIL_CONFIRM_SENDER:
-        m = _CONFIRM_SUBJECT.search(subject)
-        if m:
-            mail.confirm_code, mail.confirm_source = m.group(1), _addr(m.group(2))
-        else:  # subject wording differs (e.g. another UI language): fall back to the body
-            text = re.sub(r"<[^>]+>", " ", mail.body)
-            code, src = _CONFIRM_BODY_CODE.search(text), _CONFIRM_BODY_SOURCE.search(text)
-            if code and src:
-                mail.confirm_code, mail.confirm_source = code.group(1), _addr(src.group(1))
+        mail.confirm_code, mail.confirm_source = _confirmation(subject, mail.body, inbox_address)
     return mail
