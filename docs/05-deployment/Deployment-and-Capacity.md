@@ -15,7 +15,7 @@ Browser ──HTTPS──▶ Vercel: React client  ──▶ Vercel: FastAPI  �
 
 | Part | Service (free tier) | Notes |
 |---|---|---|
-| Frontend | Vercel Hobby | Static build, served from the CDN |
+| Frontend | Vercel Hobby | React (Vite) static build, served from the CDN; its own Vercel project |
 | API | Vercel Hobby (Python function) | Zero-config: Vercel finds `app` in `backend/app/main.py` |
 | Database | Supabase Free **or** Neon Free | Same code; only `TALLY_DATABASE_URL` changes (Section 4) |
 | Alert inbox | Gmail (new, dedicated account) | Plus-addressing gives every user a private address |
@@ -126,6 +126,11 @@ TALLY_DATABASE_URL="<direct connection string>" alembic upgrade head
 | `TALLY_CRON_SECRET` | Another long random string |
 
 3. Deploy. Then open `https://<backend>.vercel.app/docs` to check it is running.
+
+### 5.3b Frontend on Vercel
+1. Create a **second** Vercel project from the same repo and set **Root Directory** to `frontend`. Vercel detects Vite.
+2. Add `VITE_API_URL` = the backend URL from 5.3, for example `https://tally-api.vercel.app`.
+3. Deploy, then set the backend's `TALLY_FRONTEND_ORIGIN` to this frontend URL and redeploy the backend. The API refuses requests from any other site (CORS).
 
 ### 5.4 Scheduler (cron-job.org)
 Create a free account and add a job:
