@@ -1,0 +1,225 @@
+import { useState, type FormEvent } from 'react';
+import { api, ApiError } from '../api/client';
+import type { Account, Pot } from '../api/types';
+import { refresh } from '../lib/data';
+import { nowLocalInput } from '../lib/dates';
+import { parseAmount, pkr, toPaisa } from '../lib/money';
+import { ErrorNote, Sheet, useToast } from './ui';
+
+function useSubmit(onDone: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const run = async (e: FormEvent | null, fn: () => Promise<unknown>) => {
+    e?.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    try {
+      await fn();
+      refresh();
+      onDone();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, setError, run };
+}
+
+const BANKS = [
+  { v: 'meezan', label: 'Meezan Bank', kind: 'bank' },
+  { v: 'nayapay', label: 'NayaPay', kind: 'wallet' },
+  { v: 'askari', label: 'Askari Bank', kind: 'bank' },
+  { v: 'other', label: 'Other bank or wallet', kind: 'bank' },
+  { v: 'cash', label: 'Cash', kind: 'cash' },
+] as const;
+
+export function AddAccountSheet({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const [bank, setBank] = useState<(typeof BANKS)[number]['v']>('meezan');
+  const [name, setName] = useState('');
+  const [digits, setDigits] = useState('');
+  const [balance, setBalance] = useState('');
+  const { busy, error, setError, run } = useSubmit(() => { toast('Account added'); onClose(); });
+  const meta = BANKS.find((b) => b.v === bank)!;
+
+  return (
+    <Sheet title="Add account" onClose={onClose}>
+      <form className="stack" onSubmit={(e) => {
+        const ob = balance.trim() === '' ? '0' : balance.trim() === '0' ? '0' : parseAmount(balance);
+        if (ob === null) { e.preventDefault(); setError(new Error('Enter the balance as a number, like 30,100.')); return; }
+        if (bank !== 'cash' && digits && !/^\d{3,6}$/.test(digits)) { e.preventDefault(); setError(new Error('Use only the last 3 to 6 digits of the account.')); return; }
+        run(e, () => api.createAccount({
+          name: name.trim() || meta.label, kind: meta.kind, opening_balance: ob,
+          identifier: bank === 'cash' ? null : digits || null,
+          institution: bank === 'cash' ? null : bank,
+        }));
+      }}>
+        <div className="chips" role="radiogroup" aria-label="Bank">
+          {BANKS.map((b) => (
+            <button type="button" key={b.v} role="radio" aria-checked={bank === b.v} className={`chip${bank === b.v ? ' on' : ''}`} onClick={() => setBank(b.v)}>{b.label}</button>
+          ))}
+        </div>
+        <label className="field">Name<input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={meta.label} maxLength={80} /></label>
+        {bank !== 'cash' && (
+          <label className="field">Last 4 digits of the account
+            <input className="input" inputMode="numeric" value={digits} onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="1234" />
+            <span className="tiny">Matches bank alerts to this account. Never enter the full number.</span>
+          </label>
+        )}
+        <label className="field">Balance right now (PKR)<input className="input" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0" /></label>
+        <p className="small muted" style={{ margin: 0 }}>This money starts in <b>Unallocated</b>. Move it into pots to give it a job.</p>
+        <ErrorNote error={error} />
+        <button className="btn primary block" disabled={busy}>Add account</button>
+      </form>
+    </Sheet>
+  );
+}
+
+export function NewPotSheet({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [prot, setProt] = useState(false);
+  const { busy, error, run } = useSubmit(() => { toast(`Pot "${name.trim()}" created`); onClose(); });
+  return (
+    <Sheet title="New pot" onClose={onClose}>
+      <form className="stack" onSubmit={(e) => run(e, () => api.createPot(name.trim(), prot))}>
+        <label className="field">Name<input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Mess, Transport, Eid…" maxLength={80} /></label>
+        <label className="check">
+          <input type="checkbox" checked={prot} onChange={(e) => setProt(e.target.checked)} />
+          <span>Protected<br /><span className="small muted">Tally asks you to confirm before money leaves it. Good for savings.</span></span>
+        </label>
+        <ErrorNote error={error} />
+        <button className="btn primary block" disabled={busy || !name.trim()}>Create pot</button>
+      </form>
+    </Sheet>
+  );
+}
+
+export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?: number; to?: number; onClose: () => void }) {
+  const toast = useToast();
+  const movable = pots.filter((p) => p.kind !== 'pending' && !p.archived);
+  const unalloc = movable.find((p) => p.kind === 'unallocated');
+  const [src, setSrc] = useState<number>(from ?? unalloc?.id ?? movable[0]?.id);
+  const [dst, setDst] = useState<number>(to ?? movable.find((p) => p.id !== (from ?? unalloc?.id))?.id ?? movable[0]?.id);
+  const [amount, setAmount] = useState('');
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const { busy, error, setError, run } = useSubmit(() => { toast('Money moved'); onClose(); });
+  const source = movable.find((p) => p.id === src);
+
+  const submit = (e: FormEvent, confirmed = false) => {
+    e.preventDefault();
+    const a = parseAmount(amount);
+    if (!a) { setError(new Error('Enter an amount greater than zero.')); return; }
+    if (src === dst) { setError(new Error('Choose two different pots.')); return; }
+    run(null, async () => {
+      try {
+        await api.reallocate(src, dst, a, confirmed);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409) {
+          const left = (err.data as { balance_after_paisa?: number })?.balance_after_paisa;
+          setConfirm(`${source?.name} is protected.${left !== undefined ? ` It will have ${pkr((left / 100).toFixed(2))} left.` : ''}`);
+          throw new Error('Confirm to move money out of a protected pot.');
+        }
+        throw err;
+      }
+    });
+  };
+
+  return (
+    <Sheet title="Move money" onClose={onClose}>
+      <form className="stack" onSubmit={(e) => submit(e, !!confirm)}>
+        <label className="field">How much?
+          <input className="input money" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setConfirm(null); }} placeholder="PKR 0" autoFocus />
+        </label>
+        <label className="field">From
+          <select className="input" value={src} onChange={(e) => { setSrc(+e.target.value); setConfirm(null); }}>
+            {movable.map((p) => <option key={p.id} value={p.id}>{p.name} · {pkr(p.balance)}</option>)}
+          </select>
+        </label>
+        <label className="field">To
+          <select className="input" value={dst} onChange={(e) => setDst(+e.target.value)}>
+            {movable.map((p) => <option key={p.id} value={p.id}>{p.name} · {pkr(p.balance)}</option>)}
+          </select>
+        </label>
+        {source && toPaisa(source.balance) < toPaisa(parseAmount(amount) ?? '0') && (
+          <div className="alert info">{source.name} only has {pkr(source.balance)}. It will go negative.</div>
+        )}
+        {confirm ? <div className="warn small">{confirm}</div> : <ErrorNote error={error} />}
+        <button className="btn primary block" disabled={busy}>{confirm ? 'Yes, move it' : 'Move money'}</button>
+      </form>
+    </Sheet>
+  );
+}
+
+export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]; onClose: () => void }) {
+  const toast = useToast();
+  const active = accounts.filter((a) => !a.archived);
+  const [acct, setAcct] = useState(active.find((a) => a.kind === 'cash')?.id ?? active[0]?.id);
+  const [dir, setDir] = useState<'debit' | 'credit'>('debit');
+  const [amount, setAmount] = useState('');
+  const [who, setWho] = useState('');
+  const [when, setWhen] = useState(nowLocalInput());
+  const { busy, error, setError, run } = useSubmit(() => { toast('Added. Give it a pot in Review.'); onClose(); });
+
+  if (!active.length) {
+    return <Sheet title="Add transaction" onClose={onClose}><p className="muted">Add an account first (Cash works for cash spending).</p></Sheet>;
+  }
+  return (
+    <Sheet title="Add transaction" onClose={onClose}>
+      <form className="stack" onSubmit={(e) => {
+        const a = parseAmount(amount);
+        if (!a) { e.preventDefault(); setError(new Error('Enter an amount greater than zero.')); return; }
+        run(e, () => api.addTransaction({ account_id: acct, amount: a, direction: dir, occurred_at: `${when}:00+05:00`, counterparty: who.trim() || undefined }));
+      }}>
+        <div className="chips">
+          <button type="button" className={`chip${dir === 'debit' ? ' on' : ''}`} onClick={() => setDir('debit')}>Money out</button>
+          <button type="button" className={`chip${dir === 'credit' ? ' on' : ''}`} onClick={() => setDir('credit')}>Money in</button>
+        </div>
+        <label className="field">Amount<input className="input money" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="PKR 0" /></label>
+        <label className="field">{dir === 'debit' ? 'Paid to' : 'Received from'}<input className="input" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Chai and samosa" maxLength={200} /></label>
+        <label className="field">Account
+          <select className="input" value={acct} onChange={(e) => setAcct(+e.target.value)}>
+            {active.map((a) => <option key={a.id} value={a.id}>{a.name}{a.identifier ? ` ..${a.identifier}` : ''}</option>)}
+          </select>
+        </label>
+        <label className="field">When<input className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+        <ErrorNote error={error} />
+        <button className="btn primary block" disabled={busy}>Add</button>
+      </form>
+    </Sheet>
+  );
+}
+
+export function ImportCsvSheet({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const { busy, error, run } = useSubmit(() => {});
+  const [result, setResult] = useState<string | null>(null);
+  return (
+    <Sheet title="Import a statement" onClose={onClose}>
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>
+          CSV with the header <code className="mono">date,amount,direction,account,counterparty,reference</code>. Direction is debit or credit; account is the last digits.
+          Duplicates are skipped automatically.
+        </p>
+        <label className="btn block" style={{ cursor: 'pointer' }}>
+          Choose a .csv file
+          <input type="file" accept=".csv,text/csv" className="sr-only" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (f) setText(await f.text());
+          }} />
+        </label>
+        <textarea className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={'date,amount,direction,account,counterparty,reference\n2026-11-10T13:05:00,450,debit,1234,Cafe,FT001'} aria-label="CSV text" />
+        <ErrorNote error={error} />
+        {result && <div className="alert info">{result}</div>}
+        <button className="btn primary block" disabled={busy || !text.trim()} onClick={() => run(null, async () => {
+          const r = await api.importCsv(text);
+          const msg = `${r.posted} added, ${r.duplicates} duplicates skipped, ${r.sent_to_review} sent to review`;
+          setResult(msg);
+          toast(msg);
+        })}>Import</button>
+      </div>
+    </Sheet>
+  );
+}

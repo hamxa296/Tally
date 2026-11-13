@@ -1,0 +1,21 @@
+export type AccountKind = 'bank' | 'wallet' | 'cash';
+export type PotKind = 'user' | 'pending' | 'unallocated';
+export type Direction = 'debit' | 'credit';
+export type Intent = 'purchase' | 'own_transfer' | 'reversal' | 'income' | 'loan_given' | 'loan_repayment' | 'other';
+export type Institution = 'meezan' | 'nayapay' | 'askari' | 'other';
+
+export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number }
+export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string }
+export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string }
+export interface Summary { combined_balance: string; reserved: string; available: string; pending: string; review_items: number }
+export interface Transaction {
+  id: number; account_id: number; amount: string; direction: Direction; occurred_at: string;
+  counterparty: string | null; source: string; status: 'pending' | 'assigned'; intent: Intent | null;
+  pot_id: number | null; fee: string; category: string | null; counterparty_id: number | null; related_txn_id: number | null;
+}
+export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string }
+export interface SpendPreview { pot_id: number; pot_balance: string; pot_balance_after: string; available_total: string; protected: boolean; fits_in_pot: boolean }
+export interface Reconciliation { id: number; account_id: number; as_of: string; confirmed_balance: string; recorded_balance: string; difference: string; adjusted: boolean }
+export interface ImportResult { posted: number; duplicates: number; sent_to_review: number; transaction_ids: number[] }
+export interface Forwarding { address: string; status: 'not_set' | 'awaiting_confirmation' | 'active'; source: string | null; confirmation_code: string | null; last_alert_at: string | null }
+export interface ForwardingFilters { filters: Record<string, { from: string; query: string }>; steps: string[] }

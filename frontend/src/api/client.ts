@@ -1,0 +1,109 @@
+import type {
+  Account, Forwarding, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
+  SpendPreview, Summary, Transaction, User,
+} from './types';
+
+const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
+const TOKEN_KEY = 'tally.token';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string, public data?: unknown) {
+    super(message);
+  }
+}
+
+let token: string | null = (() => {
+  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+})();
+let onUnauthorized: () => void = () => {};
+
+export const auth = {
+  get token() { return token; },
+  set(t: string | null) {
+    token = t;
+    try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+  },
+  onUnauthorized(fn: () => void) { onUnauthorized = fn; },
+};
+
+function messageFrom(data: unknown, status: number): { msg: string; code?: string } {
+  const d = data as { detail?: unknown; error?: string } | null;
+  const detail = d?.detail;
+  if (typeof detail === 'string') return { msg: detail, code: d?.error };
+  if (Array.isArray(detail) && detail[0]?.msg) return { msg: String(detail[0].msg).replace(/^Value error, /, '') };
+  if (detail && typeof detail === 'object') {
+    const o = detail as { message?: string; code?: string };
+    return { msg: o.message ?? 'Something went wrong', code: o.code };
+  }
+  return { msg: status >= 500 ? 'Tally could not reach its server. Try again in a moment.' : 'Something went wrong' };
+}
+
+async function request<T>(method: string, path: string, body?: unknown, contentType = 'application/json'): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = contentType;
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method, headers,
+      body: body === undefined ? undefined : contentType === 'application/json' ? JSON.stringify(body) : (body as string),
+    });
+  } catch {
+    throw new ApiError(0, 'Cannot reach Tally. Check your connection.');
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401 && token) { auth.set(null); onUnauthorized(); }
+    const { msg, code } = messageFrom(data, res.status);
+    throw new ApiError(res.status, msg, code, data);
+  }
+  return data as T;
+}
+
+const opId = () => crypto.randomUUID().replace(/-/g, '');
+
+export const api = {
+  register: (email: string, password: string, full_name?: string) =>
+    request<{ access_token: string }>('POST', '/auth/register', { email, password, full_name: full_name || null }),
+  login: (email: string, password: string) => request<{ access_token: string }>('POST', '/auth/login', { email, password }),
+  me: () => request<User>('GET', '/auth/me'),
+  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in'>>) => request<User>('PATCH', '/auth/me', patch),
+  deleteMe: () => request<void>('DELETE', '/auth/me', { confirm: 'DELETE' }),
+
+  summary: () => request<Summary>('GET', '/summary'),
+  accounts: () => request<Account[]>('GET', '/accounts'),
+  createAccount: (a: { name: string; kind: string; opening_balance: string; identifier?: string | null; institution?: string | null }) =>
+    request<Account>('POST', '/accounts', a),
+  pots: () => request<Pot[]>('GET', '/pots'),
+  createPot: (name: string, isProtected: boolean) => request<Pot>('POST', '/pots', { name, protected: isProtected }),
+  updatePot: (id: number, patch: { name?: string; protected?: boolean; archived?: boolean }) => request<Pot>('PATCH', `/pots/${id}`, patch),
+
+  reallocate: (from_pot: number, to_pot: number, amount: string, confirm_protected = false) =>
+    request('POST', '/reallocations', { from_pot, to_pot, amount, confirm_protected, operation_id: opId() }),
+  transfer: (from_account: number, to_account: number, amount: string) =>
+    request('POST', '/transfers', { from_account, to_account, amount, operation_id: opId() }),
+
+  transactions: (status?: 'pending' | 'assigned', limit = 200) =>
+    request<Transaction[]>('GET', `/transactions?limit=${limit}${status ? `&status=${status}` : ''}`),
+  addTransaction: (t: { account_id: number; amount: string; direction: 'debit' | 'credit'; occurred_at: string; counterparty?: string }) =>
+    request<{ transaction: Transaction; duplicate: boolean }>('POST', '/transactions', { ...t, operation_id: opId() }),
+  assign: (id: number, intent: Intent, pot_id: number | null) =>
+    request<Transaction>('POST', `/transactions/${id}/assign`, { intent, pot_id, operation_id: opId() }),
+  reassign: (id: number, intent: Intent, pot_id: number | null) =>
+    request<Transaction>('POST', `/transactions/${id}/reassign`, { intent, pot_id, operation_id: opId() }),
+  unassign: (id: number) => request<Transaction>('POST', `/transactions/${id}/unassign`),
+
+  review: () => request<ReviewItem[]>('GET', '/review'),
+  resolveReview: (id: number) => request<void>('POST', `/review/${id}/resolve`),
+  importCsv: (text: string) => request<ImportResult>('POST', '/imports/csv', text, 'text/csv'),
+
+  previewSpend: (pot_id: number, amount: string) =>
+    request<SpendPreview>('GET', `/preview/spend?pot_id=${pot_id}&amount=${encodeURIComponent(amount)}`),
+  reconcile: (account_id: number, confirmed_balance: string, adjust: boolean) =>
+    request<Reconciliation>('POST', '/reconciliations', { account_id, confirmed_balance, adjust }),
+
+  forwarding: () => request<Forwarding>('GET', '/settings/forwarding'),
+  regenerateForwarding: () => request<Forwarding>('POST', '/settings/forwarding/regenerate'),
+  forwardingFilters: () => request<ForwardingFilters>('GET', '/settings/forwarding-filters'),
+};
