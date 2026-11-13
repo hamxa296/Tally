@@ -2,7 +2,7 @@
 
 FastAPI service that owns the ledger: accounts, pots, transactions, imports, the review inbox,
 previews and reconciliation. Requirement IDs in comments (e.g. `REQ-LED-04`) refer to
-`docs/03-srs/SRS-v1.0.docx`.
+`docs/03-srs/SRS-v1.4.docx`.
 
 ## Run locally
 
@@ -23,9 +23,34 @@ Open http://127.0.0.1:8000/docs for the interactive API (register, then click **
 pytest
 ```
 
-304 tests: ledger invariants, auth and per-user isolation, CSV/JSON/email import, parsers for every
+328 tests: ledger invariants, auth and per-user isolation, CSV/JSON/email import, parsers for every
 real alert format (redacted fixtures in `tests/fixtures/alerts/`), counterparties, own-transfer pairing,
-reversals, OTP protection (canary + fuzzing) and attack-style API tests. See `docs/security/email-privacy.md`.
+reversals, OTP protection (canary + fuzzing), the shared-inbox poller (tokens, DKIM, forwarder lock),
+migrations and attack-style API tests. See `docs/security/email-privacy.md`.
+
+Run the same suite on PostgreSQL (what production uses) by pointing it at an empty test database:
+
+```bash
+TALLY_TEST_POSTGRES_URL=postgres://user@localhost:5432/tally_test pytest
+```
+
+## Database migrations
+
+Production schema comes from Alembic (`migrations/`); local SQLite still uses `create_all` on startup.
+
+```bash
+TALLY_DATABASE_URL=<direct, non-pooled Postgres URL> alembic upgrade head
+# after changing app/models.py:
+TALLY_DATABASE_URL=<local Postgres URL> alembic revision --autogenerate -m "what changed"
+```
+
+Generate migrations against Postgres, not SQLite (SQLite drops the circular foreign key).
+
+## Deployment
+
+Vercel (API and frontend), PostgreSQL on Supabase or Neon, a Gmail inbox for alerts and cron-job.org as
+the scheduler, all on free tiers. Step-by-step setup and measured capacity for 500 users:
+`docs/05-deployment/Deployment-and-Capacity.md`.
 
 ## How the ledger works
 
@@ -51,7 +76,8 @@ reversals, OTP protection (canary + fuzzing) and attack-style API tests. See `do
 | Transactions | `GET/POST /transactions`, `POST /transactions/{id}/assign`, `/unassign`, `/reassign` |
 | Import | `POST /imports/records` (JSON), `POST /imports/csv`, `POST /imports/email` (paste one alert email) |
 | Counterparties | `GET /counterparties`, `PATCH /counterparties/{id}`, `POST /counterparties/{id}/merge` |
-| Settings | `PATCH /auth/me` (full name, AI opt-in), `GET /settings/forwarding-filters` |
+| Settings | `PATCH /auth/me` (full name, AI opt-in), `GET /settings/forwarding-filters`, `GET /settings/forwarding`, `POST /settings/forwarding/regenerate` |
+| Internal | `POST /internal/poll-inbox` (scheduler only, `X-Cron-Secret` header) |
 | Review | `GET /review`, `POST /review/{id}/resolve` |
 | Tools | `GET /preview/spend?pot_id=&amount=`, `POST /reconciliations` |
 

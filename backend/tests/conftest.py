@@ -13,8 +13,21 @@ from app.models import User
 from app.services import ledger
 
 
+PG_URL = os.environ.get("TALLY_TEST_POSTGRES_URL")  # e.g. postgres://tally@localhost:54329/tally
+
+
 @pytest.fixture()
 def engine():
+    if PG_URL:  # run the same suite on Postgres, the production database
+        from app.db import make_engine
+        from sqlalchemy import text
+        eng = make_engine(PG_URL)
+        with eng.begin() as c:  # fresh schema per test
+            c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+        Base.metadata.create_all(eng)
+        yield eng
+        eng.dispose()
+        return
     eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 
     @event.listens_for(eng, "connect")
