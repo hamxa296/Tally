@@ -1,18 +1,44 @@
 """Database engine and session handling."""
 from collections.abc import Iterator
 
-from sqlalchemy import create_engine, event
+import os
+
+from sqlalchemy import MetaData, create_engine, event
+from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
 
 
 class Base(DeclarativeBase):
-    pass
+    # Named constraints so Alembic can drop/alter them later (Postgres needs names for that).
+    metadata = MetaData(naming_convention={
+        "ix": "ix_%(column_0_label)s",
+        "uq": "uq_%(table_name)s_%(column_0_name)s",
+        "ck": "ck_%(table_name)s_%(constraint_name)s",
+        "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        "pk": "pk_%(table_name)s",
+    })
+
+
+def normalize_url(url: str) -> str:
+    """Neon/Supabase give postgres:// or postgresql:// URLs; SQLAlchemy needs the psycopg 3 driver name."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
 
 
 def make_engine(url: str):
+    url = normalize_url(url)
     kwargs = {}
+    if not url.startswith("sqlite"):
+        kwargs["pool_pre_ping"] = True
+        if os.environ.get("VERCEL"):
+            # Serverless: each invocation may run in a fresh instance, so don't hold connections open.
+            # Use Neon's *pooled* connection string (host contains "-pooler").
+            kwargs["poolclass"] = NullPool
+            kwargs.pop("pool_pre_ping")
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
     engine = create_engine(url, **kwargs)

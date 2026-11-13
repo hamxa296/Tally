@@ -1,0 +1,7 @@
+tests/
+.hypothesis/
+.pytest_cache/
+**/__pycache__/
+.env
+*.db
+requirements-dev.txt
