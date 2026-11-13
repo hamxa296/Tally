@@ -1,5 +1,5 @@
 import type {
-  Account, Commitment, Forwarding, Limit, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
+  Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, User,
 } from './types';
 
@@ -118,6 +118,8 @@ export const api = {
   addCommitment: (c: { name: string; amount: string; due_date: string; pot_id: number | null }) => request<Commitment>('POST', '/commitments', c),
   updateCommitment: (id: number, patch: Partial<Omit<Commitment, 'id'>>) => request<Commitment>('PATCH', `/commitments/${id}`, patch),
   deleteCommitment: (id: number) => request<void>('DELETE', `/commitments/${id}`),
+
+  loans: () => request<Loan[]>('GET', '/loans'),
 
   forwarding: () => request<Forwarding>('GET', '/settings/forwarding'),
   regenerateForwarding: () => request<Forwarding>('POST', '/settings/forwarding/regenerate'),

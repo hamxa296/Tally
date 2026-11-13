@@ -33,3 +33,4 @@ export interface Rule {
 }
 export type RuleInput = Partial<Omit<Rule, 'id' | 'priority' | 'times_applied' | 'sorted_now'>> & { intent: Intent; apply_now?: boolean };
 export interface Suggestion { transaction_id: number; intent: Intent; pot_id: number | null; explanation: string; evidence_ids: number[]; confidence: number; provider: string; flags: string[] }
+export interface Loan { name: string; counterparty_id: number | null; lent: string; repaid: string; outstanding: string; last_at: string | null; transaction_ids: number[] }
