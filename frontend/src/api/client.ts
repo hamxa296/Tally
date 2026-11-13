@@ -1,5 +1,5 @@
 import type {
-  Account, Forwarding, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
+  Account, Forwarding, Rule, RuleInput, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, User,
 } from './types';
 
@@ -102,6 +102,13 @@ export const api = {
     request<SpendPreview>('GET', `/preview/spend?pot_id=${pot_id}&amount=${encodeURIComponent(amount)}`),
   reconcile: (account_id: number, confirmed_balance: string, adjust: boolean) =>
     request<Reconciliation>('POST', '/reconciliations', { account_id, confirmed_balance, adjust }),
+
+  rules: () => request<Rule[]>('GET', '/rules'),
+  createRule: (r: RuleInput) => request<Rule>('POST', '/rules', r),
+  updateRule: (id: number, patch: Partial<RuleInput>) => request<Rule>('PATCH', `/rules/${id}`, patch),
+  deleteRule: (id: number) => request<void>('DELETE', `/rules/${id}`),
+  reorderRules: (ids: number[]) => request<Rule[]>('POST', '/rules/reorder', { ids }),
+  runRules: () => request<{ sorted: number }>('POST', '/rules/run'),
 
   forwarding: () => request<Forwarding>('GET', '/settings/forwarding'),
   regenerateForwarding: () => request<Forwarding>('POST', '/settings/forwarding/regenerate'),

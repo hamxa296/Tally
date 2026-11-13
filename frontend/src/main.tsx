@@ -16,6 +16,7 @@ import Forwarding from './pages/Forwarding';
 import Home from './pages/Home';
 import Pots from './pages/Pots';
 import Review from './pages/Review';
+import Rules from './pages/Rules';
 import Settings, { More } from './pages/Settings';
 import Summaries from './pages/Summaries';
 import Transactions from './pages/Transactions';
@@ -51,6 +52,7 @@ export function App() {
             <Route path="settings" element={<Settings />} />
             <Route path="settings/forwarding" element={<Forwarding />} />
             <Route path="more" element={<More />} />
+            <Route path="rules" element={<Rules />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

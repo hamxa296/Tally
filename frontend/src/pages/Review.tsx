@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import type { Account, Intent, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
@@ -37,12 +37,22 @@ function ReviewCard({ t, pots, accounts }: { t: Transaction; pots: Pot[]; accoun
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const needsPot = !NO_POT.has(intent);
 
-  async function save() {
+  const chosen = choices.find((p) => p.id === pot);
+  // Rules can't assign loans or spend from protected pots (REQ-RUL-05), and need a name to match on.
+  const canRule = !!t.counterparty && !intent.startsWith('loan') && !(needsPot && chosen?.protected && out);
+
+  async function save(asRule: boolean) {
     setBusy(true);
     setError(undefined);
     try {
+      const where = needsPot ? chosen?.name : INTENT_LABEL[intent];
+      if (asRule) {
+        const r = await api.createRule({ counterparty_text: t.counterparty, direction: t.direction, intent, pot_id: needsPot ? pot : null, apply_now: true });
+        refresh();
+        toast(`Rule saved: “${t.counterparty}” → ${where}${r.sorted_now > 1 ? `. Sorted ${r.sorted_now} waiting.` : ''}`);
+        return;
+      }
       await api.assign(t.id, intent, needsPot ? pot : null);
-      const where = needsPot ? choices.find((p) => p.id === pot)?.name : INTENT_LABEL[intent];
       refresh();
       toast(`Sorted into ${where}`, {
         label: 'Undo',
@@ -94,9 +104,16 @@ function ReviewCard({ t, pots, accounts }: { t: Transaction; pots: Pot[]; accoun
       )}
 
       <ErrorNote error={error} />
-      <button className="btn primary block" disabled={busy || (needsPot && pot === null)} onClick={save}>
-        <Check size={17} /> {needsPot && pot === null ? 'Choose a pot' : 'Confirm'}
-      </button>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn primary grow" disabled={busy || (needsPot && pot === null)} onClick={() => save(false)}>
+          <Check size={17} /> {needsPot && pot === null ? 'Choose a pot' : 'Apply once'}
+        </button>
+        {canRule && (
+          <button className="btn soft" disabled={busy || (needsPot && pot === null)} onClick={() => save(true)} title={`Always sort “${t.counterparty}” like this`}>
+            <Wand2 size={16} /> Save as rule
+          </button>
+        )}
+      </div>
     </article>
   );
 }

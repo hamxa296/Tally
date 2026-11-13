@@ -12,6 +12,7 @@ export interface Transaction {
   id: number; account_id: number; amount: string; direction: Direction; occurred_at: string;
   counterparty: string | null; source: string; status: 'pending' | 'assigned'; intent: Intent | null;
   pot_id: number | null; fee: string; category: string | null; counterparty_id: number | null; related_txn_id: number | null;
+  rule_id?: number | null;
 }
 export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string }
 export interface SpendPreview { pot_id: number; pot_balance: string; pot_balance_after: string; available_total: string; protected: boolean; fits_in_pot: boolean }
@@ -19,3 +20,9 @@ export interface Reconciliation { id: number; account_id: number; as_of: string;
 export interface ImportResult { posted: number; duplicates: number; sent_to_review: number; transaction_ids: number[] }
 export interface Forwarding { address: string; status: 'not_set' | 'awaiting_confirmation' | 'active'; source: string | null; confirmation_code: string | null; last_alert_at: string | null }
 export interface ForwardingFilters { filters: Record<string, { from: string; query: string }>; steps: string[] }
+export interface Rule {
+  id: number; priority: number; enabled: boolean; counterparty_text: string | null; counterparty_id: number | null;
+  account_id: number | null; source: string | null; direction: Direction | null; min_amount: string | null; max_amount: string | null;
+  intent: Intent; pot_id: number | null; times_applied: number; sorted_now: number;
+}
+export type RuleInput = Partial<Omit<Rule, 'id' | 'priority' | 'times_applied' | 'sorted_now'>> & { intent: Intent; apply_now?: boolean };
