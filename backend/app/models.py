@@ -9,10 +9,10 @@ Ledger design (see SRS Appendix B):
 - Entries are append-only; mistakes are fixed with reversing entries (REQ-REV-04).
 """
 import enum
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, DateTime, Enum, ForeignKey, Integer, String,
+    BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -288,3 +288,37 @@ class Rule(Base):
     pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id"))
     times_applied: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LimitPeriod(str, enum.Enum):
+    day = "day"
+    month = "month"
+
+
+class Commitment(Base):
+    """A known upcoming expense, e.g. mess bill on the 1st (REQ-PRT-03)."""
+    __tablename__ = "commitments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    amount: Mapped[int] = mapped_column(BigInteger)  # paisa
+    due_date: Mapped[date] = mapped_column(Date)
+    pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id"))
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (CheckConstraint("amount > 0", name="commitment_amount_positive"),)
+
+
+class SpendingLimit(Base):
+    """Daily or monthly spending limit, overall (pot_id NULL) or for one pot (REQ-PRT-04). Warns, never blocks."""
+    __tablename__ = "spending_limits"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id", ondelete="CASCADE"))
+    period: Mapped[LimitPeriod] = mapped_column(Enum(LimitPeriod))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (
+        UniqueConstraint("user_id", "pot_id", "period"),
+        CheckConstraint("amount > 0", name="limit_amount_positive"),
+    )
