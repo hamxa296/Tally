@@ -36,6 +36,11 @@ class Settings(BaseSettings):
         so nobody has to copy the database password by hand. TALLY_DATABASE_URL still wins if set."""
         if self.database_url == DEFAULT_DB:
             self.database_url = os.environ.get("POSTGRES_URL") or os.environ.get("DATABASE_URL") or DEFAULT_DB
+        # No TALLY_SECRET_KEY set: derive one from the database password the integration already keeps
+        # secret, so a deploy needs no hand-copied secrets. Rotating that password signs everyone out.
+        if self.secret_key.startswith("dev-only") and os.environ.get("POSTGRES_PASSWORD"):
+            import hashlib
+            self.secret_key = hashlib.sha256(b"tally-session-key:" + os.environ["POSTGRES_PASSWORD"].encode()).hexdigest()
         return self
 
 

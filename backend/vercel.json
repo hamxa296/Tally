@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "python -m scripts.migrate",
   "functions": {
-    "app/main.py": { "maxDuration": 60 }
-  }
+    "app/main.py": {
+      "maxDuration": 60
+    }
+  },
+  "regions": [
+    "bom1"
+  ]
 }
