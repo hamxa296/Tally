@@ -1,0 +1,174 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus } from 'lucide-react';
+import { api } from '../api/client';
+import type { Account, Intent, Pot, Transaction } from '../api/types';
+import { refresh, useLoad } from '../lib/data';
+import { dayLabel, time } from '../lib/dates';
+import { pkr } from '../lib/money';
+import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
+import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
+import { NewPotSheet } from '../components/forms';
+
+const OUT_INTENTS: Intent[] = ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'];
+const IN_INTENTS: Intent[] = ['income', 'own_transfer', 'loan_repayment', 'reversal', 'other'];
+const NO_POT = new Set<Intent>(['own_transfer', 'reversal']);
+
+const REASON: Record<string, string> = {
+  unknown_format: 'Tally could not read this alert',
+  possible_duplicate: 'This might be a duplicate',
+  missing_fields: 'Some details were missing',
+  unmatched_account: 'Tally could not tell which account this was',
+  failed_authentication: 'This email could not be verified',
+};
+
+export function acctName(accounts: Account[] | undefined, id: number) {
+  const a = accounts?.find((x) => x.id === id);
+  return a ? `${a.name}${a.identifier ? ` ..${a.identifier}` : ''}` : '';
+}
+
+function ReviewCard({ t, pots, accounts }: { t: Transaction; pots: Pot[]; accounts: Account[] }) {
+  const toast = useToast();
+  const out = t.direction === 'debit';
+  const [intent, setIntent] = useState<Intent>(out ? 'purchase' : 'income');
+  const [pot, setPot] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
+  const needsPot = !NO_POT.has(intent);
+
+  async function save() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api.assign(t.id, intent, needsPot ? pot : null);
+      const where = needsPot ? choices.find((p) => p.id === pot)?.name : INTENT_LABEL[intent];
+      refresh();
+      toast(`Sorted into ${where}`, {
+        label: 'Undo',
+        run: async () => { await api.unassign(t.id); refresh(); },
+      });
+    } catch (e) {
+      setError(e);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="card pad stack" aria-label={`${t.counterparty ?? 'Transaction'} ${pkr(t.amount)}`}>
+      <div className="row">
+        <Avatar name={t.counterparty || (out ? 'Out' : 'In')} />
+        <div className="grow">
+          <b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || (out ? 'Money out' : 'Money in')}</b>
+          <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)} · {sourceLabel(t.source)}</div>
+        </div>
+        <div className={`amt${out ? '' : ' in'}`} style={{ fontSize: 18 }}>{pkr(t.amount, { sign: out ? '-' : '+' })}</div>
+      </div>
+      {t.fee && Number(t.fee) > 0 && <div className="small muted">Includes a bank fee of {pkr(t.fee)}</div>}
+      {t.category && <div className="small muted">Bank says: {t.category}</div>}
+
+      <div>
+        <div className="small muted" style={{ marginBottom: 6 }}>What was this?</div>
+        <div className="chips">
+          {(out ? OUT_INTENTS : IN_INTENTS).map((i) => (
+            <button key={i} type="button" className={`chip${intent === i ? ' on' : ''}`} onClick={() => setIntent(i)}>
+              {i === 'own_transfer' && <ArrowLeftRight size={14} />}{INTENT_LABEL[i]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {needsPot ? (
+        <div>
+          <div className="small muted" style={{ marginBottom: 6 }}>{out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
+          <div className="chips">
+            {choices.map((p) => (
+              <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
+                <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="soft small">{intent === 'own_transfer' ? 'Moving money between your own accounts doesn’t change any pot.' : 'A reversal cancels out the original payment, so no pot changes.'}</div>
+      )}
+
+      <ErrorNote error={error} />
+      <button className="btn primary block" disabled={busy || (needsPot && pot === null)} onClick={save}>
+        <Check size={17} /> {needsPot && pot === null ? 'Choose a pot' : 'Confirm'}
+      </button>
+    </article>
+  );
+}
+
+export default function Review() {
+  const pending = useLoad(() => api.transactions('pending', 500));
+  const items = useLoad(api.review);
+  const pots = useLoad(api.pots);
+  const accounts = useLoad(api.accounts);
+  const recent = useLoad(() => api.transactions('assigned', 5));
+  const [newPot, setNewPot] = useState(false);
+  const [busyItem, setBusyItem] = useState<number | null>(null);
+
+  const list = useMemo(() => [...(pending.data ?? [])].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)), [pending.data]);
+  const total = list.length + (items.data?.length ?? 0);
+  const ready = pending.data && pots.data && accounts.data && items.data;
+  useEffect(() => { document.title = total ? `(${total}) Review · Tally` : 'Review · Tally'; return () => { document.title = 'Tally'; }; }, [total]);
+
+  return (
+    <div className="page" style={{ maxWidth: 760 }}>
+      <PageHead eyebrow={total ? `${total} waiting` : 'Nothing waiting'} title="Review"
+        actions={<button className="btn sm" onClick={() => setNewPot(true)}><Plus size={16} /> New pot</button>} />
+      <ErrorNote error={pending.error || items.error} />
+      {!ready ? <Skeleton h={220} /> : (
+        <div className="stack">
+          {items.data!.map((it) => (
+            <div key={it.id} className="card pad row" style={{ alignItems: 'flex-start' }}>
+              <span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><AlertTriangle size={18} /></span>
+              <div className="grow">
+                <b>{REASON[it.reason] ?? 'Needs a look'}</b>
+                {it.detail && <div className="small muted" style={{ overflowWrap: 'anywhere' }}>{it.detail}</div>}
+                <div className="tiny muted">{dayLabel(it.created_at)}, {time(it.created_at)} · nothing was posted. Add it by hand if it was real.</div>
+              </div>
+              <button className="btn sm" disabled={busyItem === it.id} onClick={async () => {
+                setBusyItem(it.id);
+                try { await api.resolveReview(it.id); refresh(); } finally { setBusyItem(null); }
+              }}>Dismiss</button>
+            </div>
+          ))}
+
+          {list.map((t) => <ReviewCard key={t.id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
+
+          {total === 0 && (
+            <div className="empty">
+              <div className="ring"><Check size={44} /></div>
+              <h2 style={{ fontSize: 22, margin: '0 0 6px' }}>All caught up</h2>
+              <p className="muted small" style={{ margin: 0 }}>Every transaction is in a pot.<br />New bank alerts show up here within a few minutes.</p>
+              <Link to="/summaries" className="btn soft" style={{ marginTop: 16 }}><LineChart size={17} /> See this month’s spending</Link>
+            </div>
+          )}
+
+          {(recent.data?.length ?? 0) > 0 && (
+            <>
+              <h2>Recently sorted</h2>
+              <div className="card list">
+                {recent.data!.map((t) => {
+                  const p = pots.data!.find((x) => x.id === t.pot_id);
+                  return (
+                    <div key={t.id} className="item">
+                      <Avatar name={t.counterparty} />
+                      <span className="grow"><b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || 'Transaction'}</b>
+                        <span className="sub">{INTENT_LABEL[t.intent ?? 'other']}{p ? ` · ${p.name}` : ''}</span></span>
+                      <span className={`amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {newPot && <NewPotSheet onClose={() => setNewPot(false)} />}
+    </div>
+  );
+}

@@ -1,0 +1,80 @@
+import { useState } from 'react';
+import { Check, Lock, X } from 'lucide-react';
+import { api } from '../api/client';
+import type { SpendPreview } from '../api/types';
+import { useLoad } from '../lib/data';
+import { parseAmount, pkr, toPaisa } from '../lib/money';
+import { potColor } from '../lib/pots';
+import { ErrorNote, PageHead, Skeleton } from '../components/ui';
+
+export default function Afford() {
+  const pots = useLoad(api.pots);
+  const s = useLoad(api.summary);
+  const choices = (pots.data ?? []).filter((p) => p.kind !== 'pending' && !p.archived);
+  const [amount, setAmount] = useState('');
+  const [pot, setPot] = useState<number | null>(null);
+  const [res, setRes] = useState<SpendPreview | null>(null);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const selected = pot ?? choices.find((p) => p.kind === 'user')?.id ?? choices[0]?.id;
+  const sel = choices.find((p) => p.id === selected);
+
+  const check = async () => {
+    const a = parseAmount(amount);
+    if (!a) { setError(new Error('Enter an amount greater than zero.')); return; }
+    if (!selected) return;
+    setBusy(true); setError(undefined);
+    try { setRes(await api.previewSpend(selected, a)); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const before = res ? toPaisa(res.pot_balance) : 0;
+  const after = res ? toPaisa(res.pot_balance_after) : 0;
+
+  return (
+    <div className="page" style={{ maxWidth: 560 }}>
+      <PageHead back eyebrow="Quick check. Nothing moves." title="Can I afford it?" />
+      {!pots.data ? <Skeleton h={200} /> : (
+        <div className="stack">
+          <label className="field">How much?
+            <input className="input money" inputMode="decimal" placeholder="PKR 0" value={amount} autoFocus
+              onChange={(e) => { setAmount(e.target.value); setRes(null); }} onKeyDown={(e) => e.key === 'Enter' && check()} />
+          </label>
+          <div>
+            <div className="small muted" style={{ marginBottom: 6 }}>From which pot?</div>
+            <div className="chips">
+              {choices.map((p) => (
+                <button key={p.id} className={`chip${selected === p.id ? ' on' : ''}`} onClick={() => { setPot(p.id); setRes(null); }}>
+                  <span className="swatch" style={{ background: selected === p.id ? '#fff' : potColor(p, pots.data) }} />{p.name} · {pkr(p.balance)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button className="btn primary block" disabled={busy || !amount} onClick={check}>Check</button>
+          <ErrorNote error={error} />
+          {res && sel && (
+            <div className="card pad stack" aria-live="polite">
+              <div className="row">
+                <span className="tile-icon" style={res.fits_in_pot ? undefined : { background: 'var(--dsoft)', color: 'var(--danger)' }}>
+                  {res.fits_in_pot ? <Check size={20} /> : <X size={20} />}
+                </span>
+                <div className="grow">
+                  <b style={{ fontSize: 20, color: res.fits_in_pot ? 'var(--primary)' : 'var(--danger)' }}>{res.fits_in_pot ? 'Yes, it fits' : 'Not from this pot'}</b>
+                  <div className="small muted">{sel.name} goes from {pkr(res.pot_balance)} to {pkr(res.pot_balance_after)}</div>
+                </div>
+              </div>
+              <div className="bar" style={{ height: 8 }}>
+                <div style={{ width: `${before > 0 ? Math.max(0, Math.min(100, (after / before) * 100)) : 0}%`, background: potColor(sel, pots.data) }} />
+              </div>
+              {res.protected && <div className="warn small row"><Lock size={15} /> {sel.name} is protected. Tally will ask before money leaves it.</div>}
+              {!res.fits_in_pot && toPaisa(res.available_total) >= toPaisa(parseAmount(amount) ?? '0') && (
+                <div className="small muted">You could move money in from another pot first.</div>
+              )}
+            </div>
+          )}
+          {s.data && (
+            <div className="soft row"><Lock size={16} /><span><span className="small">Free outside protected pots</span><div className="amt" style={{ fontSize: 18 }}>{pkr(s.data.available)}</div></span></div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

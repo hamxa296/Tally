@@ -1,0 +1,190 @@
+import { useMemo, useState, type ReactElement } from 'react';
+import { ArrowLeftRight, Download, Mail, Plus, Search } from 'lucide-react';
+import { api } from '../api/client';
+import type { Account, Intent, Pot, Transaction } from '../api/types';
+import { refresh, useLoad } from '../lib/data';
+import { dayLabel, monthKey, monthName, thisMonth, time } from '../lib/dates';
+import { pkr, toPaisa } from '../lib/money';
+import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
+import { Avatar, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
+import { AddTransactionSheet } from '../components/forms';
+import { acctName } from './Review';
+
+
+function PotTag({ t, pots }: { t: Transaction; pots: Pot[] }) {
+  if (t.status === 'pending') return <span className="pill warn">Needs review</span>;
+  if (t.intent === 'own_transfer') return <span className="pill"><ArrowLeftRight size={12} /> Own transfer</span>;
+  if (t.intent === 'reversal') return <span className="pill">Reversal</span>;
+  const p = pots.find((x) => x.id === t.pot_id);
+  return p ? <span className="row small" style={{ gap: 7 }}><span className="swatch" style={{ background: potColor(p, pots) }} />{p.name}</span> : null;
+}
+
+function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; accounts: Account[]; onClose: () => void }) {
+  const toast = useToast();
+  const out = t.direction === 'debit';
+  const [pot, setPot] = useState<number | null>(t.pot_id);
+  const [intent, setIntent] = useState<Intent>(t.intent ?? (out ? 'purchase' : 'income'));
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
+  const noPot = intent === 'own_transfer' || intent === 'reversal';
+  const act = async (fn: () => Promise<unknown>, msg: string) => {
+    setBusy(true); setError(undefined);
+    try { await fn(); refresh(); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
+  };
+  const intents: Intent[] = out ? ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'] : ['income', 'own_transfer', 'loan_repayment', 'reversal', 'other'];
+  return (
+    <Sheet title={t.counterparty || (out ? 'Money out' : 'Money in')} onClose={onClose}>
+      <div className="stack">
+        <div className="card pad stack" style={{ gap: 6 }}>
+          <div className={`amt${out ? '' : ' in'}`} style={{ fontSize: 26 }}>{pkr(t.amount, { sign: out ? '-' : '+' })}</div>
+          <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)}</div>
+          <div className="small muted">{sourceLabel(t.source)}{Number(t.fee) > 0 ? ` · fee ${pkr(t.fee)}` : ''}{t.category ? ` · ${t.category}` : ''}</div>
+        </div>
+        <div>
+          <div className="small muted" style={{ marginBottom: 6 }}>What was this?</div>
+          <div className="chips">{intents.map((i) => <button key={i} className={`chip${intent === i ? ' on' : ''}`} onClick={() => setIntent(i)}>{INTENT_LABEL[i]}</button>)}</div>
+        </div>
+        {!noPot && (
+          <div>
+            <div className="small muted" style={{ marginBottom: 6 }}>Pot</div>
+            <div className="chips">{choices.map((p) => (
+              <button key={p.id} className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
+                <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{p.name}
+              </button>))}
+            </div>
+          </div>
+        )}
+        <ErrorNote error={error} />
+        <button className="btn primary block" disabled={busy || (!noPot && pot == null)} onClick={() => act(
+          () => (t.status === 'pending' ? api.assign : api.reassign)(t.id, intent, noPot ? null : pot), 'Saved')}>
+          {t.status === 'pending' ? 'Sort it' : 'Save changes'}
+        </button>
+        {t.status === 'assigned' && (
+          <button className="btn block" disabled={busy} onClick={() => act(() => api.unassign(t.id), 'Moved back to Review')}>Send back to Review</button>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+export default function Transactions() {
+  const txns = useLoad(() => api.transactions(undefined, 500));
+  const pots = useLoad(api.pots);
+  const accounts = useLoad(api.accounts);
+  const [q, setQ] = useState('');
+  const [acct, setAcct] = useState('all');
+  const [pot, setPot] = useState('all');
+  const [month, setMonth] = useState(thisMonth());
+  const [open, setOpen] = useState<Transaction | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const months = useMemo(() => {
+    const s = new Set((txns.data ?? []).map((t) => monthKey(t.occurred_at)));
+    s.add(thisMonth());
+    return [...s].sort().reverse();
+  }, [txns.data]);
+
+  const rows = useMemo(() => (txns.data ?? []).filter((t) =>
+    (month === 'all' || monthKey(t.occurred_at) === month)
+    && (acct === 'all' || String(t.account_id) === acct)
+    && (pot === 'all' || (pot === 'review' ? t.status === 'pending' : String(t.pot_id) === pot))
+    && (!q || (t.counterparty ?? '').toLowerCase().includes(q.toLowerCase()) || t.amount.includes(q)),
+  ).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)), [txns.data, q, acct, pot, month]);
+
+  const totals = rows.reduce((s, t) => {
+    if (t.intent === 'own_transfer' || t.intent === 'reversal') return s;
+    if (t.direction === 'debit') s.out += toPaisa(t.amount); else s.inn += toPaisa(t.amount);
+    return s;
+  }, { out: 0, inn: 0 });
+
+  const exportCsv = () => {
+    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const lines = ['date,amount,direction,account,counterparty,pot,intent,source'];
+    for (const t of rows) {
+      const p = pots.data?.find((x) => x.id === t.pot_id)?.name ?? '';
+      lines.push([t.occurred_at, t.amount, t.direction, acctName(accounts.data, t.account_id), t.counterparty ?? '', p, t.intent ?? '', t.source].map(esc).join(','));
+    }
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `tally-${month}.csv` });
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  let lastDay = '';
+  const ready = txns.data && pots.data && accounts.data;
+
+  return (
+    <div className="page">
+      <PageHead eyebrow={month === 'all' ? 'All time' : monthName(month)} title="Transactions" actions={<>
+        <button className="btn" onClick={() => setAdding(true)}><Plus size={17} /> Add</button>
+        <button className="btn desktop-only" onClick={exportCsv} disabled={!rows.length}><Download size={17} /> Export</button>
+      </>} />
+      <div className="row" style={{ flexWrap: 'wrap', marginBottom: 12, gap: 8 }}>
+        <div className="input-wrap" style={{ flex: '1 1 220px' }}>
+          <Search size={16} />
+          <input className="input" style={{ height: 40 }} placeholder="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" />
+        </div>
+        <select className="input" style={{ height: 40, width: 'auto' }} value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account">
+          <option value="all">All accounts</option>
+          {accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <select className="input" style={{ height: 40, width: 'auto' }} value={pot} onChange={(e) => setPot(e.target.value)} aria-label="Pot">
+          <option value="all">All pots</option>
+          <option value="review">Needs review</option>
+          {pots.data?.filter((p) => p.kind !== 'pending').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <select className="input" style={{ height: 40, width: 'auto' }} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+          {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+          <option value="all">All time</option>
+        </select>
+      </div>
+      <p className="small muted" style={{ margin: '0 0 10px' }}>
+        {rows.length} transaction{rows.length === 1 ? '' : 's'} · {pkr((totals.out / 100).toFixed(2))} out · {pkr((totals.inn / 100).toFixed(2))} in
+      </p>
+      <ErrorNote error={txns.error} />
+      {!ready ? <Skeleton h={48} n={6} /> : rows.length === 0 ? (
+        <div className="card empty"><p className="muted" style={{ margin: 0 }}>No transactions match.</p></div>
+      ) : (
+        <>
+          <div className="card desktop-block" style={{ overflow: 'hidden' }}>
+            <table className="table">
+              <thead><tr><th>Description</th><th>Account</th><th>Pot</th><th>Source</th><th className="right">Amount</th></tr></thead>
+              <tbody>
+                {rows.flatMap((t) => {
+                  const d = dayLabel(t.occurred_at);
+                  const out: ReactElement[] = [];
+                  if (d !== lastDay) { lastDay = d; out.push(<tr key={`d${t.id}`} className="day"><td colSpan={5}>{d.toUpperCase()}</td></tr>); }
+                  out.push(
+                    <tr key={t.id} className="click" onClick={() => setOpen(t)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(t)}>
+                      <td><div className="row" style={{ gap: 10 }}><Avatar name={t.counterparty} size={32} /><span><b>{t.counterparty || (t.direction === 'debit' ? 'Money out' : 'Money in')}</b><div className="tiny muted">{time(t.occurred_at)}</div></span></div></td>
+                      <td className="small">{acctName(accounts.data, t.account_id)}</td>
+                      <td><PotTag t={t} pots={pots.data!} /></td>
+                      <td className="small muted">{t.source.startsWith('email') && <Mail size={13} style={{ verticalAlign: -2, marginRight: 5 }} />}{sourceLabel(t.source)}</td>
+                      <td className={`right amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</td>
+                    </tr>,
+                  );
+                  return out;
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="card list mobile-only">
+            {rows.map((t) => (
+              <button key={t.id} className="item" onClick={() => setOpen(t)}>
+                <Avatar name={t.counterparty} />
+                <span className="grow" style={{ minWidth: 0 }}>
+                  <b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || (t.direction === 'debit' ? 'Money out' : 'Money in')}</b>
+                  <span className="sub">{dayLabel(t.occurred_at)} · </span><PotTag t={t} pots={pots.data!} />
+                </span>
+                <span className={`amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {open && <Detail t={open} pots={pots.data!} accounts={accounts.data!} onClose={() => setOpen(null)} />}
+      {adding && accounts.data && <AddTransactionSheet accounts={accounts.data} onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
