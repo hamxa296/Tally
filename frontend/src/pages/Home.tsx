@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeftRight, Check, ChevronRight, CircleHelp, Inbox, Landmark, Layers, Mail, Plus, Scale } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Check, Gauge, ChevronRight, CircleHelp, Inbox, Landmark, Layers, Mail, Plus, Scale } from 'lucide-react';
 import { api } from '../api/client';
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
 import { potColor, potSubtitle } from '../lib/pots';
 import { useSession } from '../lib/session';
 import { ErrorNote, Skeleton } from '../components/ui';
+import { dueLabel, todayISO } from './Plan';
 import { AddAccountSheet, AddTransactionSheet, MoveMoneySheet, NewPotSheet } from '../components/forms';
+
+const addDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
 
 function greeting() {
   const h = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Karachi' }));
@@ -21,6 +24,8 @@ export default function Home() {
   const accounts = useLoad(api.accounts);
   const pending = useLoad(() => api.transactions('pending', 500));
   const fwd = useLoad(api.forwarding);
+  const limits = useLoad(api.limits);
+  const bills = useLoad(() => api.commitments());
   const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn'>(null);
 
   const first = user?.full_name?.split(' ')[0];
@@ -67,6 +72,34 @@ export default function Home() {
                 <span className="grow"><b>{toReview} to review</b><div className="sub">Tell Tally which pot each one belongs to</div></span>
                 <ChevronRight size={18} className="muted" />
               </Link>
+            )}
+
+            {(limits.data ?? []).filter((l) => l.level !== 'ok').map((l) => {
+              const pot = pots.data?.find((p) => p.id === l.pot_id);
+              const over = l.level === 'over';
+              return (
+                <Link key={l.id} to="/plan" className="card item" style={{ borderColor: over ? 'var(--danger)' : '#E8A33D' }}>
+                  <span className="tile-icon" style={{ background: over ? 'var(--dsoft)' : 'var(--asoft)', color: over ? 'var(--danger)' : 'var(--accent)' }}><Gauge size={19} /></span>
+                  <span className="grow"><b>{over ? 'Over' : `${Math.round(l.ratio * 100)}% of`} your {l.period === 'day' ? 'daily' : 'monthly'} {pot ? `${pot.name} ` : ''}limit</b>
+                    <div className="sub">{pkr(l.spent)} of {pkr(l.limit)} {l.period === 'day' ? 'today' : 'this month'}</div></span>
+                  <ChevronRight size={18} className="muted" />
+                </Link>
+              );
+            })}
+
+            {(bills.data ?? []).filter((c) => c.due_date <= addDays(7)).length > 0 && (
+              <section className="card">
+                <div className="group-label">Bills due this week</div>
+                <div className="list">
+                  {bills.data!.filter((c) => c.due_date <= addDays(7)).map((c) => (
+                    <Link key={c.id} to="/plan" className="item">
+                      <span className="tile-icon"><CalendarClock size={18} /></span>
+                      <span className="grow"><b>{c.name}</b><div className="sub" style={c.due_date < todayISO() ? { color: 'var(--danger)' } : undefined}>{dueLabel(c.due_date)}</div></span>
+                      <span className="amt">{pkr(c.amount)}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
             )}
 
             {setupLeft > 0 && (

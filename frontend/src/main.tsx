@@ -14,6 +14,7 @@ import Afford from './pages/Afford';
 import Auth from './pages/Auth';
 import Forwarding from './pages/Forwarding';
 import Home from './pages/Home';
+import Plan from './pages/Plan';
 import Pots from './pages/Pots';
 import Review from './pages/Review';
 import Rules from './pages/Rules';
@@ -53,6 +54,7 @@ export function App() {
             <Route path="settings/forwarding" element={<Forwarding />} />
             <Route path="more" element={<More />} />
             <Route path="rules" element={<Rules />} />
+            <Route path="plan" element={<Plan />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

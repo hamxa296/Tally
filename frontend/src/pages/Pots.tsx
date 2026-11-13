@@ -8,6 +8,7 @@ import { pkr, toPaisa } from '../lib/money';
 import { potColor, potSubtitle } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 import { MoveMoneySheet, NewPotSheet } from '../components/forms';
+import { LimitBar, LimitSheet } from './Plan';
 
 
 export function spentThisMonth(txns: Transaction[] | undefined) {
@@ -31,6 +32,8 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const sys = pot.kind !== 'user';
+  const [limits, setLimits] = useState(false);
+  const { data: limitData } = useLoad(api.limits);
   const save = async (patch: Parameters<typeof api.updatePot>[1], msg: string) => {
     setBusy(true);
     try { await api.updatePot(pot.id, patch); refresh(); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
@@ -45,6 +48,8 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
           <div className="row"><span className="grow">Protected<div className="small muted">Ask before money leaves this pot</div></span><Switch checked={prot} onChange={setProt} label="Protected" /></div>
           <ErrorNote error={error} />
           <button className="btn primary block" disabled={busy || !name.trim()} onClick={() => save({ name: name.trim(), protected: prot }, 'Pot updated')}>Save</button>
+          <button className="btn block" onClick={() => setLimits(true)}>Spending limits</button>
+          {limits && limitData && <LimitSheet pot={pot} limits={limitData} onClose={() => { setLimits(false); onClose(); }} />}
           <button className="btn block" disabled={busy || toPaisa(pot.balance) !== 0} onClick={() => save({ archived: true }, `${pot.name} archived`)}>
             Archive pot
           </button>
@@ -59,6 +64,7 @@ export default function Pots() {
   const pots = useLoad(api.pots);
   const s = useLoad(api.summary);
   const txns = useLoad(() => api.transactions('assigned', 500));
+  const limits = useLoad(api.limits);
   const [sheet, setSheet] = useState<null | 'new' | { move: number } | { edit: Pot }>(null);
   const spent = useMemo(() => spentThisMonth(txns.data), [txns.data]);
   const pendingTx = useLoad(() => api.transactions('pending', 500));
@@ -99,7 +105,10 @@ export default function Pots() {
                   {p.kind === 'pending'
                     ? <div className="big">{pendingTx.data?.length ?? 0} <span className="small muted" style={{ fontWeight: 400 }}>to review</span></div>
                     : <div className="big" style={bal < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</div>}
-                  <div className="bar"><div style={{ width: `${p.kind === 'user' ? 100 - used : 100}%`, background: potColor(p, pots.data) }} /></div>
+                  {(() => {
+                    const lim = limits.data?.find((l) => l.pot_id === p.id && l.period === 'month');
+                    return lim ? <LimitBar l={lim} /> : <div className="bar"><div style={{ width: `${p.kind === 'user' ? 100 - used : 100}%`, background: potColor(p, pots.data) }} /></div>;
+                  })()}
                   <div className="small muted">
                     {p.kind === 'pending' ? 'Clears when you review them'
                       : e?.out ? `Spent ${pkr(fromPaisa(e.out))} this month`

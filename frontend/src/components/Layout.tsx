@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { ArrowLeftRight, Home, Inbox, Landmark, Layers, LineChart, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Home, Inbox, Landmark, Layers, LineChart, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
@@ -11,6 +11,7 @@ const SIDE = [
   { to: '/pots', label: 'Pots', icon: Layers },
   { to: '/accounts', label: 'Accounts', icon: Landmark },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+  { to: '/plan', label: 'Bills & limits', icon: CalendarClock },
   { to: '/rules', label: 'Rules', icon: Wand2 },
   { to: '/summaries', label: 'Summaries', icon: LineChart },
   { to: '/settings', label: 'Settings', icon: Settings },
