@@ -1,14 +1,18 @@
 """Application settings, read from environment variables (see .env.example)."""
+import os
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_DB = "sqlite:///./tally.db"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="TALLY_", extra="ignore")
 
     # SQLite for local development and tests; PostgreSQL URL in production.
-    database_url: str = "sqlite:///./tally.db"
+    database_url: str = DEFAULT_DB
     # Secret used to sign session tokens. MUST be overridden in production.
     secret_key: str = "dev-only-insecure-key-change-me-in-production"
     # REQ-AUTH-03: sessions expire after 7 days of inactivity (token is re-issued on use).
@@ -25,6 +29,14 @@ class Settings(BaseSettings):
     cron_secret: str = ""            # shared secret the scheduler sends in X-Cron-Secret; empty disables
     # Require a passing DKIM signature from the bank's domain on every forwarded alert (TBD-3).
     require_dkim: bool = True
+
+    @model_validator(mode="after")
+    def _platform_database(self):
+        """On Vercel with the Supabase (or Neon) integration, the database URL arrives as POSTGRES_URL,
+        so nobody has to copy the database password by hand. TALLY_DATABASE_URL still wins if set."""
+        if self.database_url == DEFAULT_DB:
+            self.database_url = os.environ.get("POSTGRES_URL") or os.environ.get("DATABASE_URL") or DEFAULT_DB
+        return self
 
 
 @lru_cache

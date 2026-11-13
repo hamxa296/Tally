@@ -22,7 +22,14 @@ from app import models  # noqa: F401  (registers every table)
 from app.config import get_settings
 from app.db import Base, normalize_url
 
-config.set_main_option("sqlalchemy.url", normalize_url(get_settings().database_url).replace("%", "%%"))
+import os
+
+# Migrations need a direct (session) connection, not the transaction pooler. On Vercel the Supabase/Neon
+# integration provides it as POSTGRES_URL_NON_POOLING.
+_url = os.environ.get("TALLY_MIGRATION_DATABASE_URL") or (
+    None if os.environ.get("TALLY_DATABASE_URL") else os.environ.get("POSTGRES_URL_NON_POOLING")
+) or get_settings().database_url
+config.set_main_option("sqlalchemy.url", normalize_url(_url).replace("%", "%%"))
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,

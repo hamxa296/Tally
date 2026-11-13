@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "python -m scripts.migrate",
   "functions": {
     "app/main.py": { "maxDuration": 60 }
   }

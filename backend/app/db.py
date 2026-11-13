@@ -21,11 +21,21 @@ class Base(DeclarativeBase):
     })
 
 
+# Query parameters libpq understands; integrations add others (e.g. Supabase's "supa=", "pgbouncer=")
+# that would make psycopg refuse to connect.
+_LIBPQ_PARAMS = {"sslmode", "sslrootcert", "sslcert", "sslkey", "connect_timeout", "application_name",
+                 "options", "target_session_attrs", "channel_binding", "keepalives", "keepalives_idle"}
+
+
 def normalize_url(url: str) -> str:
     """Neon/Supabase give postgres:// or postgresql:// URLs; SQLAlchemy needs the psycopg 3 driver name."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
-            return "postgresql+psycopg://" + url[len(prefix):]
+            url = "postgresql+psycopg://" + url[len(prefix):]
+            parts = urlsplit(url)
+            query = [(k, v) for k, v in parse_qsl(parts.query) if k in _LIBPQ_PARAMS]
+            return urlunsplit(parts._replace(query=urlencode(query)))
     return url
 
 
@@ -34,6 +44,8 @@ def make_engine(url: str):
     kwargs = {}
     if not url.startswith("sqlite"):
         kwargs["pool_pre_ping"] = True
+        # Transaction-mode poolers (Supabase :6543, Neon -pooler) don't support prepared statements.
+        kwargs["connect_args"] = {"prepare_threshold": None}
         if os.environ.get("VERCEL"):
             # Serverless: each invocation may run in a fresh instance, so don't hold connections open.
             # Use Neon's *pooled* connection string (host contains "-pooler").
