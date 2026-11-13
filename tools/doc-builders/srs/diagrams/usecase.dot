@@ -1,0 +1,24 @@
+digraph UC {
+  rankdir=LR; graph [fontname="Helvetica", fontsize=11, nodesep=0.12, ranksep=1.6, pad=0.2];
+  node [fontname="Helvetica", fontsize=10]; edge [arrowhead=none, color="#555555"];
+  student [label="Student user", shape=box, style="rounded,filled", fillcolor="#D9E2F3"];
+  subgraph cluster_sys { label="Tally"; fontsize=12; style="rounded"; color="#1F3864";
+    node [shape=ellipse, style=filled, fillcolor="#F2F2F2"];
+    uc1 [label="UC-01 Register and\nset up workspace"];
+    uc2 [label="UC-02 Manage accounts\nand pots"];
+    uc3 [label="UC-03 Set up email\nforwarding"];
+    uc4 [label="UC-04 Ingest bank alert\nemail (feeds UC-05)"];
+    uc5 [label="UC-05 Review and assign\ntransactions"];
+    uc6 [label="UC-06 Correct an\nassignment"];
+    uc7 [label="UC-07 Move money out\nof a protected pot"];
+    uc8 [label="UC-08 Check affordability"];
+    uc9 [label="UC-09 Reconcile an\naccount"];
+    uc10 [label="UC-10 Label or merge\na counterparty"];
+    uc11 [label="UC-11 Save a categorisation\nrule (extends UC-05)"];
+    uc12 [label="UC-12 Delete my data"];
+  }
+  mail [label="Mail provider\n(Gmail, Outlook)", shape=box, style="rounded,filled", fillcolor="#FCE4D6"];
+  llm [label="Suggestion model\n(LLM or ML)", shape=box, style="rounded,filled", fillcolor="#FCE4D6"];
+  student -> {uc1 uc2 uc3 uc5 uc6 uc7 uc8 uc9 uc10 uc11 uc12};
+  uc4 -> mail; uc5 -> llm;
+}

@@ -1,0 +1,13 @@
+digraph ST {
+  rankdir=LR; graph [fontname="Helvetica", nodesep=0.4, ranksep=0.7, pad=0.2];
+  node [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#F2F2F2"]; edge [fontname="Helvetica", fontsize=8];
+  start [shape=circle, label="", width=0.2, style=filled, fillcolor=black];
+  recv [label="Received"]; disc [label="Discarded\n(nothing stored)", fillcolor="#F8CBAD"]; ign [label="Ignored\n(not money)"];
+  dup [label="Duplicate"]; rev [label="In review"]; pend [label="Pending"]; asg [label="Assigned\nto pot"]; neu [label="Neutral\n(own transfer /\nreversal pair)"];
+  start -> recv;
+  recv -> disc [label="OTP/password\nsuspected"]; recv -> ign [label="login, card\nfrozen, failed"];
+  recv -> dup [label="same ref or\nfingerprint"]; recv -> rev [label="unknown format,\nunmatched account"];
+  recv -> pend [label="parsed and\nposted"]; rev -> pend [label="user fixes"];
+  pend -> neu [label="paired leg found /\nreversal linked"]; pend -> asg [label="rule or user\nconfirms"];
+  asg -> pend [label="unassign\n(reversing entry)"]; asg -> asg [label="reassign"];
+}

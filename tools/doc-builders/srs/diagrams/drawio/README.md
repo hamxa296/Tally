@@ -1,0 +1,41 @@
+# UML diagrams (draw.io)
+
+Course-style UML for SRS Appendix B. Every `.drawio` file opens and edits in
+[app.diagrams.net](https://app.diagrams.net) or draw.io Desktop. The PNGs in `../uml/` are what the SRS embeds.
+
+| File | Diagram | SRS figure |
+|---|---|---|
+| 01-use-case-diagram | Use case model, «include» / «extend» | B.1 |
+| 02-class-diagram | Domain classes, multiplicities, composition, realization | B.2 |
+| 03-sequence-ingest-alert | SD-01 Ingest Alert Email (alt fragment) | B.3 |
+| 04-sequence-review-assign | SD-02 Review and Assign | B.4 |
+| 05-sequence-protected-pot | SD-03 Protected pot (opt fragment) | B.5 |
+| 06-communication-affordability | CD-01 Check Affordability | B.6 |
+| 07-communication-reconcile | CD-02 Reconcile Account | B.7 |
+| 08-state-transaction | Transaction lifecycle | B.8 |
+| 09-activity-ingest | AD-01 with swimlanes | B.9 |
+| 10-activity-pair-transfer | AD-02 with swimlanes | B.10 |
+| 11-wireframes-home-review-pots | WF-01 to WF-03 mobile wireframes | 3.1 |
+| 12-wireframes-afford-reconcile-forwarding | WF-04 to WF-06 mobile wireframes | 3.2 |
+
+## Two ways to change a diagram
+
+**By hand (quickest).** Open the `.drawio` file, edit, then File > Export as > PNG (zoom 200%, border 10)
+and save it over the matching PNG in `../uml/`. Rebuild the SRS with `node build.js` in `tools/doc-builders/srs`.
+Note: re-running the generators below overwrites hand edits.
+
+**From the generators.** `dio.py` holds the shape helpers; `usecase.py`, `sequence.py`, `structure.py`,
+`activity.py` and `wireframes.py` write the `.drawio` files into `out/`.
+
+```bash
+python3 usecase.py && python3 sequence.py && python3 structure.py && python3 activity.py
+# headless PNG export (needs puppeteer and draw.io's viewer-static.min.js next to render.js,
+# from github.com/jgraph/drawio src/main/webapp/js/viewer-static.min.js)
+node render.js out out/*.drawio
+```
+
+Conventions follow the course material (SE-08, UML-ATM handout): stick-figure actors outside the
+system boundary, rectangle lifeline heads with dotted lifelines and activation bars, numbered
+messages (`1 : name()`), dashed open arrows for replies, filled start dot and bullseye end, guards in
+`[brackets]`, fork/join bars, and a named frame on every diagram (`uc`, `class`, `interaction`,
+`communication`, `state`, `act`).

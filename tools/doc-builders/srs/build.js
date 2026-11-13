@@ -1,0 +1,607 @@
+const fs = require('fs');
+const {
+  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType,
+  ShadingType, AlignmentType, HeadingLevel, Header, Footer, PageNumber,
+  LevelFormat, BorderStyle, PageBreak, ImageRun,
+} = require('docx');
+const path = require('path');
+const { features } = require('./content');
+const { useCases } = require('./usecases');
+
+// Diagrams are rendered from diagrams/*.dot and *.mmd (see diagrams/README.md).
+function figure(file, caption, maxH = 820) {
+  const buf = fs.readFileSync(path.join(__dirname, 'diagrams', file));
+  const w0 = buf.readUInt32BE(16), h0 = buf.readUInt32BE(20);
+  let w = 600, h = Math.round(h0 * 600 / w0);
+  if (h > maxH) { w = Math.round(w * maxH / h); h = maxH; }
+  return [
+    new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 120, after: 60 },
+      children: [new ImageRun({ type: 'png', data: buf, transformation: { width: w, height: h } })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 },
+      children: [new TextRun({ text: caption, italics: true, size: 18, font: FONT })] }),
+  ];
+}
+
+const FONT = 'Calibri';
+const W = 9026;
+
+const runs = (t, base = {}) => (Array.isArray(t) ? t : [t]).map(r =>
+  typeof r === 'string' ? new TextRun({ text: r, font: FONT, ...base }) : new TextRun({ font: FONT, ...base, ...r }));
+const p = (t, o = {}) => new Paragraph({ spacing: { after: 120 }, alignment: o.align, children: runs(t, { bold: o.bold, italics: o.italics, size: o.size }) });
+const h1 = (t, brk = true) => new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: brk, children: [new TextRun(t)] });
+const h2 = (t) => new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(t)] });
+const h3 = (t) => new Paragraph({ heading: HeadingLevel.HEADING_3, children: [new TextRun(t)] });
+const bullet = (t) => new Paragraph({ numbering: { reference: 'bullets', level: 0 }, spacing: { after: 60 }, children: runs(t) });
+const num = (t, ref) => new Paragraph({ numbering: { reference: ref, level: 0 }, spacing: { after: 60 }, children: runs(t) });
+const gap = () => new Paragraph({ spacing: { after: 60 }, children: [] });
+
+const b = { style: BorderStyle.SINGLE, size: 4, color: '808080' };
+const borders = { top: b, bottom: b, left: b, right: b };
+function table(widths, rows, opts = {}) {
+  const hdr = opts.header === false ? 0 : 1;
+  return new Table({
+    width: { size: widths.reduce((a, c) => a + c, 0), type: WidthType.DXA },
+    columnWidths: widths,
+    rows: rows.map((r, i) => new TableRow({
+      tableHeader: i < hdr, cantSplit: !opts.rowSplit,
+      children: r.map((c, j) => new TableCell({
+        width: { size: widths[j], type: WidthType.DXA }, borders,
+        margins: { top: 50, bottom: 50, left: 90, right: 90 },
+        shading: i < hdr ? { type: ShadingType.CLEAR, color: 'auto', fill: 'D9E2F3' } : undefined,
+        children: String(c).split('\n').map(line => new Paragraph({ children: [new TextRun({ text: line, bold: i < hdr, size: 19, font: FONT })] })),
+      })),
+    })),
+  });
+}
+
+let numRefs = [];
+const newNumRef = () => { const r = 'n' + numRefs.length; numRefs.push(r); return r; };
+
+const C = [];
+
+// ================= COVER =================
+C.push(
+  new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Ghulam Ishaq Khan Institute of Engineering Sciences and Technology', bold: true, size: 28, font: FONT })] }),
+  p('Faculty of Computer Science and Engineering', { align: AlignmentType.CENTER }),
+  p('Software Engineering', { align: AlignmentType.CENTER }),
+  p('BS Artificial Intelligence, 5th Semester', { align: AlignmentType.CENTER }),
+  new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
+  p('for', { align: AlignmentType.CENTER }),
+  new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
+  p('Version 1.4', { align: AlignmentType.CENTER }),
+  p('Group No: 3', { align: AlignmentType.CENTER }),
+  gap(),
+  table([2200, 3600, W - 5800], [
+    ['Registration No.', 'Student Name', 'Role in Team'],
+    ['2024206', 'Hamza Arif', 'Backend and ledger lead'],
+    ['2024545', 'Saad Hasan Ellahie', 'AI and import lead'],
+    ['2024413', 'Ibrahim Umar', 'Frontend lead'],
+    ['2024519', 'Nohail Faraz', 'QA and product lead'],
+  ]),
+  gap(),
+  p('Submitted to: Engr. Israr Ahmad'),
+  p('Date: 12 November 2026'),
+);
+
+// ================= REVISION HISTORY / TOC =================
+C.push(
+  new Paragraph({ pageBreakBefore: true, spacing: { after: 160 }, children: [new TextRun({ text: 'Revision History', bold: true, size: 28, font: FONT })] }),
+  table([2300, 1700, 3826, 1200], [
+    ['Name', 'Date', 'Reason For Changes', 'Version'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Initial SRS baseline derived from the Project Scope Document v1.0, the Feasibility Report v1.2 and the Scope Change Log v1.0 (SC-01 to SC-03).', '1.0'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Added results of alert email analysis (DOC-01 to DOC-03): Askari Bank as a third source, counterparties and own-transfer detection (4.14), fees and reversal linking, and layered OTP protection (REQ-ING-08 to -11). Added Appendix F.', '1.1'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Added analysis diagrams (use case, context and level-1 DFD, ER, state, ingestion sequence) and use case descriptions (Appendix G). Aligned requirements with the implemented backend: exact sender check without a subject allow-list (REQ-ING-03), amount input limits (REQ-LED-11), request size limit, security headers and secret-leak tests (NFR-SEC-08 to -10). Traceability matrix now shows implementation status and the automated tests that verify each feature. Closed TBD-7; updated TBD-3.', '1.2'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Redrew all analysis models in UML following the course conventions, as editable draw.io sources: use case diagram with include and extend relationships, class diagram (replaces the ER diagram), three sequence diagrams, two communication diagrams, a state diagram and two activity diagrams with swimlanes. Rewrote Appendix G as fully dressed use cases (UC-01 to UC-14) matching the use case diagram. Updated the state model in B.2 to match the state diagram. Added wireframes of six main screens to 3.1 (Figures 3.1 and 3.2).', '1.3'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '13 November 2026', 'Applied SC-05: alerts arrive in a shared Gmail inbox read over IMAP instead of a Cloudflare Email Worker; backend hosted on Vercel with PostgreSQL on Neon or Supabase. Updated 2.1, 2.4 to 2.7, 3.3, 3.4, 4.3 (REQ-ING-03 to -06, new REQ-ING-12), NFR-PRF-02, NFR-SEC-04, 6.1, UC-05, UC-06, SD-01 and AD-01. Closed TBD-1 and TBD-6; narrowed TBD-3.', '1.4'],
+  ]),
+  gap(),
+  p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
+);
+
+// Manual TOC (static, reliable across Word and LibreOffice)
+const toc = [
+  ['1', 'Introduction'], ['2', 'Overall Description'], ['3', 'External Interface Requirements'],
+  ['4', 'System Features'], ['5', 'Other Nonfunctional Requirements'], ['6', 'Other Requirements'],
+  ['A', 'Appendix A: Glossary'], ['B', 'Appendix B: Analysis Models'], ['C', 'Appendix C: To Be Determined List'],
+  ['D', 'Appendix D: Requirements Traceability Matrix'], ['E', 'Appendix E: Elicitation Sources Register'],
+  ['F', 'Appendix F: Supported Alert Formats'], ['G', 'Appendix G: Fully Dressed Use Cases'],
+];
+C.push(
+  new Paragraph({ spacing: { before: 240, after: 120 }, children: [new TextRun({ text: 'Contents', bold: true, size: 28, font: FONT })] }),
+  ...toc.map(([n, t]) => new Paragraph({ spacing: { after: 40 }, children: runs(/^\d/.test(n) ? `${n}. ${t}` : t) })),
+);
+
+// ================= 1. INTRODUCTION =================
+C.push(
+  h1('1. Introduction'),
+  h2('1.1 Purpose'),
+  p('This Software Requirements Specification (SRS) defines the functional and nonfunctional requirements for Tally, release 1.0, the version delivered at the end of the six-week Software Engineering semester project. It covers the complete system: the React web client, the FastAPI application services, the database, the inbound email handler and the suggestion model. It is the baseline against which design, implementation and acceptance testing are traced.'),
+  h2('1.2 Document Conventions'),
+  bullet([{ text: 'Requirement IDs ', bold: true }, 'use the form REQ-<AREA>-<nn>, for example REQ-LED-04. Nonfunctional requirements use NFR-<TYPE>-<nn> and business rules BR-<nn>.']),
+  bullet([{ text: '"Shall" ', bold: true }, 'marks a mandatory requirement. "Should" marks a desirable one.']),
+  bullet([{ text: 'Priority ', bold: true }, 'is set per feature and inherited by every requirement in it: High = Must, Medium = Should, Low = Could, matching the MoSCoW labels of the Scope Document.']),
+  bullet([{ text: 'Source ', bold: true }, 'column: every requirement cites where it came from, using the codes below. Appendix E lists every source and its status.']),
+  bullet([{ text: 'Trace ', bold: true }, 'column: each feature traces to a Scope Document feature (F1 to F11), objective (O1 to O5) or change request (SC-xx). Appendix D gives the full matrix.']),
+  gap(),
+  table([1500, W - 1500], [
+    ['Source code', 'Meaning'],
+    ['SCP <sec>', 'Project Scope Document v1.0, section, feature (F), objective (O) or exclusion (X) cited'],
+    ['FSR <sec>', 'Feasibility Report v1.2, section or risk (R) cited'],
+    ['SCL SC-xx', 'Scope Change Log v1.0, change request cited'],
+    ['CMP-01..03', 'Competitor analysis: Goodbudget, Actual Budget, Splitwise documentation'],
+    ['DOC-01..03', 'Document analysis of redacted Meezan Bank, NayaPay and Askari Bank alert emails (Appendix F)'],
+    ['INT-xx', 'Interviews with target student users'],
+    ['QST-01', 'Student questionnaire'],
+    ['BRN-01', 'Team requirements workshop, 12 November 2026'],
+    ['BRN-02', 'Security review of email ingestion (OTP threat), 12 November 2026'],
+  ]),
+  h2('1.3 Intended Audience and Reading Suggestions'),
+  table([2600, W - 2600], [
+    ['Reader', 'Suggested sections'],
+    ['Course instructor', '1, 2, 4 (feature descriptions), Appendices D and E'],
+    ['Backend and ledger lead', '2.5, 3.3, 4.1 to 4.4, 4.6, 4.10, 5, 6, Appendix B'],
+    ['AI and import lead', '3.3, 4.3 to 4.5, 4.7, 4.11, 5.2, 5.3'],
+    ['Frontend lead', '3.1, 4 (stimulus/response sequences), 5.4'],
+    ['QA and product lead', 'All; especially 4 (requirements), 5, Appendices C and D'],
+    ['Pilot participants', '1.4 and 2.2 only'],
+  ]),
+  p('Section 2 gives the overall picture. Section 3 defines interfaces. Section 4 lists requirements feature by feature. Section 5 covers quality, safety and security. Appendices hold the glossary, analysis models, open items, traceability matrix and sources.'),
+  h2('1.4 Product Scope'),
+  p('Tally is a hosted web application that helps students who keep money in several bank accounts and wallets see how much is reserved for commitments and how much is free to spend. It separates physical accounts from user-defined budget pots, captures transactions automatically from forwarded Meezan Bank and NayaPay alert emails, validates and deduplicates them, and suggests their purpose using whichever performs better of a lightweight LLM and a simpler ML classifier. Users review uncertain cases, and every change is reversible.'),
+  p('The full vision, objectives (O1 to O5) and exclusions are defined in the Project Scope Document [2] and are not repeated here. The two scope changes since that baseline are recorded in the Scope Change Log [3].'),
+  h2('1.5 References'),
+  ...[
+    '[1] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Feasibility Report: Tally," v1.2, FCSE, GIKI, 11 Oct. 2026.',
+    '[2] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Project Scope Document: Tally," v1.0, FCSE, GIKI, 25 Oct. 2026.',
+    '[3] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Scope Change Log: Tally," v1.0, FCSE, GIKI, 12 Nov. 2026.',
+    '[4] Goodbudget, "Using Accounts." [Online]. Available: https://goodbudget.com/help/using-accounts/',
+    '[5] Actual Budget, "Transaction Rules." [Online]. Available: https://actualbudget.org/docs/tour/rules/',
+    '[6] Splitwise, "How do I use Splitwise?" [Online]. Available: https://kb.splitwise.com/getting-started/how-do-i-use-splitwise',
+    '[7] Google AI for Developers, "Structured outputs." [Online]. Available: https://ai.google.dev/gemini-api/docs/structured-output',
+    '[8] Google, "Automatically forward Gmail messages to another account." [Online]. Available: https://support.google.com/mail/answer/10957',
+    '[9] IEEE Std 830-1998, "IEEE Recommended Practice for Software Requirements Specifications."',
+  ].map(t => p(t)),
+);
+
+// ================= 2. OVERALL DESCRIPTION =================
+C.push(
+  h1('2. Overall Description'),
+  h2('2.1 Product Perspective'),
+  p('Tally is a new, self-contained product. It is not part of a larger system and does not connect to any bank. It replaces the manual process of checking several banking apps, keeping reserves in one\'s head and maintaining a notes or spreadsheet record. It draws on established ideas (envelope budgeting from Goodbudget [4], transaction rules from Actual Budget [5]) but is built independently.'),
+  p('The system has five major components:'),
+  table([2300, 2600, W - 4900], [
+    ['Component', 'Technology', 'Responsibility'],
+    ['Web client', 'React SPA on Vercel', 'All user screens; talks only to the API'],
+    ['Application API', 'Python, FastAPI (hosted on Vercel)', 'Authentication, ledger operations, parsing, validation, rules, previews, summaries'],
+    ['Database', 'PostgreSQL (Neon or Supabase); SQLite for development and tests', 'Users, accounts, pots, transactions, journal, rules, commitments'],
+    ['Ingestion inbox and poller', 'Project-owned Gmail inbox; IMAP poller in the API, triggered by an external scheduler', 'Receives forwarded alerts; the poller checks, ingests and deletes them'],
+    ['Suggestion service', 'LLM provider adapter or local ML classifier (scikit-learn)', 'Returns typed intent and pot proposals; no write access'],
+  ]),
+  p('Data flow: user\'s mailbox → (forwarding filter) → ingestion inbox → inbox poller (scheduled) → parser and validation → ledger (account + Pending) → rules → suggestion service → review inbox → user confirmation → ledger (pot). See Appendix B.'),
+  h2('2.2 Product Functions'),
+  ...[
+    'Register, sign in and manage a private workspace; delete all data on request.',
+    'Manage accounts and pots; view combined, reserved and available balances.',
+    'Capture Meezan Bank and NayaPay transactions automatically from forwarded emails; paste or CSV upload as a fallback.',
+    'Validate, deduplicate and post transactions to the right account and to Pending.',
+    'Suggest the purpose of each transaction with cited evidence; apply approved rules automatically.',
+    'Review, accept, edit and reverse assignments through a review inbox and journal.',
+    'Protect bill and savings pots; record commitments; set daily and monthly limits.',
+    'Preview affordability without changing data; view spending summaries.',
+    'Reconcile recorded balances with real balances.',
+    'Correct one transaction through a short plain-language instruction (Should).',
+    'Track personal loans and repayments (Could); suggest recurring commitments (Could).',
+  ].map(t => bullet(t)),
+  h2('2.3 User Classes and Characteristics'),
+  table([2000, 4826, 2200], [
+    ['User class', 'Characteristics', 'Importance'],
+    ['Student user', 'University students managing money across two or more accounts or wallets; comfortable with smartphones and web apps; little or no accounting knowledge; use the system several times a week, mostly on mobile.', 'Primary'],
+    ['Pilot participant', 'At least three consenting students who complete guided tasks during Weeks 4 to 6; may use a synthetic demonstration dataset.', 'Secondary'],
+    ['Maintainer', 'The development team; maintains parsers, rules engine, model and deployment; has no access to user data beyond what is needed to operate the service.', 'Secondary'],
+    ['Course instructor', 'Evaluates the system and documents; not an operational user.', 'Stakeholder'],
+  ]),
+  h2('2.4 Operating Environment'),
+  ...[
+    'Client: current versions of Chrome, Edge, Firefox and Safari on desktop and mobile; responsive layout down to 360 px width.',
+    'Server: Python 3.12, FastAPI, on Vercel Functions (serverless); PostgreSQL 15 or later on Neon or Supabase.',
+    'Email: one project-owned Gmail inbox using plus-addressing; users forward from their own Gmail (other providers are not supported in release 1.0).',
+    'Development: Windows, macOS or Linux laptops; SQLite for local runs and tests; Git and GitHub for source control.',
+  ].map(t => bullet(t)),
+  h2('2.5 Design and Implementation Constraints'),
+  ...[
+    'Schedule: six-week semester; feature freeze at the end of Week 4 (SCP 7).',
+    'Effort: 160 planned plus 20 contingency person-hours (SCP 7); SC-02 and SC-03 add an estimated 18 to 27 hours (SCL 4).',
+    'Cost: cash spending capped at PKR 3,000 for model calls and any paid hosting; no domain is purchased (SCP 7; SCL SC-02, SC-05).',
+    'Technology: React, Python/FastAPI, PostgreSQL/SQLite, Gmail IMAP, Vercel (SCP 4.1; SCL SC-02, SC-05).',
+    'Currency: PKR only; no credit cards or foreign currencies (SCP X3).',
+    'No connection to bank systems and no payment initiation (SCP X2).',
+    'The suggestion model may not execute queries, change amounts or formulas, or bypass approvals (SCP X6).',
+    'Real transaction data must not appear in the public repository, reports or screenshots (SCP 7).',
+  ].map(t => bullet(t)),
+  h2('2.6 User Documentation'),
+  ...[
+    'In-app onboarding: a short guided setup for accounts, pots and email forwarding.',
+    'Email forwarding setup guide for Gmail, with screenshots using synthetic data.',
+    'Help page explaining accounts versus pots, Pending, protected pots and the review inbox.',
+    'Developer README and automatically generated API documentation (OpenAPI) in the repository.',
+  ].map(t => bullet(t)),
+  h2('2.7 Assumptions and Dependencies'),
+  table([1000, W - 1000], [
+    ['ID', 'Assumption or dependency'],
+    ['AS-1', 'Meezan Bank and NayaPay alert emails contain amount, direction, account identifier and date-time consistently enough for deterministic parsing (to be confirmed by DOC-01 and DOC-02).'],
+    ['AS-2', 'Gmail auto-forwarding keeps the bank\'s DKIM signature intact, so the receiving inbox can still verify the original sender (TBD-3).'],
+    ['AS-3', 'Free tiers of Vercel, the database provider, Gmail and the scheduler are sufficient for up to 500 users; limits and measured capacity are in docs/05-deployment (TBD-1).'],
+    ['AS-4', 'Team members can commit about 7.5 hours per week each.'],
+    ['DP-1', 'Third-party LLM provider availability, data-retention terms and pricing within the cost cap (SCP 8.2).'],
+    ['DP-2', 'At least 150 labelled transactions available for model evaluation (SCP 8.2).'],
+    ['DP-3', 'At least three consenting students for the pilot (SCP 8.2).'],
+    ['DP-4', 'A dedicated Gmail account with 2-Step Verification and an app password for the ingestion inbox (SCL SC-05).'],
+  ]),
+);
+
+// ================= 3. EXTERNAL INTERFACES =================
+C.push(
+  h1('3. External Interface Requirements'),
+  h2('3.1 User Interfaces'),
+  p('The web client is a responsive single-page application. Every screen after sign-in shares a bottom navigation bar (Home, Review, Pots, Accounts, More; More opens Transactions, Rules, Summaries and Settings) with a badge showing the number of items awaiting review. Money is always shown as "PKR" with thousands separators. Errors appear inline next to the related field in plain language; destructive or protected actions use a confirmation dialog that states the effect.'),
+  table([2400, W - 2400], [
+    ['Screen', 'Purpose'],
+    ['Sign in / Register', 'Account creation and sign-in (4.1)'],
+    ['Dashboard', 'Combined balance, accounts, pots, reserved vs available, limit warnings'],
+    ['Accounts', 'Create and manage accounts; reconcile (4.2, 4.10)'],
+    ['Pots', 'Create, protect and reallocate pots; commitments and limits (4.2, 4.8)'],
+    ['Transactions', 'Full history with filters; shows source, rule or suggestion used'],
+    ['Review inbox', 'Pending and flagged items; accept, edit, reject, batch accept (4.6)'],
+    ['Rules', 'View, reorder, edit and disable rules (4.7)'],
+    ['Can I afford it?', 'Read-only affordability preview (4.9)'],
+    ['Summaries', 'Spending by pot and period (4.9)'],
+    ['Settings', 'Email forwarding setup, LLM opt-in, manual import, delete account'],
+  ]),
+  p('Figures 3.1 and 3.2 are low-fidelity wireframes of the main mobile screens (360 px class width, NFR-QUA-07). They fix layout and content, not visual design. Editable draw.io sources are kept with the other diagrams (Appendix B).'),
+  ...figure('uml/11-wireframes-home-review-pots.png', 'Figure 3.1: WF-01 Dashboard (UC-02, UC-03, UC-04), WF-02 Review inbox (UC-07, UC-08), WF-03 Move money out of a protected pot (UC-10)'),
+  ...figure('uml/12-wireframes-afford-reconcile-forwarding.png', 'Figure 3.2: WF-04 Check affordability (UC-11), WF-05 Reconcile account (UC-12), WF-06 Email forwarding setup (UC-05)'),
+  p('Detailed layouts will be given in the interface sketches delivered with the design (Week 2).'),
+  h2('3.2 Hardware Interfaces'),
+  p('Tally has no direct hardware interfaces. It runs in a standard web browser on any desktop, laptop or mobile device, and on managed cloud services.'),
+  h2('3.3 Software Interfaces'),
+  table([2200, 2000, W - 4200], [
+    ['Component', 'Version / provider', 'Data exchanged and purpose'],
+    ['PostgreSQL', '15+ (Neon or Supabase)', 'All persistent data in production; accessed only by the API through an ORM with migrations.'],
+    ['SQLite', '3.x', 'Local development and automated tests.'],
+    ['Gmail (ingestion inbox)', 'IMAP over TLS, imap.gmail.com:993', 'Holds forwarded alerts; the API fetches, then permanently deletes, each message. Authentication by app password held only in server environment variables.'],
+    ['Scheduler', 'cron-job.org (free)', 'Calls POST /internal/poll-inbox every 5 minutes with a shared secret header.'],
+    ['LLM provider', 'TBD-2 (via adapter)', 'Outbound: minimised transaction context and computed totals. Inbound: JSON proposal (intent, pot, explanation, evidence IDs) in a fixed schema.'],
+    ['ML classifier', 'scikit-learn', 'Trained on the user\'s confirmed history; returns the same proposal schema.'],
+    ['Vercel', 'Hobby plan', 'Hosts the built React client and runs the FastAPI service as a function, with environment secrets.'],
+  ]),
+  h2('3.4 Communications Interfaces'),
+  ...[
+    'Client to API: HTTPS only, JSON request and response bodies, REST-style endpoints; session token sent in a secure, HTTP-only cookie or Authorization header.',
+    'Cross-origin access to the API shall be allowed only from the Tally web client\'s origin.',
+    'Scheduler to API: HTTPS POST with a shared secret in the X-Cron-Secret header, compared in constant time; any other request receives 404.',
+    'API to ingestion inbox: IMAP over TLS (port 993). Inbound email reaches the inbox by Gmail forwarding; Tally sends no email in release 1.0.',
+    'API to LLM provider: HTTPS with an API key held only on the server.',
+  ].map(t => bullet(t)),
+);
+
+// ================= 4. SYSTEM FEATURES =================
+C.push(
+  h1('4. System Features'),
+  p('Requirements are organised by system feature. Features 4.2 and 4.4 to 4.13 correspond to Scope Document features F1 to F11; features 4.1 and 4.3 are introduced by change requests SC-02 and SC-03, and feature 4.14 by the alert email analysis (DOC-01 to DOC-03).'),
+);
+const allReqs = [];
+features.forEach((f, idx) => {
+  C.push(
+    new Paragraph({ heading: HeadingLevel.HEADING_2, pageBreakBefore: idx > 0 && idx % 1 === 0 && false, children: [new TextRun(`${f.id} ${f.name}`)] }),
+    h3(`${f.id}.1 Description and Priority`),
+    p(f.desc),
+    p([{ text: 'Priority: ', bold: true }, f.priority, '    ', { text: 'Traces to: ', bold: true }, f.trace]),
+    h3(`${f.id}.2 Stimulus/Response Sequences`),
+  );
+  const ref = newNumRef();
+  f.stim.forEach(s => C.push(num(s, ref)));
+  C.push(h3(`${f.id}.3 Functional Requirements`));
+  const rows = f.reqs.map((r, i) => {
+    const id = `REQ-${f.area}-${String(i + 1).padStart(2, '0')}`;
+    allReqs.push({ id, feature: f, source: r[1] });
+    return [id, r[0], r[1]];
+  });
+  C.push(table([1350, 5276, 2400], [['ID', 'Requirement', 'Source'], ...rows]));
+});
+
+// ================= 5. NFRs =================
+const nfr = (rows) => table([1350, 5276, 2400], [['ID', 'Requirement', 'Source'], ...rows]);
+C.push(
+  h1('5. Other Nonfunctional Requirements'),
+  h2('5.1 Performance Requirements'),
+  nfr([
+    ['NFR-PRF-01', 'Ledger operations (post, transfer, reallocate, correct) shall complete within 500 ms at the 95th percentile for a user with up to 10,000 transactions, excluding backend cold start.', 'SCP O4; BRN-01'],
+    ['NFR-PRF-02', 'A forwarded alert shall appear in Tally (posted or in review) within 6 minutes of reaching the ingestion address (5-minute scheduler interval plus processing).', 'SCL SC-03; SC-05'],
+    ['NFR-PRF-03', 'A suggestion shall be returned within 5 seconds at the 95th percentile; slower responses shall not block the user, and the item stays in review.', 'SCP O3; FSR 4.1'],
+    ['NFR-PRF-04', 'Dashboard and review screens shall become usable within 3 seconds on a typical mobile connection, excluding backend cold start.', 'BRN-01'],
+  ]),
+  p('Rationale: free hosting tiers may put the backend to sleep when idle, so cold starts are excluded from these targets and recorded separately in testing.', { italics: true }),
+  h2('5.2 Safety Requirements'),
+  p('In Tally, "safety" means protecting the user from wrong financial records and from acting on wrong information.'),
+  nfr([
+    ['NFR-SAF-01', 'The ledger invariant (REQ-LED-04) shall be checked automatically after every committed operation in tests, and any violation shall abort the operation in production.', 'SCP O4; FSR R3'],
+    ['NFR-SAF-02', 'Tally shall never initiate payments or connect to bank systems.', 'SCP X2'],
+    ['NFR-SAF-03', 'Tally shall not give open-ended financial advice or forecasts; previews and summaries report only computed figures.', 'SCP X5'],
+    ['NFR-SAF-04', 'Any failure of parsing, authentication checks or the suggestion service shall fall back to manual review and never to a guessed posting.', 'SCP 6; FSR R9'],
+  ]),
+  h2('5.3 Security Requirements'),
+  nfr([
+    ['NFR-SEC-01', 'All traffic between client, API, email handler and third-party services shall use HTTPS (TLS 1.2 or later).', 'SCL SC-02'],
+    ['NFR-SEC-02', 'Data at rest shall be encrypted by the database provider.', 'SCL SC-02'],
+    ['NFR-SEC-03', 'Every API endpoint except registration, sign-in and the signed ingestion endpoint shall require authentication; per-user isolation shall be covered by automated tests.', 'SCL SC-02'],
+    ['NFR-SEC-04', 'Secrets (database URL, API keys, inbox app password, scheduler secret) shall be held in environment variables and never committed to the repository.', 'BRN-01; SCP 7'],
+    ['NFR-SEC-05', 'Logs shall not contain raw alert content, full account numbers, passwords or session tokens.', 'FSR R5'],
+    ['NFR-SEC-06', 'Hosted model calls shall require user opt-in, send minimised context, and use a provider whose data-retention terms have been reviewed.', 'SCP 7; FSR 4.3'],
+    ['NFR-SEC-07', 'Real participant data shall be used only with the owner\'s consent, redacted before any sharing, and excluded from the repository, reports and screenshots.', 'SCP 7; FSR 4.3'],
+    ['NFR-SEC-08', 'The API shall refuse request bodies larger than 1 MB before parsing them.', 'BRN-02; FSR R9'],
+    ['NFR-SEC-09', 'Every API response shall carry security headers: no-store caching, nosniff, frame denial, a restrictive Content-Security-Policy and HSTS.', 'BRN-02; SCL SC-02'],
+    ['NFR-SEC-10', 'Before each release, automated tests shall push canary one-time codes in at least 20 formats through every ingestion path and confirm the canary appears in no database column, log line or API response.', 'SCL SC-03; docs/security/email-privacy.md'],
+  ]),
+  h2('5.4 Software Quality Attributes'),
+  nfr([
+    ['NFR-QUA-01 Correctness', '100 percent of ledger, duplicate-import, idempotency, correction, affordability and protected-pot acceptance tests shall pass before release.', 'SCP 6'],
+    ['NFR-QUA-02 Accuracy', 'Parsers shall extract amount, direction and account correctly on a held-out set of at least 50 supported-format alerts; 100 percent of unsupported records shall go to review.', 'SCP O2, 6'],
+    ['NFR-QUA-03 Testability', 'Automated test coverage of the ledger and parsing modules shall be at least 80 percent of lines.', 'BRN-01'],
+    ['NFR-QUA-04 Usability', 'At least three pilot students shall complete allocation, import and correction tasks after an introduction of no more than 10 minutes.', 'SCP O5'],
+    ['NFR-QUA-05 Maintainability', 'Each alert source shall be implemented as a separate parser module behind a common interface, so a new bank can be added without changing ledger code.', 'BRN-01; FSR R1'],
+    ['NFR-QUA-06 Availability', 'Best effort on free tiers; no formal uptime commitment for release 1.0. Ingestion shall not lose an email that arrives while the API is asleep (the handler retries).', 'SCL SC-02, SC-03'],
+    ['NFR-QUA-07 Portability', 'The client shall work on the browsers listed in 2.4 at widths from 360 px.', 'BRN-01'],
+  ]),
+  h2('5.5 Business Rules'),
+  table([1000, W - 1000], [
+    ['ID', 'Rule'],
+    ['BR-01', 'A transfer between a user\'s own accounts is never income or spending.'],
+    ['BR-02', 'Money leaves a protected pot only with explicit user confirmation.'],
+    ['BR-03', 'A loan is never marked repaid from amount matching alone.'],
+    ['BR-04', 'Only the user, an approved rule or a user-confirmed suggestion can assign a transaction to a pot; the model only proposes.'],
+    ['BR-05', 'Each user has exactly one personal workspace; workspaces are never shared.'],
+    ['BR-06', 'All amounts are in PKR.'],
+    ['BR-07', 'An alert that cannot be parsed or verified is never posted with guessed values.'],
+  ]),
+);
+
+// ================= 6. OTHER =================
+C.push(
+  h1('6. Other Requirements'),
+  h2('6.1 Database Requirements'),
+  ...[
+    'Schema changes shall be applied through versioned migrations so that development (SQLite) and production (PostgreSQL) stay consistent.',
+    'The journal table shall be append-only at the application level.',
+    'The database shall be recoverable from the provider\'s restore window where offered (Neon Free: 6 hours); a weekly encrypted export is recommended because Supabase Free has no backups (docs/05-deployment).',
+  ].map(t => bullet(t)),
+  h2('6.2 Legal and Privacy Requirements'),
+  ...[
+    'Users shall see and accept a short privacy notice at registration explaining what is stored, where, and how to delete it.',
+    'Pilot participants shall give informed consent covering cloud storage and, if used, hosted model processing.',
+    'Licences of all third-party libraries shall be recorded and their required notices preserved.',
+  ].map(t => bullet(t)),
+  h2('6.3 Data Retention'),
+  p('User data is kept until the user deletes it or their account. Raw alert content is not retained after parsing (REQ-ING-06). Data from pilot participants is deleted at the end of the course unless the participant chooses to keep their account.'),
+);
+
+// ================= APPENDICES =================
+C.push(
+  h1('Appendix A: Glossary'),
+  table([2300, W - 2300], [
+    ['Term', 'Definition'],
+    ['Account', 'A recorded bank, wallet or cash balance.'],
+    ['Pot', 'Money assigned to a purpose, independent of the account that holds it.'],
+    ['Pending', 'System pot holding valid transactions whose purpose has not yet been confirmed.'],
+    ['Unallocated', 'System pot holding money not yet assigned to any purpose.'],
+    ['Protected pot', 'A pot (for example bills or savings) from which money moves only with explicit confirmation.'],
+    ['Commitment', 'A known upcoming expense with an amount, due date and pot.'],
+    ['Intent', 'The kind of money movement: purchase, own transfer, income, loan given, loan repayment, other.'],
+    ['Journal', 'Append-only record of every balance-changing operation.'],
+    ['Ingestion address', 'The per-user email address to which the user forwards bank alerts.'],
+    ['Counterparty', 'A person, merchant or service that money was sent to or received from, remembered across transactions.'],
+    ['Own transfer', 'Money moved between two of the user\'s own accounts; neither income nor spending (BR-01).'],
+    ['OTP', 'One-time password or PIN sent by a bank for login or payment approval. Never stored by Tally.'],
+    ['Fail closed', 'Security policy: when unsure whether an email contains a secret, discard it rather than keep it.'],
+    ['Reconciliation', 'Comparing the recorded balance with a user-confirmed balance for the same point in time.'],
+    ['DKIM / ARC', 'Email authentication standards that let a receiver verify the sender domain of a (forwarded) message.'],
+    ['Idempotency', 'Property that repeating the same request has no additional effect.'],
+    ['LLM / ML', 'Large language model; machine learning (here, a simpler classifier).'],
+    ['PKR / paisa', 'Pakistani rupee; 1 PKR = 100 paisa.'],
+    ['SPA / API', 'Single-page application; application programming interface.'],
+  ]),
+  h1('Appendix B: Analysis Models'),
+  h2('B.1 Main Entities (Conceptual Data Model)'),
+  p('Entities as implemented in backend/app/models.py. Suggestion, Rule, Commitment, Limit and IngestionAddress are specified but not yet built.'),
+  table([2200, 4626, 2200], [
+    ['Entity', 'Key attributes', 'Relationships'],
+    ['User', 'id, email, password_hash, full_name, llm_opt_in, security_discards (count only)', 'owns all other entities'],
+    ['Account', 'id, user_id, name, kind (bank/wallet/cash), institution, identifier (last 4), archived', 'User 1..* Account'],
+    ['Pot', 'id, user_id, name, kind (user/pending/unallocated), protected, archived', 'User 1..* Pot'],
+    ['Transaction', 'id, user_id, account_id, counterparty_id, amount and fee (paisa), direction, occurred_at, source, external_ref, fingerprint, category, status, intent, pot_id, related_txn_id', 'Account 1..* Transaction'],
+    ['JournalEntry', 'id, user_id, operation_id, kind, actor (user/rule/suggestion/system), effective_at, transaction_id, reverses_id', 'JournalEntry 1..* Posting'],
+    ['Posting', 'id, entry_id, account_id or pot_id (exactly one), amount (signed paisa)', 'Account/Pot 1..* Posting'],
+    ['Counterparty', 'id, user_id, display_name, kind (person/merchant/service), institution, account_last_digits, is_self, notes', 'Counterparty 1..* Transaction'],
+    ['CounterpartyAlias', 'id, counterparty_id, normalized (name or acct:<bank>:<digits>)', 'Counterparty 1..* Alias'],
+    ['ReviewItem', 'id, user_id, reason, detail and raw_text (both redacted), resolved', 'User 1..* ReviewItem'],
+    ['Reconciliation', 'id, account_id, as_of, confirmed_balance, recorded_balance, adjustment_entry_id', 'Account 1..* Reconciliation'],
+    ['IngestionAddress (planned)', 'id, user_id, token, forwarding_from, confirmed_at', '1 active per User'],
+    ['Suggestion, Rule, Commitment, Limit (planned)', 'see features 4.5, 4.7 and 4.8', 'User 1..* each'],
+  ]),
+  p('Balances are derived by summing postings per account and per pot; every JournalEntry\'s account postings and pot postings each sum to the same total, which enforces REQ-LED-04.'),
+  h2('B.2 Transaction State Model'),
+  table([1800, 3600, W - 5400], [
+    ['State', 'Entered when', 'Next states'],
+    ['Received', 'A forwarded email arrives from an allowed sender', 'Screening; final (duplicate, login alert or failed payment)'],
+    ['Screening', 'Text is canonicalised and checked for OTP, PIN or password content', 'Parsing; final (secret suspected: discarded, nothing stored)'],
+    ['Parsing', 'The sender\'s parser extracts the fields and the account is matched', 'Pending; In Review'],
+    ['In Review', 'Unknown format or no single matching account (redacted review item)', 'Pending (user fixes); final (dismissed)'],
+    ['Pending', 'Posted to the account and to the Pending pot', 'Assigned to Pot; Neutral'],
+    ['Assigned to Pot', 'Moved from Pending to a pot by a rule or the user', 'Assigned to Pot (reassigned); Pending (unassigned by reversing entry); final (account deleted)'],
+    ['Neutral', 'Own-transfer leg paired, or reversal linked to its original', 'final (account deleted)'],
+  ]),
+  p('Figures B.1 to B.10 follow UML 2 notation as taught in the course. Every figure has an editable draw.io source in the repository (tools/doc-builders/srs/diagrams/drawio/); open it at app.diagrams.net or in draw.io Desktop, and re-export the PNG after editing.'),
+  h2('B.3 Use Case Diagram'),
+  ...figure('uml/01-use-case-diagram.png', 'Figure B.1: Use case model. Descriptions of UC-01 to UC-14 are in Appendix G'),
+  h2('B.4 Class Diagram'),
+  ...figure('uml/02-class-diagram.png', 'Figure B.2: Domain class diagram of the implemented data model'),
+  h2('B.5 Sequence Diagrams'),
+  ...figure('uml/03-sequence-ingest-alert.png', 'Figure B.3: SD-01 Ingest Alert Email (UC-06), including the secret discard path', 900),
+  ...figure('uml/04-sequence-review-assign.png', 'Figure B.4: SD-02 Review and Assign (UC-07, UC-08)', 900),
+  ...figure('uml/05-sequence-protected-pot.png', 'Figure B.5: SD-03 Move Money out of a Protected Pot (UC-10)', 900),
+  h2('B.6 Communication Diagrams'),
+  ...figure('uml/06-communication-affordability.png', 'Figure B.6: CD-01 Check Affordability (UC-11)'),
+  ...figure('uml/07-communication-reconcile.png', 'Figure B.7: CD-02 Reconcile Account (UC-12)'),
+  h2('B.7 State Diagram'),
+  ...figure('uml/08-state-transaction.png', 'Figure B.8: Transaction lifecycle'),
+  h2('B.8 Activity Diagrams'),
+  ...figure('uml/09-activity-ingest.png', 'Figure B.9: AD-01 Ingest Alert Email, with swimlanes', 900),
+  ...figure('uml/10-activity-pair-transfer.png', 'Figure B.10: AD-02 Pair Own Transfer, with swimlanes', 900),
+  h2('B.9 Data Flow Diagrams'),
+  ...figure('dfd0.png', 'Figure B.11: Context DFD (Level 0)'),
+  ...figure('dfd1.png', 'Figure B.12: Level-1 DFD. Processes 1.0 to 8.0, data stores D1 to D6', 860),
+);
+
+C.push(
+  h1('Appendix C: To Be Determined List'),
+  table([1000, 5526, 2500], [
+    ['ID', 'Item', 'Owner / due'],
+    ['TBD-1', 'Closed 13 Nov 2026: Vercel (frontend and API) with PostgreSQL on Neon or Supabase; limits and measured capacity in docs/05-deployment (SCL SC-05).', 'Done'],
+    ['TBD-2', 'Choose LLM provider and model; review data-retention terms and pricing.', 'AI and import lead / Week 3'],
+    ['TBD-3', 'Sender allow-list finalised 12 Nov 2026. DKIM check implemented 13 Nov 2026 (REQ-ING-04). Still open: confirm with real forwarded alerts from each bank that the signature passes after Gmail forwarding.', 'AI and import lead / Week 3'],
+    ['TBD-4', 'Closed 12 Nov 2026: alerts analysed (DOC-01 to DOC-03); required fields confirmed (AS-1).', 'Done'],
+    ['TBD-5', 'Conduct interviews (INT) and questionnaire (QST-01); update Source column where they confirm or change requirements.', 'QA and product lead / Week 2'],
+    ['TBD-6', 'Closed 13 Nov 2026: no domain; a Gmail inbox with plus-addressing replaces the Cloudflare Email Worker (SCL SC-05).', 'Done'],
+    ['TBD-7', 'Closed 12 Nov 2026: CSV header date,amount,direction,account,counterparty,reference; times without a timezone are Pakistan time (backend/README.md).', 'Done'],
+  ]),
+);
+
+// Traceability matrix
+const tm = [['Objective / Change', 'Feature', 'Requirements', 'Status (13 Nov)', 'Verified by (backend/tests)']];
+const verify = {
+  AUTH: ['Built', 'test_api.py (auth, rate limit, delete); test_pentest.py (forged tokens, IDOR)'],
+  LED: ['Built', 'test_ledger.py (invariant, purchase, transfers, idempotency); test_api.py'],
+  ING: ['Built: address, confirmation, forwarder lock, DKIM, poller, screening', 'test_mailbox.py (tokens, DKIM, forwarder lock, poller); test_security_otp.py; test_ingest.py'],
+  IMP: ['Built (Meezan, NayaPay, Askari, CSV, JSON)', 'test_parsers.py; test_ingest.py (duplicates); test_api.py (CSV)'],
+  SUG: ['Not started', 'Planned: chronological evaluation report; schema-failure tests'],
+  REV: ['Backend built; inbox UI pending', 'test_ledger.py (reassign, reversal); test_api.py'],
+  RUL: ['Not started', 'Planned: rule matching tests'],
+  PRT: ['Protected pots built; commitments and limits pending', 'test_ledger.py; test_api.py (409 confirmation flow)'],
+  AFF: ['Preview and dashboard summary built; period summaries pending', 'test_ledger.py (preview writes nothing); test_api.py'],
+  REC: ['Built', 'test_ledger.py (reconciliation with adjustment)'],
+  CPY: ['Built', 'test_ingest.py (persistence, merge, own-transfer pairing, reversals)'],
+  CNV: ['Not started', 'Planned: preview-before-apply test'],
+  LON: ['Not started (Could)', 'Planned'],
+  RCP: ['Not started (Could)', 'Planned'],
+};
+features.forEach(f => {
+  const ids = allReqs.filter(r => r.feature === f).map(r => r.id);
+  const [st, v] = verify[f.area] || ['', ''];
+  tm.push([f.trace, `${f.id} ${f.name}`, `${ids[0]} to ${ids[ids.length - 1]}`, st, v]);
+});
+tm.push(['NFR', 'Security and privacy', 'NFR-SEC-01 to -10', 'Built except HTTPS/at-rest (deployment)', 'test_security_otp.py; test_pentest.py']);
+tm.push(['O5', 'Pilot (all core features)', 'NFR-QUA-04', 'Weeks 4-6', 'Task-based pilot with 3+ students']);
+C.push(
+  h1('Appendix D: Requirements Traceability Matrix'),
+  p('Forward traceability from objectives and change requests to features, requirements, implementation status and the automated tests that verify them. The backend suite has 304 tests, all passing on 12 Nov 2026. Acceptance test case IDs will be added in the test plan (D6).'),
+  table([1500, 2000, 1500, 1726, 2300], tm),
+);
+
+// Sources register
+C.push(
+  h1('Appendix E: Elicitation Sources Register'),
+  table([1300, 2200, 3326, 2200], [
+    ['Code', 'Technique', 'Description', 'Status'],
+    ['SCP', 'Document analysis', 'Project Scope Document v1.0 [2]', 'Complete'],
+    ['FSR', 'Document analysis', 'Feasibility Report v1.2 [1]', 'Complete'],
+    ['SCL', 'Change control', 'Scope Change Log v1.0 [3] (SC-01 to SC-03)', 'Complete (SC-02, SC-03 proposed)'],
+    ['CMP-01', 'Competitor analysis', 'Goodbudget accounts and envelopes [4]', 'Complete'],
+    ['CMP-02', 'Competitor analysis', 'Actual Budget transaction rules [5]', 'Complete'],
+    ['CMP-03', 'Competitor analysis', 'Splitwise shared expenses and settlement [6]', 'Complete'],
+    ['DOC-01', 'Document analysis', 'Meezan Bank alert emails: about 200 analysed, 6 formats (Appendix F)', 'Complete, 12 Nov 2026'],
+    ['DOC-02', 'Document analysis', 'NayaPay alert emails: about 90 analysed, 14 formats (Appendix F)', 'Complete, 12 Nov 2026'],
+    ['DOC-03', 'Document analysis', 'Askari Bank alert emails: about 27 analysed, 4 sender addresses (Appendix F)', 'Complete, 12 Nov 2026'],
+    ['INT-01..05', 'Interviews', '15-minute semi-structured interviews with student users', 'Planned, Week 2 (TBD-5)'],
+    ['QST-01', 'Questionnaire', 'Online survey of 20 to 30 students on accounts, tracking habits and needed features', 'Planned, Week 2 (TBD-5)'],
+    ['BRN-01', 'Workshop', 'Team requirements workshop on hosting, ingestion, security and data model decisions', 'Complete, 12 Nov 2026'],
+    ['BRN-02', 'Security review', 'OTP / credential exposure threat review after DOC-01 to DOC-03 showed OTPs share the transaction sender', 'Complete, 12 Nov 2026'],
+  ]),
+);
+
+C.push(
+  h1('Appendix F: Supported Alert Formats'),
+  p('From document analysis DOC-01 to DOC-03. OTP and credential emails share the transaction sender for Meezan and NayaPay, which is why REQ-ING-03 and REQ-ING-08 combine an exact-sender check with content checks; the subject filter lives only in the user\'s Gmail filter.'),
+  table([1500, 2600, 1300, 3626], [
+    ['Bank / sender', 'Email type', 'Handling', 'Key fields'],
+    ['Meezan\nno-reply@meezanbank.com', 'Debit Transaction Alert (some with no subject)', 'Post (out)', 'amount, own account last 4, beneficiary name, date, time, fee'],
+    ['', 'Credit Transaction Alert', 'Post (in)', 'amount, own account, sender name and bank (in "Beneficiary" field)'],
+    ['', 'Transaction Alert', 'Post (out)', 'amount, time'],
+    ['', 'Login Alert', 'Ignore', '-'],
+    ['', 'OTP Alert', 'Discard', 'contains a live OTP'],
+    ['NayaPay\nservice@nayapay.com', 'You sent / You got', 'Post', 'counterparty name, bank, last 4, transaction ID'],
+    ['', 'You spent (card, Raast QR)', 'Post (out)', 'merchant, merchant category, card last 4, fees incl. FX'],
+    ['', 'Cash withdrawal, Mobile top-up, Failed int. transaction fee', 'Post (out)', 'amount, fee, ATM bank / operator'],
+    ['', 'Reversal, Refund', 'Post (in), linked', 'original transaction ID (reversal)'],
+    ['', 'Card authorisation, frozen/unfrozen, failed, declined, limits', 'Ignore', '-'],
+    ['', 'OTP to log in', 'Discard', 'contains a live OTP'],
+    ['Askari\naskari.inet@askaribank.com.pk', 'Raast Fund Transfer', 'Post (out)', 'sender and beneficiary name, bank, masked IBAN, reference'],
+    ['', 'Login, password change, device registration', 'Ignore', '-'],
+    ['Askari\naskari.dobapp@ / dobc@ / updates@', 'Account opening (plain-text password), documents, marketing', 'Not accepted / discard', '-'],
+  ]),
+);
+
+// Use cases
+C.push(
+  h1('Appendix G: Fully Dressed Use Cases'),
+  p('Each use case below matches an oval in Figure B.1 and follows the fully dressed format used in the course. Included and extending use cases from the diagram (Screen for Secrets, Parse Alert, Suggest Category, Pair Own Transfer, Save Categorisation Rule, Confirm Protected Pot, Merge Counterparties) are shown as the marked steps and extensions of their base use case. Extensions are numbered by the step they branch from; *a applies at any step.'),
+  table([1300, 4500, 3226], [
+    ['ID', 'Use case', 'Primary actor'],
+    ...useCases.map(u => [u.id, u.name, u.actor]),
+  ]),
+);
+useCases.forEach(u => {
+  C.push(
+    h2(`${u.id} ${u.name}`),
+    table([2200, W - 2200], [
+      ['Field', 'Description'],
+      ['Use Case', `${u.id} ${u.name}`],
+      ['Scope', 'Tally web application (client, API and inbox poller)'],
+      ['Level', u.level],
+      ['Primary Actor', u.actor],
+      ['Stakeholders and Interests', u.stake.map(([who, what]) => `${who}: ${what}`).join('\n')],
+      ['Preconditions', u.pre],
+      ['Success Guarantee (Postconditions)', u.success],
+      ['Main Success Scenario', u.main.map((m, i) => `${i + 1}. ${m}`).join('\n')],
+      ['Extensions', u.ext.join('\n')],
+      ['Special Requirements', u.special.map(([t, x]) => `[${t}] ${x}`).join('\n')],
+      ['Frequency of Occurrence', u.freq],
+      ['Related Requirements', u.reqs],
+    ], { rowSplit: true }),
+  );
+});
+
+const doc = new Document({
+  creator: 'Group 3', title: 'Tally Software Requirements Specification',
+  styles: {
+    default: { document: { run: { font: FONT, size: 22 } } },
+    paragraphStyles: [
+      { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, size: 32, bold: true, color: '1F3864' }, paragraph: { spacing: { before: 240, after: 160 }, keepNext: true, outlineLevel: 0 } },
+      { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, size: 26, bold: true, color: '2F5496' }, paragraph: { spacing: { before: 260, after: 120 }, keepNext: true, outlineLevel: 1 } },
+      { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: FONT, size: 22, bold: true, color: '404040' }, paragraph: { spacing: { before: 160, after: 80 }, keepNext: true, outlineLevel: 2 } },
+    ],
+  },
+  numbering: {
+    config: [
+      { reference: 'bullets', levels: [{ level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720, hanging: 360 } } } }] },
+      ...numRefs.map(r => ({ reference: r, levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720, hanging: 360 } } } }] })),
+    ],
+  },
+  sections: [{
+    properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
+    headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Software Requirements Specification | Tally', size: 18, color: '808080', font: FONT })] })] }) },
+    footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Tally | ', size: 18, color: '808080', font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: 18, color: '808080', font: FONT })] })] }) },
+    children: C,
+  }],
+});
+
+const out = path.join(process.env.OUT || '.', 'SRS-v1.4.docx');
+Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });

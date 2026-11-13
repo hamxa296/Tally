@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    participant B as Bank
+    participant M as User's mailbox
+    participant W as Email Worker (edge)
+    participant A as Tally API
+    participant S as Secret detector
+    participant P as Parser
+    participant L as Ledger
+    participant U as Student user
+    B->>M: Alert email (transaction, login or OTP)
+    M->>W: Forward if it matches the Gmail filter
+    W->>W: Exact sender allow-list + secret check
+    alt Looks like an OTP or password
+        W--xW: Drop at the edge (nothing sent on)
+    else Allowed
+        W->>A: HMAC-signed POST (timestamp, body)
+        A->>S: Check raw and normalised text
+        alt Secret suspected
+            S-->>A: Discard, increment counter only
+        else Clean
+            A->>P: Parse with bank parser
+            alt Unknown format or no matching account
+                P-->>A: Review item (redacted)
+            else Parsed
+                A->>L: Post to account and Pending (dedupe by ref/fingerprint)
+                L->>L: Resolve counterparty, pair own transfer, link reversal
+            end
+        end
+    end
+    U->>A: Open review inbox
+    A-->>U: Pending items with suggestions
+    U->>A: Accept / reassign
+    A->>L: Move Pending to pot (journaled)

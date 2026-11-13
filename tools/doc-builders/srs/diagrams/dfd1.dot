@@ -1,0 +1,22 @@
+digraph DFD1 {
+  rankdir=TB; graph [fontname="Helvetica", fontsize=11, nodesep=0.35, ranksep=0.8, pad=0.2];
+  node [fontname="Helvetica", fontsize=9]; edge [fontname="Helvetica", fontsize=7.5, color="#444444"];
+  student [label="Student user", shape=box, style=filled, fillcolor="#D9E2F3"];
+  mail [label="User's mailbox", shape=box, style=filled, fillcolor="#FCE4D6"];
+  llm [label="Suggestion model", shape=box, style=filled, fillcolor="#FCE4D6"];
+  node [shape=circle, style=filled, fillcolor="#E2EFDA", width=1.05, fixedsize=true];
+  p1 [label="1.0\nAuthenticate"]; p2 [label="2.0\nScreen email\n(secrets,\nsender)"]; p3 [label="3.0\nParse and\nvalidate"];
+  p4 [label="4.0\nPost to\nledger"]; p5 [label="5.0\nPair, rules,\nsuggest"]; p6 [label="6.0\nReview and\ncorrect"];
+  p7 [label="7.0\nPreview and\nsummarise"]; p8 [label="8.0\nReconcile"];
+  node [shape=record, style=filled, fillcolor="#FFF2CC", width=1.6, fixedsize=false];
+  d1 [label="D1 | Users"]; d2 [label="D2 | Accounts and pots"]; d3 [label="D3 | Journal and postings"];
+  d4 [label="D4 | Transactions"]; d5 [label="D5 | Counterparties"]; d6 [label="D6 | Review items"];
+  student -> p1 [label="email, password"]; p1 -> d1; p1 -> student [label="session"];
+  mail -> p2 [label="forwarded email"]; p2 -> p3 [label="allowed email\n(OTP-type discarded)"];
+  p3 -> d6 [label="unknown / unmatched\n(redacted)"]; p3 -> p4 [label="parsed alert"];
+  d2 -> p3 [label="account match"]; p4 -> d4; p4 -> d3; p4 -> p5 [label="new transaction"];
+  d5 -> p5; p5 -> d5 [label="counterparty"]; p5 -> llm [label="parsed fields"]; llm -> p5 [label="proposal"];
+  p5 -> d6 [label="suggestion"]; d6 -> p6; student -> p6 [label="accept / edit /\nreverse"]; p6 -> d3; p6 -> d4;
+  student -> p7 [label="amount, pot"]; d3 -> p7; p7 -> student [label="read-only preview"];
+  student -> p8 [label="real balance"]; d3 -> p8; p8 -> d3 [label="adjustment"];
+}

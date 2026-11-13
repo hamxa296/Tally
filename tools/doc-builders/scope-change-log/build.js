@@ -1,0 +1,267 @@
+const fs = require('fs');
+const {
+  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType,
+  ShadingType, AlignmentType, HeadingLevel, Header, Footer, PageNumber,
+  LevelFormat, BorderStyle, PageBreak, TableOfContents
+} = require('docx');
+
+const FONT = 'Calibri';
+const W = 9026; // A4 width minus 1" margins
+
+const p = (text, opts = {}) => new Paragraph({
+  spacing: { after: 120 },
+  alignment: opts.align,
+  children: [new TextRun({ text, bold: opts.bold, italics: opts.italics, size: opts.size, font: FONT })],
+});
+const rich = (runs) => new Paragraph({
+  spacing: { after: 120 },
+  children: runs.map(r => typeof r === 'string' ? new TextRun({ text: r, font: FONT }) : new TextRun({ font: FONT, ...r })),
+});
+const h1 = (t) => new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(t)] });
+const h2 = (t) => new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(t)] });
+const bullet = (t) => new Paragraph({
+  numbering: { reference: 'bullets', level: 0 }, spacing: { after: 60 },
+  children: (Array.isArray(t) ? t : [t]).map(r => typeof r === 'string' ? new TextRun({ text: r, font: FONT }) : new TextRun({ font: FONT, ...r })),
+});
+
+const border = { style: BorderStyle.SINGLE, size: 4, color: '808080' };
+const borders = { top: border, bottom: border, left: border, right: border };
+
+function table(widths, rows, headerRows = 1) {
+  return new Table({
+    width: { size: widths.reduce((a, b) => a + b, 0), type: WidthType.DXA },
+    columnWidths: widths,
+    rows: rows.map((r, i) => new TableRow({
+      tableHeader: i < headerRows,
+      children: r.map((c, j) => new TableCell({
+        width: { size: widths[j], type: WidthType.DXA },
+        borders,
+        margins: { top: 60, bottom: 60, left: 100, right: 100 },
+        shading: i < headerRows ? { type: ShadingType.CLEAR, color: 'auto', fill: 'D9E2F3' } : undefined,
+        children: String(c).split('\n').map(line => new Paragraph({
+          children: [new TextRun({ text: line, bold: i < headerRows, size: 20, font: FONT })],
+        })),
+      })),
+    })),
+  });
+}
+
+// Key/value table for a change request
+function crTable(rows) {
+  return table([2300, W - 2300], [['Field', 'Detail'], ...rows]);
+}
+
+const children = [];
+
+// ---------- Cover ----------
+children.push(
+  new Paragraph({ spacing: { before: 600, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Ghulam Ishaq Khan Institute of Engineering Sciences and Technology', bold: true, size: 28, font: FONT })] }),
+  p('Faculty of Computer Science and Engineering', { align: AlignmentType.CENTER }),
+  p('Software Engineering', { align: AlignmentType.CENTER }),
+  p('BS Artificial Intelligence, 5th Semester', { align: AlignmentType.CENTER }),
+  new Paragraph({ spacing: { before: 600, after: 120 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Scope Change Log', bold: true, size: 48, font: FONT })] }),
+  new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: 'Tally', bold: true, size: 36, font: FONT })] }),
+  p('Group No: 3', { align: AlignmentType.CENTER }),
+  new Paragraph({ spacing: { before: 300 }, children: [] }),
+  table([2200, 3600, W - 5800], [
+    ['Registration No.', 'Student Name', 'Role in Team'],
+    ['2024206', 'Hamza Arif', 'Backend and ledger lead'],
+    ['2024545', 'Saad Hasan Ellahie', 'AI and import lead'],
+    ['2024413', 'Ibrahim Umar', 'Frontend lead'],
+    ['2024519', 'Nohail Faraz', 'QA and product lead'],
+  ]),
+  new Paragraph({ spacing: { before: 300 }, children: [] }),
+  p('Submitted to: Engr. Israr Ahmad'),
+  p('Version: 1.1'),
+  p('Date: 12 November 2026'),
+  new Paragraph({ children: [new PageBreak()] }),
+);
+
+// ---------- Revision history ----------
+children.push(
+  new Paragraph({ spacing: { after: 160 }, children: [new TextRun({ text: 'Revision History', bold: true, size: 28, font: FONT })] }),
+  table([1100, 1900, 3826, 2200], [
+    ['Version', 'Date', 'Description of Change', 'Author'],
+    ['1.0', '12 November 2026', 'Initial change log created. Records SC-01 (carried over from the Scope Document) and proposes SC-02 (hosted split deployment) and SC-03 (automatic email ingestion for Meezan Bank and NayaPay alerts).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.1', '12 November 2026', 'Added SC-04 (Askari Bank as a third alert source; counterparties and own-transfer detection) following the alert email analysis.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.2', '13 November 2026', 'Added SC-05 (alerts received in a shared Gmail inbox instead of a Cloudflare Email Worker; backend on Vercel). Updates the hosting in SC-02 and the inbound handler in SC-03, and removes the domain cost.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+  ]),
+);
+
+// ---------- 1. Introduction ----------
+children.push(
+  h1('1. Introduction'),
+  h2('1.1 Purpose of this Document'),
+  p('This document records every change made to the approved scope of Tally after the Project Scope Document (Version 1.0, 25 October 2026) and the Feasibility Report (Version 1.2, 11 October 2026) were submitted. Both baseline documents remain frozen as submitted. Where a change recorded here conflicts with a baseline document, the change recorded here takes precedence once its status is Approved.'),
+  p('Later documents, starting with the Software Requirements Specification (SRS), reference the change IDs in this log so that every departure from the baseline is traceable.'),
+  h2('1.2 Baseline Documents'),
+  table([1000, 4500, 1600, W - 7100], [
+    ['Ref.', 'Document', 'Version', 'Date'],
+    ['[1]', 'Feasibility Report: Tally', '1.2', '11 October 2026'],
+    ['[2]', 'Project Scope Document: Tally', '1.0', '25 October 2026'],
+  ]),
+  h2('1.3 Change Control Procedure'),
+  p('Changes follow the procedure in Section 11 of the Scope Document [2]:'),
+  bullet([{ text: 'Request submission: ', bold: true }, 'any team member or the course instructor logs the proposed change, rationale and affected features.']),
+  bullet([{ text: 'Impact assessment: ', bold: true }, 'the QA and Product Lead, with the technical leads, assesses the change against the 180 person-hour budget, the PKR 3,000 cash cap and the Week 4 feature freeze.']),
+  bullet([{ text: 'Prioritisation: ', bold: true }, 'if a change consumes capacity, optional features F10 (personal loans) and F11 (recurring-pattern suggestions) are dropped first. Ledger testing is never reduced.']),
+  bullet([{ text: 'Approval and recording: ', bold: true }, 'changes that alter committed deliverables or objectives require approval from the Product Lead and the Course Instructor, and are recorded in this log.']),
+  h2('1.4 Status Definitions'),
+  table([1800, W - 1800], [
+    ['Status', 'Meaning'],
+    ['Proposed', 'Logged and assessed by the team; awaiting instructor approval.'],
+    ['Approved', 'Accepted by the Product Lead and Course Instructor; supersedes the affected baseline sections.'],
+    ['Rejected', 'Not accepted; the baseline remains in force.'],
+    ['Withdrawn', 'Withdrawn by the requester before a decision.'],
+  ]),
+);
+
+// ---------- 2. Summary ----------
+children.push(
+  h1('2. Change Log Summary'),
+  table([900, 2500, 2826, 1500, 1300], [
+    ['ID', 'Title', 'Baseline Sections Affected', 'Date', 'Status'],
+    ['SC-01', 'Retain both LLM and ML classifier as candidates', 'Feasibility Report v1.2 (all AI sections)', '11 Oct 2026', 'Approved'],
+    ['SC-02', 'Hosted split deployment', 'Scope 4.1, 4.4, 7, 8.1; Feasibility 4.1, 4.2, 4.3', '12 Nov 2026', 'Proposed'],
+    ['SC-03', 'Automatic email ingestion via forwarding', 'Scope 4.2 (F2), 4.3 (X1), 4.4, 7, 8.2; Feasibility 4.1', '12 Nov 2026', 'Proposed'],
+    ['SC-04', 'Askari Bank source; counterparties and own-transfer detection', 'Scope 4.2 (F2, "one or two sources"), 4.4', '12 Nov 2026', 'Proposed'],
+    ['SC-05', 'Shared Gmail inbox for alerts; backend on Vercel', 'SC-02 (backend host); SC-03 (inbound handler, cost)', '13 Nov 2026', 'Proposed'],
+  ]),
+);
+
+// ---------- 3. Change requests ----------
+children.push(h1('3. Change Requests'));
+
+// SC-01
+children.push(
+  h2('SC-01: Retain Both an LLM and an ML Classifier as Candidates'),
+  crTable([
+    ['Requested by', 'Group 3 Team'],
+    ['Date', '11 October 2026'],
+    ['Status', 'Approved (recorded in Scope Document [2], Section 11)'],
+    ['Description', 'Kept both a lightweight LLM and a simpler ML classifier as candidate suggestion approaches, deferring the final choice to an empirical evaluation against a payee-only baseline.'],
+    ['Affected features', 'F3 (Contextual Model Suggestions)'],
+    ['Impact', 'Fits within the 24 person-hour AI evaluation allocation; improves empirical rigour.'],
+  ]),
+  p('Carried over from the Scope Document for completeness; no further action required.', { italics: true }),
+);
+
+// SC-02
+children.push(
+  h2('SC-02: Hosted Split Deployment'),
+  crTable([
+    ['Requested by', 'Group 3 Team'],
+    ['Date', '12 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Description', 'Tally will be deployed as a hosted web application instead of running only on localhost:\n• Frontend: React single-page application hosted on Vercel.\n• Backend: Python/FastAPI service hosted on a platform such as Render, Railway or Fly.io.\n• Database: managed PostgreSQL (for example Neon or Supabase) in production; SQLite remains available for local development and automated tests through a database abstraction layer.'],
+    ['Rationale', 'The team intends Tally to be a usable product beyond the course assessment, which requires access from any device without running a local server. Vercel was already named as the deployment target in Feasibility Report [1], Section 4.1. Vercel serverless functions do not retain a local disk between requests, so the backend and database are hosted separately.'],
+    ['Supersedes', '• Scope [2] 4.1 and 4.4: "local web application running on localhost" and "local SQLite database".\n• Scope [2] 7: hosting cost of PKR 0 using localhost deployment.\n• Scope [2] 8.1 and Feasibility [1] 4.3: ledger data stays in local storage.'],
+    ['New requirements introduced', '• User registration, login and session handling.\n• Strict per-user data isolation (each user sees only their own workspace).\n• Encryption in transit (HTTPS) and at rest (provider-managed).\n• User-initiated deletion of all of their stored data.\n• Pilot consent wording updated to cover cloud storage.\n• Deployment, environment configuration and continuous integration.'],
+    ['Unchanged', 'Single personal workspace per user, PKR only, no shared group data, and all model safety guardrails (X6).'],
+    ['Effort impact', 'Estimated 10 to 15 additional person-hours (authentication, deployment, CI), drawn from the 20-hour contingency.'],
+    ['Cost impact', 'Free tiers are expected to keep hosting at PKR 0. Exact tier limits are to be confirmed before deployment (TBD). Any paid tier draws from the PKR 3,000 cap.'],
+    ['Risks', '• Free-tier backends may sleep when idle, causing a slow first request.\n• Hosting real financial records increases the impact of a security failure (raises R5).\nMitigation: authentication on every API route, restricted CORS, no raw-data logging, anonymised fixtures in tests.'],
+  ]),
+);
+
+// SC-03
+children.push(
+  h2('SC-03: Automatic Email Ingestion via Forwarding'),
+  crTable([
+    ['Requested by', 'Group 3 Team'],
+    ['Date', '12 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Description', 'Transaction alerts will be captured automatically from email instead of being pasted or uploaded manually:\n1. The user creates a filter in their own mailbox that auto-forwards alert emails from the supported sources to a personal Tally ingestion address.\n2. An inbound email handler (Cloudflare Email Routing with an Email Worker) receives each forwarded message and passes it to the FastAPI ingestion endpoint.\n3. The existing parser, validation and duplicate checks post the transaction to the account and the Pending allocation.\nManual paste and CSV import are retained as a fallback.'],
+    ['Supported sources', 'Meezan Bank and NayaPay alert emails. This fixes the "one or two supported sources" left open in Scope [2] 4.2 (F2).'],
+    ['Rationale', 'Scope [2] X1 excluded continuous email capture because reading Gmail requires restricted OAuth scopes and Google app verification. Forwarding needs no access to the user\'s mailbox, so that obstacle does not apply. Only the alert emails the user chooses to forward leave their inbox, which minimises the personal data Tally receives. The approach also works with mail providers other than Gmail.'],
+    ['Rejected alternatives', '• Gmail API in OAuth Testing mode: limited to 100 test users, authorisations expire after seven days, and users see an unverified-app warning.\n• IMAP with app passwords: requires storing credentials to the user\'s whole mailbox, which conflicts with the rule that Tally never requests passwords.'],
+    ['Supersedes', '• Scope [2] X1: continuous email capture is now in scope through user-configured forwarding. Direct reading of a user\'s mailbox through the Gmail API or IMAP remains out of scope.\n• Scope [2] F2 and 4.4: manual import becomes the fallback rather than the primary input.\n• Scope [2] 7 and Feasibility [1] 4.1: "Automated Gmail OAuth capture is excluded".'],
+    ['New requirements introduced', '• A unique, hard-to-guess ingestion address per user.\n• Acceptance only of messages forwarded from the user\'s confirmed email address and originating from a known bank sender, with DKIM/SPF results checked.\n• Handling of the mail provider\'s one-time forwarding confirmation message.\n• Parsers for the email bodies of Meezan Bank and NayaPay alerts.\n• Unknown or unparseable messages routed to the review inbox (no guessed postings, as in F4).'],
+    ['Effort impact', 'Estimated 8 to 12 additional person-hours (inbound handler, sender verification, email parsing).'],
+    ['Cost impact', 'Requires a domain managed on Cloudflare; registration cost is drawn from the PKR 3,000 cap (exact cost TBD). Email Routing and Workers are expected to stay within free limits.'],
+    ['Risks', '• Spoofed or forged alert emails (new). Mitigation: sender and DKIM verification, confirmed forwarding address, duplicate checks, and user review for anything unusual.\n• Banks change email formats (existing R1). Mitigation: format validation and fallback to the review inbox.'],
+  ]),
+);
+
+// SC-04
+children.push(
+  h2('SC-04: Askari Bank Source, Counterparties and Own-Transfer Detection'),
+  crTable([
+    ['Requested by', 'Group 3 Team'],
+    ['Date', '12 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Description', '• Askari Bank Raast transfer alerts added as a third supported source (Scope F2 allowed "one or two").\n• Counterparties: people and merchants are remembered by bank and account last digits, so labels persist.\n• Transfers between the user\'s own accounts are detected and paired automatically.\n• Reversals are linked to the original payment; fees are stored separately.'],
+    ['Rationale', 'The alert email analysis (DOC-01 to DOC-03) showed a third bank in active use, recipient details in most alerts, and frequent transfers between the user\'s own accounts that would otherwise look like spending and income.'],
+    ['Supersedes', 'Scope [2] 4.2 F2 and 4.4: "one or two supported sources" becomes three.'],
+    ['Security finding', 'Meezan and NayaPay send OTP emails from the same address as transaction alerts. Mitigated by exact-sender and subject allow-lists, an OTP detector that discards whole emails, a database-level guard and log scrubbing (docs/security/email-privacy.md).'],
+    ['Effort impact', 'About 6 to 8 person-hours (parsers and counterparties); already implemented with automated tests.'],
+    ['Cost impact', 'None.'],
+  ]),
+);
+
+// SC-05
+children.push(
+  h2('SC-05: Shared Gmail Inbox for Alerts; Backend on Vercel'),
+  crTable([
+    ['Requested by', 'Group 3 Team'],
+    ['Date', '13 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Description', 'Changes how SC-03 receives forwarded alerts and where SC-02 runs the backend:\n• Each user gets a private address tally.inbox+<token>@gmail.com on one Gmail account owned by the project. Gmail delivers every +token address to the same inbox.\n• A free external scheduler calls the backend every 5 minutes. The backend reads the inbox over IMAP (TLS), processes each message with the existing parsers and checks, and permanently deletes it.\n• The FastAPI backend runs on Vercel (Hobby) next to the frontend instead of Render, Railway or Fly.io. The database is managed PostgreSQL (Neon or Supabase, see the cost and risk rows).'],
+    ['Rationale', 'SC-03 needed a domain on Cloudflare for Email Routing. The team has decided not to buy a domain, and a Vercel address cannot receive email. Gmail plus-addressing gives every user a private address at no cost. Running the backend on Vercel removes one hosting provider and the cold-start sleep of free Render instances.'],
+    ['Security', 'Layered checks, in order; a message failing any check is deleted and nothing from it is stored:\n1. The +token (130 bits of randomness) must belong to a user.\n2. After Gmail\'s forwarding confirmation, only the Gmail account that confirmed may forward for that user (X-Forwarded-For).\n3. The original sender must be an exact bank transaction address.\n4. The bank\'s DKIM signature must pass, read only from the Authentication-Results header that Gmail adds on arrival.\n5. The existing OTP and password screening, database guard and log scrubbing (SC-04) still apply.\nThe IMAP app password belongs to Tally\'s own inbox only. Users\' mailbox passwords are still never requested, as SC-03 requires.'],
+    ['Supersedes', '• SC-02: "Backend: Render, Railway or Fly.io" becomes Vercel.\n• SC-03 steps 2 and Cost impact: Cloudflare Email Routing and the domain are no longer needed.\n• SC-03 "the approach also works with mail providers other than Gmail": the first release supports forwarding from Gmail only (sender lock relies on Gmail\'s forwarding headers).'],
+    ['New requirements introduced', '• Scheduler-only poll endpoint protected by a shared secret.\n• The database is not opened when the inbox is empty.\n• Messages stay in the inbox if the database is unavailable, and are processed on the next run.\n• Users can regenerate their address; the old one stops working immediately.'],
+    ['Effort impact', 'About 4 to 6 person-hours (inbox reader, poller, migrations, deployment files); implemented with 24 automated tests.'],
+    ['Cost impact', 'PKR 0. Removes the domain cost from SC-03. All services are free tiers (deployment and capacity document, docs/05-deployment).'],
+    ['Risks', '• Free database compute: Neon Free allows 100 compute-hours a month, which a measured model shows is used up at roughly 50 daily-active users. Supabase Free has no compute-hour cap but 500 MB of storage. Mitigation: Supabase for the 500-user target, Neon for development; the change is one connection string.\n• Alerts are delayed by up to 5 minutes (scheduler interval).\n• Google could lock the shared inbox for unusual activity. Mitigation: dedicated account with 2-Step Verification; manual paste and CSV import remain as fallback.'],
+  ]),
+);
+
+// ---------- 4. Cumulative impact ----------
+children.push(
+  h1('4. Cumulative Impact Assessment'),
+  table([2600, 2200, 2200, W - 7000], [
+    ['Resource', 'Baseline', 'Proposed Changes', 'Position'],
+    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6', '28 to 41 hours against a 20-hour contingency'],
+    ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
+    ['Feature freeze', 'End of Week 4', 'No change', 'Unchanged'],
+  ]),
+  p(''),
+  p('At the upper estimate, the changes exceed the 20-hour contingency. In line with the de-scoping rule in Scope [2] Section 11, the team will drop F11 (recurring-pattern suggestions) first and then F10 (personal loans and repayments) if progress slips. Core budgeting, ledger testing and the LLM-versus-ML evaluation are protected.'),
+);
+
+// ---------- 5. Approval ----------
+children.push(
+  new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun('5. Approval')] }),
+  p('By signing below, the Product Lead and the Course Instructor approve the change requests marked Approved in Section 2.'),
+  table([2600, 2200, 2100, W - 6900], [
+    ['Name', 'Role', 'Signature', 'Date'],
+    ['Nohail Faraz', 'QA and Product Lead', '', ''],
+    ['Engr. Israr Ahmad', 'Course Instructor', '', ''],
+  ]),
+);
+
+const doc = new Document({
+  creator: 'Group 3',
+  title: 'Tally Scope Change Log',
+  styles: {
+    default: { document: { run: { font: FONT, size: 22 } } },
+    paragraphStyles: [
+      { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { font: FONT, size: 30, bold: true, color: '1F3864' },
+        paragraph: { spacing: { before: 320, after: 140 }, keepNext: true, outlineLevel: 0 } },
+      { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { font: FONT, size: 25, bold: true, color: '2F5496' },
+        paragraph: { spacing: { before: 240, after: 120 }, keepNext: true, outlineLevel: 1 } },
+    ],
+  },
+  numbering: { config: [{ reference: 'bullets', levels: [{ level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720, hanging: 360 } } } }] }] },
+  sections: [{
+    properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
+    headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Scope Change Log | Tally', size: 18, color: '808080', font: FONT })] })] }) },
+    footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Tally | ', size: 18, color: '808080', font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: 18, color: '808080', font: FONT })] })] }) },
+    children,
+  }],
+});
+
+Packer.toBuffer(doc).then(b => fs.writeFileSync(require('path').join(process.env.OUT || '.', 'Scope-Change-Log.docx'), b));
