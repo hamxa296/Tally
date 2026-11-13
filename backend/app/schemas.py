@@ -343,3 +343,15 @@ class RuleOut(BaseModel):
 
 class ReorderIn(BaseModel):
     ids: list[int] = Field(max_length=500)
+
+
+# ---- suggestions (SRS 4.5)
+class SuggestionOut(BaseModel):
+    transaction_id: int
+    intent: Intent
+    pot_id: int | None
+    explanation: str
+    evidence_ids: list[int]
+    confidence: float
+    provider: str
+    flags: list[str]

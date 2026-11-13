@@ -12,10 +12,10 @@ from sqlalchemy import func
 from app.models import Counterparty, ReviewItem, Transaction, TxnStatus, User
 from app.money import to_pkr
 from app.schemas import (
-    AssignIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, TransactionCreated, TransactionIn, TransactionOut,
+    AssignIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
-from app.services import counterparties, imports, ingest, ledger, rules
+from app.services import counterparties, imports, ingest, ledger, rules, suggest
 
 router = APIRouter(tags=["transactions"])
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
@@ -148,3 +148,10 @@ def forwarding_filters(user: User = Depends(current_user), db: Session = Depends
     from app.models import Account
     banks = {a.institution for a in db.scalars(select(Account).where(Account.user_id == user.id)) if a.institution}
     return {"filters": {b: f for b, f in forwarding.FILTERS.items() if b in banks}, "steps": forwarding.STEPS}
+
+
+@router.get("/suggestions", response_model=list[SuggestionOut], tags=["review"])
+def suggestions(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A suggested intent and pot for each Pending transaction, with the earlier transactions it is based on.
+    Read-only: apply one with POST /transactions/{id}/assign (REQ-SUG-04)."""
+    return [SuggestionOut(**vars(s)) for s in suggest.suggest_pending(db, user.id)]
