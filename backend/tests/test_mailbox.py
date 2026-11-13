@@ -283,6 +283,8 @@ def test_forwarding_routes_and_cron_guard(engine, monkeypatch):
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_settings] = lambda: SETTINGS
     login_limiter.reset()
+    from app.security import ip_limiter
+    ip_limiter.reset()
     called = []
     monkeypatch.setattr(inbox_routes.mailbox, "poll",
                         lambda s, f: called.append(1) or mailbox.PollResult())

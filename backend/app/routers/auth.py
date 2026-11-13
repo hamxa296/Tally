@@ -6,7 +6,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import User
 from app.schemas import Credentials, DeleteAccountIn, RegisterIn, TokenOut, UserOut, UserPatch
-from app.security import create_token, hash_password, login_limiter, verify_password
+from app.security import client_ip, create_token, hash_password, ip_limiter, login_limiter, verify_password
 from app.services import ledger
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -27,8 +27,9 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=TokenOut)
 def login(body: Credentials, request: Request, db: Session = Depends(get_db)):
-    client = request.client.host if request.client else "unknown"
-    if not login_limiter.allow(client):
+    client = client_ip(request)
+    # Per IP+email (stops guessing one account) and a looser per-IP cap (stops spraying many accounts).
+    if not (login_limiter.allow(f"{client}|{body.email.lower()}") and ip_limiter.allow(client)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-in attempts. Try again later.")
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is None or not verify_password(body.password, user.password_hash):

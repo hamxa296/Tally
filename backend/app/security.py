@@ -61,5 +61,20 @@ class RateLimiter:
     def reset(self) -> None:
         self.hits.clear()
 
+    # Note: on serverless each warm instance keeps its own counters, so the effective limit is
+    # per instance. Good enough for brute-force slowing at our scale; use Redis if that changes.
 
-login_limiter = RateLimiter()
+
+login_limiter = RateLimiter()                    # per IP + email
+ip_limiter = RateLimiter(limit=60, window=15 * 60)  # per IP, across all emails
+
+
+def client_ip(request) -> str:
+    """The caller's IP. On Vercel the platform sets x-real-ip / x-forwarded-for itself (clients can't spoof
+    them there); elsewhere those headers are ignored because anyone could send them."""
+    import os
+    if os.environ.get("VERCEL"):
+        ip = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if ip:
+            return ip
+    return request.client.host if request.client else "unknown"

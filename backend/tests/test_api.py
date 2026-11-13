@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import get_db
 from app.main import app
-from app.security import login_limiter
+from app.security import ip_limiter, login_limiter
 
 
 @pytest.fixture()
@@ -21,6 +21,7 @@ def client(engine):
 
     app.dependency_overrides[get_db] = _db
     login_limiter.reset()
+    ip_limiter.reset()
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
@@ -68,6 +69,25 @@ def test_login_rate_limited(client):
     codes = [client.post("/auth/login", json={"email": "me@example.com", "password": "wrongpass1"}).status_code
              for _ in range(11)]
     assert codes[:10] == [401] * 10 and codes[10] == 429
+    # The real owner of another account on the same network is not locked out by it.
+    signup(client, "other@example.com")
+    assert client.post("/auth/login", json={"email": "other@example.com", "password": "password123"}).status_code == 200
+
+
+def test_login_rate_limit_per_ip_across_emails(client):
+    codes = [client.post("/auth/login", json={"email": f"u{i}@example.com", "password": "wrongpass1"}).status_code
+             for i in range(61)]
+    assert codes[:60] == [401] * 60 and codes[60] == 429
+
+
+def test_vercel_client_ip_from_platform_header(monkeypatch):
+    from types import SimpleNamespace
+    from app.security import client_ip
+    req = SimpleNamespace(headers={"x-real-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1, 10.0.0.1"},
+                          client=SimpleNamespace(host="10.0.0.1"))
+    assert client_ip(req) == "10.0.0.1"          # not on Vercel: forwarding headers are not trusted
+    monkeypatch.setenv("VERCEL", "1")
+    assert client_ip(req) == "203.0.113.7"
 
 
 def test_summary_and_paisa_amounts(client):

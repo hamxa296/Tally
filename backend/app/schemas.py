@@ -1,5 +1,8 @@
 """API request/response models. Money crosses the API as PKR strings ("249.50"), never floats."""
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Annotated
+
+from pydantic import PlainSerializer
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -9,6 +12,14 @@ from app.models import AccountKind, CounterpartyKind, Direction, Intent, PotKind
 
 Institution = Literal["meezan", "nayapay", "askari", "other"]
 from app.money import MoneyError, to_paisa
+
+
+def _utc(d: datetime) -> str:
+    """Always send UTC with an explicit offset (SQLite returns naive datetimes)."""
+    return (d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)).isoformat()
+
+
+UTCDateTime = Annotated[datetime, PlainSerializer(_utc, return_type=str)]
 
 
 def _paisa(v) -> int:
@@ -141,13 +152,13 @@ class EntryOut(BaseModel):
     id: int
     kind: str
     memo: str | None
-    effective_at: datetime
+    effective_at: UTCDateTime
 
 
 class TransactionIn(_Positive):
     account_id: int
     direction: Direction
-    occurred_at: datetime
+    occurred_at: UTCDateTime
     counterparty: str | None = Field(default=None, max_length=200)
     external_ref: str | None = Field(default=None, max_length=100)
     operation_id: str | None = Field(default=None, max_length=64)
@@ -158,7 +169,7 @@ class TransactionOut(BaseModel):
     account_id: int
     amount: str
     direction: Direction
-    occurred_at: datetime
+    occurred_at: UTCDateTime
     counterparty: str | None
     source: str
     status: TxnStatus
@@ -206,7 +217,7 @@ class ReviewOut(BaseModel):
     id: int
     reason: ReviewReason
     detail: str | None
-    created_at: datetime
+    created_at: UTCDateTime
 
 
 # ---- previews & reconciliation
@@ -235,7 +246,7 @@ class ReconcileIn(BaseModel):
 class ReconcileOut(BaseModel):
     id: int
     account_id: int
-    as_of: datetime
+    as_of: UTCDateTime
     confirmed_balance: str
     recorded_balance: str
     difference: str

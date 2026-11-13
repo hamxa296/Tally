@@ -8,6 +8,7 @@ from app.config import Settings, get_settings
 from app.db import SessionLocal, get_db
 from app.deps import current_user
 from app.models import User
+from app.schemas import _utc
 from app.services import mailbox
 
 router = APIRouter()
@@ -23,7 +24,7 @@ def _out(fwd, settings: Settings) -> dict:
         "status": fwd.status.value,
         "source": fwd.source,
         "confirmation_code": code,
-        "last_alert_at": fwd.last_alert_at,
+        "last_alert_at": _utc(fwd.last_alert_at) if fwd.last_alert_at else None,
     }
 
 
