@@ -60,7 +60,7 @@ test('a transaction goes through review into a pot, and can be undone', async ({
 
   await page.goto('/review');
   await page.getByRole('button', { name: 'Mess', exact: true }).click();
-  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('button', { name: 'Apply once' }).click();
   await expect(page.getByText('Sorted into Mess')).toBeVisible();
   await expect(page.getByText('All caught up')).toBeVisible();
 
@@ -143,4 +143,34 @@ test('forwarding address, login errors and account deletion', async ({ page }) =
   await page.getByLabel('Type DELETE to confirm').fill('DELETE');
   await page.getByRole('button', { name: 'Delete everything' }).click();
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
+});
+
+test('save as rule sorts the next transaction automatically', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  const add = async (amount: string) => {
+    await page.goto('/transactions');
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByPlaceholder('PKR 0').fill(amount);
+    await page.getByPlaceholder('Chai and samosa').fill('Daewoo Express');
+    await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByRole('status')).toBeVisible();
+  };
+  await add('1000');
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Mess', exact: true }).click();
+  await page.getByRole('button', { name: 'Save as rule' }).click();
+  await expect(page.getByText(/Rule saved/)).toBeVisible();
+  await expect(page.getByText('All caught up')).toBeVisible();
+
+  await add('1200');
+  await page.goto('/review');
+  await expect(page.getByText('All caught up')).toBeVisible();
+
+  await page.goto('/rules');
+  await expect(page.getByText('Money out with “Daewoo Express”')).toBeVisible();
+  await expect(page.getByText(/used 2 times/)).toBeVisible();
+  await page.getByText('Money out with “Daewoo Express”').click();
+  await page.getByRole('button', { name: 'Delete rule' }).click();
+  await expect(page.getByText('No rules yet')).toBeVisible();
 });

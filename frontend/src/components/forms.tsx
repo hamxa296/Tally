@@ -160,7 +160,8 @@ export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]
   const [amount, setAmount] = useState('');
   const [who, setWho] = useState('');
   const [when, setWhen] = useState(nowLocalInput());
-  const { busy, error, setError, run } = useSubmit(() => { toast('Added. Give it a pot in Review.'); onClose(); });
+  const msg = 'Added. Give it a pot in Review.';
+  const { busy, error, setError, run } = useSubmit(() => onClose());
 
   if (!active.length) {
     return <Sheet title="Add transaction" onClose={onClose}><p className="muted">Add an account first (Cash works for cash spending).</p></Sheet>;
@@ -170,7 +171,10 @@ export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]
       <form className="stack" onSubmit={(e) => {
         const a = parseAmount(amount);
         if (!a) { e.preventDefault(); setError(new Error('Enter an amount greater than zero.')); return; }
-        run(e, () => api.addTransaction({ account_id: acct, amount: a, direction: dir, occurred_at: `${when}:00+05:00`, counterparty: who.trim() || undefined }));
+        run(e, async () => {
+          const r = await api.addTransaction({ account_id: acct, amount: a, direction: dir, occurred_at: `${when}:00+05:00`, counterparty: who.trim() || undefined });
+          toast(r.duplicate ? 'Already recorded, so nothing was added.' : r.transaction.status === 'assigned' ? 'Added and sorted by a rule.' : msg);
+        });
       }}>
         <div className="chips">
           <button type="button" className={`chip${dir === 'debit' ? ' on' : ''}`} onClick={() => setDir('debit')}>Money out</button>

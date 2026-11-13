@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { ArrowLeftRight, Download, Mail, Plus, Search } from 'lucide-react';
+import { ArrowLeftRight, Download, Mail, Plus, Search, Wand2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Account, Intent, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
@@ -15,8 +16,9 @@ function PotTag({ t, pots }: { t: Transaction; pots: Pot[] }) {
   if (t.status === 'pending') return <span className="pill warn">Needs review</span>;
   if (t.intent === 'own_transfer') return <span className="pill"><ArrowLeftRight size={12} /> Own transfer</span>;
   if (t.intent === 'reversal') return <span className="pill">Reversal</span>;
+  const viaRule = t.rule_id ? <Wand2 size={12} aria-label="by rule" style={{ color: 'var(--muted)' }} /> : null;
   const p = pots.find((x) => x.id === t.pot_id);
-  return p ? <span className="row small" style={{ gap: 7 }}><span className="swatch" style={{ background: potColor(p, pots) }} />{p.name}</span> : null;
+  return p ? <span className="row small" style={{ gap: 7, display: 'inline-flex' }}><span className="swatch" style={{ background: potColor(p, pots) }} />{p.name}{viaRule}</span> : null;
 }
 
 function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; accounts: Account[]; onClose: () => void }) {
@@ -40,6 +42,7 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
           <div className={`amt${out ? '' : ' in'}`} style={{ fontSize: 26 }}>{pkr(t.amount, { sign: out ? '-' : '+' })}</div>
           <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)}</div>
           <div className="small muted">{sourceLabel(t.source)}{Number(t.fee) > 0 ? ` · fee ${pkr(t.fee)}` : ''}{t.category ? ` · ${t.category}` : ''}</div>
+          {t.rule_id && <div className="small" style={{ color: 'var(--primary)' }}>Sorted automatically by a rule. <Link to="/rules" style={{ textDecoration: 'underline' }}>See rules</Link></div>}
         </div>
         <div>
           <div className="small muted" style={{ marginBottom: 6 }}>What was this?</div>
