@@ -11,7 +11,8 @@ from app.schemas import (
     AccountIn, AccountOut, EntryOut, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
     SpendPreviewOut, SummaryOut, TransferIn,
 )
-from app.services import ledger
+from app.services import budget, ledger
+from app.routers.budget import commitment_out, limit_out
 
 router = APIRouter(tags=["money"])
 
@@ -94,10 +95,17 @@ def reverse(entry_id: int, user: User = Depends(current_user), db: Session = Dep
 def preview_spend(pot_id: int, amount: str = Query(examples=["3000"]),
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Read-only affordability check (REQ-AFF-01/02)."""
-    p = ledger.preview_spend(db, user.id, pot_id, to_paisa(amount))
+    paisa = to_paisa(amount)
+    p = ledger.preview_spend(db, user.id, pot_id, paisa)
+    due = budget.upcoming(db, user.id, 30, pot_id)
+    after_due = p.pot_balance_after - sum(c.amount for c in due)
     return SpendPreviewOut(pot_id=p.pot_id, pot_balance=to_pkr(p.pot_balance),
                            pot_balance_after=to_pkr(p.pot_balance_after), available_total=to_pkr(p.available_total),
-                           protected=p.protected, fits_in_pot=p.pot_balance_after >= 0)
+                           protected=p.protected, fits_in_pot=p.pot_balance_after >= 0,
+                           limits_after=[limit_out(x) for x in budget.limit_statuses(db, user.id, paisa, pot_id)
+                                         if x.pot_id in (None, pot_id)],
+                           commitments_due=[commitment_out(c) for c in due],
+                           pot_after_commitments=to_pkr(after_due) if due else None)
 
 
 @router.post("/reconciliations", response_model=ReconcileOut, status_code=201)

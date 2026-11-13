@@ -1,5 +1,5 @@
 """API request/response models. Money crosses the API as PKR strings ("249.50"), never floats."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated
 
 from pydantic import PlainSerializer
@@ -8,7 +8,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from typing import Literal
 
-from app.models import AccountKind, CounterpartyKind, Direction, Intent, PotKind, ReviewReason, TxnStatus
+from app.models import LimitPeriod, AccountKind, CounterpartyKind, Direction, Intent, PotKind, ReviewReason, TxnStatus
 
 Institution = Literal["meezan", "nayapay", "askari", "other"]
 from app.money import MoneyError, to_paisa
@@ -222,6 +222,60 @@ class ReviewOut(BaseModel):
 
 
 # ---- previews & reconciliation
+class LimitOut(BaseModel):
+    id: int
+    pot_id: int | None
+    period: LimitPeriod
+    limit: str
+    spent: str
+    ratio: float
+    level: Literal["ok", "warn", "over"]
+
+
+class LimitIn(BaseModel):
+    pot_id: int | None = None
+    period: LimitPeriod
+    amount: str
+
+    @field_validator("amount")
+    @classmethod
+    def _a(cls, v):
+        if _paisa(v) <= 0:
+            raise ValueError("Limit must be more than zero")
+        return v
+
+
+class CommitmentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    amount: str
+    due_date: date
+    pot_id: int | None = None
+
+    @field_validator("amount")
+    @classmethod
+    def _a(cls, v):
+        if _paisa(v) <= 0:
+            raise ValueError("Amount must be more than zero")
+        return v
+
+
+class CommitmentPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    amount: str | None = None
+    due_date: date | None = None
+    pot_id: int | None = None
+    done: bool | None = None
+
+
+class CommitmentOut(BaseModel):
+    id: int
+    name: str
+    amount: str
+    due_date: date
+    pot_id: int | None
+    done: bool
+
+
 class SpendPreviewOut(BaseModel):
     pot_id: int
     pot_balance: str
@@ -229,6 +283,9 @@ class SpendPreviewOut(BaseModel):
     available_total: str
     protected: bool
     fits_in_pot: bool
+    limits_after: list[LimitOut] = []           # REQ-AFF-01: limit status if you spend this
+    commitments_due: list[CommitmentOut] = []   # due in the next 30 days from this pot
+    pot_after_commitments: str | None = None    # pot balance after this spend and those commitments
 
 
 class ReconcileIn(BaseModel):
