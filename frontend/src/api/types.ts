@@ -26,3 +26,4 @@ export interface Rule {
   intent: Intent; pot_id: number | null; times_applied: number; sorted_now: number;
 }
 export type RuleInput = Partial<Omit<Rule, 'id' | 'priority' | 'times_applied' | 'sorted_now'>> & { intent: Intent; apply_now?: boolean };
+export interface Suggestion { transaction_id: number; intent: Intent; pot_id: number | null; explanation: string; evidence_ids: number[]; confidence: number; provider: string; flags: string[] }

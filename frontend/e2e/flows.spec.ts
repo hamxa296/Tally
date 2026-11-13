@@ -174,3 +174,27 @@ test('save as rule sorts the next transaction automatically', async ({ page }) =
   await page.getByRole('button', { name: 'Delete rule' }).click();
   await expect(page.getByText('No rules yet')).toBeVisible();
 });
+
+test('review suggests the pot used last time for the same payee', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  const add = async (amount: string) => {
+    await page.goto('/transactions');
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByPlaceholder('PKR 0').fill(amount);
+    await page.getByPlaceholder('Chai and samosa').fill('GIKI Cafe');
+    await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByRole('status')).toBeVisible();
+  };
+  await add('320');
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Mess', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply once' }).click();
+  await expect(page.getByText('All caught up')).toBeVisible();
+
+  await add('280');
+  await page.goto('/review');
+  await expect(page.getByText('Suggested: You put GIKI Cafe in Mess once before.')).toBeVisible();
+  await page.getByRole('button', { name: 'Apply once' }).click();   // pot already chosen by the suggestion
+  await expect(page.getByText('Sorted into Mess')).toBeVisible();
+});

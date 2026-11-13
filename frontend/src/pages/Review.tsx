@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Sparkles, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
-import type { Account, Intent, Pot, Transaction } from '../api/types';
+import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel, time } from '../lib/dates';
 import { pkr } from '../lib/money';
@@ -27,11 +27,12 @@ export function acctName(accounts: Account[] | undefined, id: number) {
   return a ? `${a.name}${a.identifier ? ` ..${a.identifier}` : ''}` : '';
 }
 
-function ReviewCard({ t, pots, accounts }: { t: Transaction; pots: Pot[]; accounts: Account[] }) {
+function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; accounts: Account[]; sug?: Suggestion }) {
   const toast = useToast();
   const out = t.direction === 'debit';
-  const [intent, setIntent] = useState<Intent>(out ? 'purchase' : 'income');
-  const [pot, setPot] = useState<number | null>(null);
+  const [intent, setIntent] = useState<Intent>(sug?.intent ?? (out ? 'purchase' : 'income'));
+  const [pot, setPot] = useState<number | null>(sug?.pot_id ?? null);
+  const following = !!sug && intent === sug.intent && pot === sug.pot_id;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
@@ -76,6 +77,14 @@ function ReviewCard({ t, pots, accounts }: { t: Transaction; pots: Pot[]; accoun
       </div>
       {t.fee && Number(t.fee) > 0 && <div className="small muted">Includes a bank fee of {pkr(t.fee)}</div>}
       {t.category && <div className="small muted">Bank says: {t.category}</div>}
+      {sug && (
+        <div className={following ? 'soft small row' : 'small muted row'} style={{ gap: 8, padding: following ? '10px 12px' : 0 }}>
+          <Sparkles size={15} style={{ flex: 'none' }} />
+          <span>{following ? 'Suggested: ' : 'Tally suggested something else: '}{sug.explanation}
+            {sug.flags.includes('loan') && ' Loans always need your OK.'}
+            {sug.flags.includes('protected_pot') && ' This pot is protected.'}</span>
+        </div>
+      )}
 
       <div>
         <div className="small muted" style={{ marginBottom: 6 }}>What was this?</div>
@@ -124,6 +133,7 @@ export default function Review() {
   const pots = useLoad(api.pots);
   const accounts = useLoad(api.accounts);
   const recent = useLoad(() => api.transactions('assigned', 5));
+  const sugs = useLoad(api.suggestions);
   const [newPot, setNewPot] = useState(false);
   const [busyItem, setBusyItem] = useState<number | null>(null);
 
@@ -154,7 +164,7 @@ export default function Review() {
             </div>
           ))}
 
-          {list.map((t) => <ReviewCard key={t.id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
+          {list.map((t) => <ReviewCard key={`${t.id}-${sugs.data ? 's' : 'n'}`} t={t} pots={pots.data!} accounts={accounts.data!} sug={sugs.data?.find((x) => x.transaction_id === t.id)} />)}
 
           {total === 0 && (
             <div className="empty">

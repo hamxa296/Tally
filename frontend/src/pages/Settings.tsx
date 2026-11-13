@@ -53,9 +53,9 @@ export default function Settings() {
 
           <section className="card pad row" style={{ alignItems: 'flex-start' }}>
             <span className="tile-icon"><Sparkles size={19} /></span>
-            <span className="grow"><b>Smart suggestions</b>
-              <div className="small muted">Suggests a pot for new transactions. Sends only the amount, merchant and date, never account numbers. You still confirm every one.</div></span>
-            <Switch checked={user.llm_opt_in} label="Smart suggestions" onChange={(v) => patch({ llm_opt_in: v }, v ? 'Suggestions on' : 'Suggestions off')} />
+            <span className="grow"><b>AI suggestions</b>
+              <div className="small muted">Tally already suggests pots from your own history, on its own servers. Turn this on to also let an AI model help with new merchants. It gets only the amount, merchant and date, never account numbers, and you still confirm every one.</div></span>
+            <Switch checked={user.llm_opt_in} label="AI suggestions" onChange={(v) => patch({ llm_opt_in: v }, v ? 'AI suggestions on' : 'AI suggestions off')} />
           </section>
 
           <section className="card pad stack">

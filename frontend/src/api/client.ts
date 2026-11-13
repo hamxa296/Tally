@@ -1,5 +1,5 @@
 import type {
-  Account, Forwarding, Rule, RuleInput, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
+  Account, Forwarding, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, User,
 } from './types';
 
@@ -94,6 +94,7 @@ export const api = {
     request<Transaction>('POST', `/transactions/${id}/reassign`, { intent, pot_id, operation_id: opId() }),
   unassign: (id: number) => request<Transaction>('POST', `/transactions/${id}/unassign`),
 
+  suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
   review: () => request<ReviewItem[]>('GET', '/review'),
   resolveReview: (id: number) => request<void>('POST', `/review/${id}/resolve`),
   importCsv: (text: string) => request<ImportResult>('POST', '/imports/csv', text, 'text/csv'),
