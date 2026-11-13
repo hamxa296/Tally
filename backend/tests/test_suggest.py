@@ -1,0 +1,133 @@
+"""Suggestions (SRS 4.5): payee baseline, schema/evidence validation, safety flags, read-only."""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.models import AccountKind, Direction, Intent, JournalEntry, TxnStatus
+from app.services import ledger, suggest
+from app.services.suggest import PayeeBaseline, Suggestion
+from tests.conftest import make_user
+
+T0 = datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture()
+def w(db):
+    u = make_user(db)
+    acct = ledger.create_account(db, u.id, "Meezan", AccountKind.bank, 5_000_000, identifier="1111", institution="meezan")
+    mess = ledger.create_pot(db, u.id, "Mess")
+    treats = ledger.create_pot(db, u.id, "Treats")
+    savings = ledger.create_pot(db, u.id, "Savings", protected=True)
+    return type("W", (), dict(u=u, acct=acct, mess=mess, treats=treats, savings=savings))
+
+
+def txn(db, w, who="Ali Store", amount=45_000, direction=Direction.debit, day=0):
+    t, _ = ledger.record_transaction(db, w.u.id, w.acct.id, amount, direction, T0 + timedelta(days=day, minutes=amount % 997),
+                                     counterparty=who)
+    return t
+
+
+def sorted_(db, w, pot, intent=Intent.purchase, **kw):
+    t = txn(db, w, **kw)
+    ledger.assign_transaction(db, w.u.id, t.id, intent, pot.id if pot else None)
+    return t
+
+
+def test_suggests_most_used_pot_with_evidence(db, w):
+    a = sorted_(db, w, w.mess, day=1)
+    b = sorted_(db, w, w.mess, day=2, amount=30_000)
+    sorted_(db, w, w.treats, day=3, amount=20_000)
+    new = txn(db, w, day=4, amount=50_000)
+    [s] = suggest.suggest_pending(db, w.u.id)
+    assert s.transaction_id == new.id and s.intent == Intent.purchase and s.pot_id == w.mess.id
+    assert set(s.evidence_ids) == {a.id, b.id} and s.confidence == pytest.approx(0.67, abs=0.01)
+    assert "Mess 2 times" in s.explanation and s.flags == []
+
+
+def test_first_time_payee_gets_no_suggestion(db, w):
+    sorted_(db, w, w.mess, day=1)
+    txn(db, w, who="Someone New", day=2)
+    assert suggest.suggest_pending(db, w.u.id) == []
+
+
+def test_direction_must_match(db, w):
+    sorted_(db, w, w.mess, day=1)
+    txn(db, w, direction=Direction.credit, day=2)
+    assert suggest.suggest_pending(db, w.u.id) == []
+
+
+def test_flags_for_thin_history_loans_and_protected(db, w):
+    sorted_(db, w, w.mess, intent=Intent.loan_given, who="Bilal", day=1)
+    sorted_(db, w, w.savings, intent=Intent.income, who="Abbu", direction=Direction.credit, day=1, amount=1_000_000)
+    txn(db, w, who="Bilal", day=2)
+    txn(db, w, who="Abbu", direction=Direction.credit, day=2, amount=900_000)
+    flags = {s.explanation.split()[2]: s.flags for s in suggest.suggest_pending(db, w.u.id)}
+    assert set(flags["Bilal"]) == {"loan", "little_history"}
+    assert set(flags["Abbu"]) == {"protected_pot", "little_history"}
+
+
+def test_suggestions_never_write(db, w):
+    sorted_(db, w, w.mess, day=1)
+    t = txn(db, w, day=2)
+    before = db.query(JournalEntry).count()
+    assert suggest.suggest_pending(db, w.u.id)
+    db.refresh(t)
+    assert t.status == TxnStatus.pending and db.query(JournalEntry).count() == before
+
+
+class Fake:
+    name = "fake"
+
+    def __init__(self, make):
+        self.make = make
+
+    def suggest(self, txn, history, pots):
+        return self.make(txn, history, pots)
+
+
+@pytest.mark.parametrize("bad", [
+    lambda t, h, p: Suggestion(t.id, Intent.purchase, 999, "x", [h[0].id], 1, "fake"),          # unknown pot
+    lambda t, h, p: Suggestion(t.id, Intent.purchase, None, "x", [h[0].id], 1, "fake"),         # pot missing
+    lambda t, h, p: Suggestion(t.id, Intent.own_transfer, list(p)[0], "x", [h[0].id], 1, "fake"),  # pot on no-pot intent
+    lambda t, h, p: Suggestion(t.id, Intent.income, list(p)[0], "x", [h[0].id], 1, "fake"),     # income on money out
+    lambda t, h, p: Suggestion(t.id, Intent.purchase, list(p)[0], "x", [123456], 1, "fake"),    # invented evidence
+    lambda t, h, p: Suggestion(t.id, Intent.purchase, list(p)[0], "x", [], 1, "fake"),          # no evidence
+    lambda t, h, p: Suggestion(t.id, Intent.purchase, list(p)[0], "", [h[0].id], 1, "fake"),    # empty explanation
+    lambda t, h, p: Suggestion(t.id + 1, Intent.purchase, list(p)[0], "x", [h[0].id], 1, "fake"),  # wrong txn
+    lambda t, h, p: Suggestion(t.id, "purchase", list(p)[0], "x", [h[0].id], 1, "fake"),        # not an Intent
+    lambda t, h, p: 1 / 0,                                                                        # provider crashes
+])
+def test_invalid_model_output_is_dropped(db, w, bad):
+    sorted_(db, w, w.mess, day=1)
+    txn(db, w, day=2)
+    assert suggest.suggest_pending(db, w.u.id, Fake(bad)) == []
+
+
+def test_other_users_history_is_never_used(db, w):
+    other = make_user(db, "o@example.com")
+    acct = ledger.create_account(db, other.id, "X", AccountKind.bank, 0)
+    pot = ledger.create_pot(db, other.id, "Theirs")
+    t, _ = ledger.record_transaction(db, other.id, acct.id, 100, Direction.debit, T0, counterparty="Ali Store")
+    ledger.assign_transaction(db, other.id, t.id, Intent.purchase, pot.id)
+    txn(db, w, day=2)
+    assert suggest.suggest_pending(db, w.u.id) == []
+
+
+
+
+def test_chronological_evaluation_never_peeks_ahead(db, w):
+    from app.services.evaluate import evaluate
+    # Ali Store always Mess, Cafe always Treats; the last Cafe transaction is the first Cafe ever in the
+    # test part only if history were leaked, so coverage must reflect only past data.
+    for d in range(7):
+        sorted_(db, w, w.mess, day=d, amount=10_000 + d)
+    sorted_(db, w, w.treats, who="Cafe", day=8, amount=5_000)
+    sorted_(db, w, w.treats, who="Cafe", day=9, amount=5_001)
+    sorted_(db, w, w.mess, who="Cafe", day=10, amount=5_002)   # user changed their mind
+    labelled = suggest.history_for(db, w.u.id)
+    pots = {p.id: p for p in [w.mess, w.treats, w.savings]}
+    r = evaluate(labelled, pots, test_share=0.3)
+    assert (r.train, r.test) == (7, 3)
+    # test = Cafe d8 (no prior Cafe -> no suggestion), Cafe d9 (-> Treats, correct), Cafe d10 (-> Treats, wrong)
+    assert (r.suggested, r.correct, r.intent_correct) == (2, 1, 2)
+    assert r.coverage == pytest.approx(2 / 3) and r.corrections_per_100 == pytest.approx(200 / 3)
