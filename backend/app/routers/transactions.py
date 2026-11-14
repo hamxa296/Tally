@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.db import get_db
 from app.deps import current_user
 from sqlalchemy import func
@@ -165,11 +166,17 @@ def merge_counterparty(cp_id: int, body: MergeIn, user: User = Depends(current_u
 
 
 @router.get("/settings/forwarding-filters", tags=["settings"])
-def forwarding_filters(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Gmail filter queries for the banks this user has accounts at, plus setup steps."""
+def forwarding_filters(user: User = Depends(current_user), db: Session = Depends(get_db),
+                       settings: Settings = Depends(get_settings)):
+    """Gmail filters for the banks this user has accounts at (all supported banks if none yet), as
+    queries to paste and as one file for Gmail's "Import filters" that sets them all up at once."""
     from app.models import Account
-    banks = {a.institution for a in db.scalars(select(Account).where(Account.user_id == user.id)) if a.institution}
-    return {"filters": {b: f for b, f in forwarding.FILTERS.items() if b in banks}, "steps": forwarding.STEPS}
+    from app.services import mailbox
+    mine = {a.institution for a in db.scalars(select(Account).where(Account.user_id == user.id)) if a.institution}
+    banks = [b for b in forwarding.FILTERS if b in mine] or list(forwarding.FILTERS)
+    address = mailbox.address_for(mailbox.get_or_create(db, user.id).token, settings.inbox_address)
+    return {"filters": {b: forwarding.FILTERS[b] for b in banks}, "steps": forwarding.STEPS,
+            "import_xml": forwarding.import_xml(banks, address)}
 
 
 @router.get("/suggestions", response_model=list[SuggestionOut], tags=["review"])
