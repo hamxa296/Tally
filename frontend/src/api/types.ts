@@ -6,13 +6,13 @@ export type Institution = 'meezan' | 'nayapay' | 'askari' | 'other';
 
 export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number }
 export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string }
-export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string }
+export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string; account_id: number | null; owed: string; free: string }
 export interface Summary { combined_balance: string; reserved: string; available: string; pending: string; review_items: number }
 export interface Transaction {
   id: number; account_id: number; amount: string; direction: Direction; occurred_at: string;
   counterparty: string | null; source: string; status: 'pending' | 'assigned'; intent: Intent | null;
   pot_id: number | null; fee: string; category: string | null; counterparty_id: number | null; related_txn_id: number | null;
-  rule_id?: number | null;
+  rule_id?: number | null; pot_move_pending?: boolean;
 }
 export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string }
 export type LimitPeriod = 'day' | 'month';
@@ -34,3 +34,13 @@ export interface Rule {
 export type RuleInput = Partial<Omit<Rule, 'id' | 'priority' | 'times_applied' | 'sorted_now'>> & { intent: Intent; apply_now?: boolean };
 export interface Suggestion { transaction_id: number; intent: Intent; pot_id: number | null; explanation: string; evidence_ids: number[]; confidence: number; provider: string; flags: string[] }
 export interface Loan { name: string; counterparty_id: number | null; lent: string; repaid: string; outstanding: string; last_at: string | null; transaction_ids: number[] }
+export interface PotMove { from_pot: number; to_pot: number; amount: string }
+export interface TransferPending { transaction_id: number; amount: string; occurred_at: string; from_account_id: number; to_account_id: number; suggestion: PotMove | null }
+export type LoanDirection = 'borrowed' | 'lent';
+export interface LoanPayment { id: number; amount: string; paid_at: string; transaction_id: number | null }
+export interface RegisteredLoan {
+  id: number; direction: LoanDirection; person: string; counterparty_id: number | null; amount: string; paid: string;
+  outstanding: string; settled: boolean; started_at: string; due_at: string | null; pot_id: number | null; pot_name: string | null;
+  note: string | null; payments: LoanPayment[];
+}
+export interface LoanSummary { i_owe: string; owed_to_me: string; loans: RegisteredLoan[] }

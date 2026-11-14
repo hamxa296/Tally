@@ -1,6 +1,6 @@
 import type {
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
-  SpendPreview, Summary, Transaction, User,
+  SpendPreview, Summary, Transaction, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection,
 } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
@@ -76,8 +76,10 @@ export const api = {
   createAccount: (a: { name: string; kind: string; opening_balance: string; identifier?: string | null; institution?: string | null }) =>
     request<Account>('POST', '/accounts', a),
   pots: () => request<Pot[]>('GET', '/pots'),
-  createPot: (name: string, isProtected: boolean) => request<Pot>('POST', '/pots', { name, protected: isProtected }),
-  updatePot: (id: number, patch: { name?: string; protected?: boolean; archived?: boolean }) => request<Pot>('PATCH', `/pots/${id}`, patch),
+  createPot: (name: string, isProtected: boolean, account_id: number | null = null) =>
+    request<Pot>('POST', '/pots', { name, protected: isProtected, account_id }),
+  updatePot: (id: number, patch: { name?: string; protected?: boolean; archived?: boolean; account_id?: number | null }) =>
+    request<Pot>('PATCH', `/pots/${id}`, patch),
 
   reallocate: (from_pot: number, to_pot: number, amount: string, confirm_protected = false) =>
     request('POST', '/reallocations', { from_pot, to_pot, amount, confirm_protected, operation_id: opId() }),
@@ -119,7 +121,21 @@ export const api = {
   updateCommitment: (id: number, patch: Partial<Omit<Commitment, 'id'>>) => request<Commitment>('PATCH', `/commitments/${id}`, patch),
   deleteCommitment: (id: number) => request<void>('DELETE', `/commitments/${id}`),
 
-  loans: () => request<Loan[]>('GET', '/loans'),
+  loansFromTransactions: () => request<Loan[]>('GET', '/loans/from-transactions'),
+  loans: () => request<LoanSummary>('GET', '/loans'),
+  createLoan: (l: { direction: LoanDirection; person: string; amount: string; started_at?: string; due_at?: string | null; pot_id?: number | null; note?: string | null }) =>
+    request<RegisteredLoan>('POST', '/loans', l),
+  updateLoan: (id: number, patch: { person?: string; amount?: string; due_at?: string | null; pot_id?: number | null; note?: string | null }) =>
+    request<RegisteredLoan>('PATCH', `/loans/${id}`, patch),
+  deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
+  addLoanPayment: (id: number, p: { amount?: string; paid_at?: string; transaction_id?: number }) =>
+    request<RegisteredLoan>('POST', `/loans/${id}/payments`, p),
+  deleteLoanPayment: (id: number, paymentId: number) => request<RegisteredLoan>('DELETE', `/loans/${id}/payments/${paymentId}`),
+
+  transfersNeedingPots: () => request<TransferPending[]>('GET', '/transfers/pending-pots'),
+  moveTransferPots: (txnId: number, moves: PotMove[], confirm_protected = false) =>
+    request<Transaction>('POST', `/transactions/${txnId}/transfer-pots`, { moves, confirm_protected, operation_id: opId() }),
+  undoTransferPots: (txnId: number) => request<Transaction>('DELETE', `/transactions/${txnId}/transfer-pots`),
 
   forwarding: () => request<Forwarding>('GET', '/settings/forwarding'),
   regenerateForwarding: () => request<Forwarding>('POST', '/settings/forwarding/regenerate'),
