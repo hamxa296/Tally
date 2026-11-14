@@ -8,7 +8,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import LoanDirection, User
 from app.money import to_paisa, to_pkr
-from app.schemas import LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, RegisteredLoanOut
+from app.schemas import AdoptLoansOut, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, RegisteredLoanOut
 from app.services import loans
 
 router = APIRouter(prefix="/loans", tags=["loans"])
@@ -26,7 +26,7 @@ def loan_out(v: loans.LoanView) -> RegisteredLoanOut:
         id=x.id, direction=x.direction, person=x.person, counterparty_id=x.counterparty_id,
         amount=to_pkr(x.principal), paid=to_pkr(v.paid), outstanding=to_pkr(max(v.outstanding, 0)),
         settled=v.settled, started_at=x.started_at, due_at=x.due_at, pot_id=x.pot_id, pot_name=v.pot_name,
-        note=x.note, payments=[LoanPaymentOut(id=p.id, amount=to_pkr(p.amount), paid_at=p.paid_at,
+        note=x.note, transaction_id=x.transaction_id, payments=[LoanPaymentOut(id=p.id, amount=to_pkr(p.amount), paid_at=p.paid_at,
                                               transaction_id=p.transaction_id) for p in x.payments])
 
 
@@ -36,6 +36,13 @@ def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)
     owe = sum(max(v.outstanding, 0) for v in views if v.loan.direction == LoanDirection.borrowed)
     owed = sum(max(v.outstanding, 0) for v in views if v.loan.direction == LoanDirection.lent)
     return LoanSummaryOut(i_owe=to_pkr(owe), owed_to_me=to_pkr(owed), loans=[loan_out(v) for v in views])
+
+
+@router.post("/adopt", response_model=AdoptLoansOut)
+def adopt(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Turn loan transactions sorted before loans had details into registered loans (REQ-LON-09)."""
+    c, r, left = loans.adopt_sorted_loans(db, user.id)
+    return AdoptLoansOut(loans_created=c, repayments_linked=r, left_unlinked=left)
 
 
 @router.post("", response_model=RegisteredLoanOut, status_code=201)

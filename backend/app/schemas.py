@@ -418,6 +418,8 @@ class SuggestionOut(BaseModel):
     confidence: float
     provider: str
     flags: list[str]
+    loan_id: int | None = None
+    loan_action: str | None = None
 
 
 class LoanOut(BaseModel):
@@ -515,6 +517,7 @@ class RegisteredLoanOut(BaseModel):
     pot_id: int | None
     pot_name: str | None
     note: str | None
+    transaction_id: int | None = None
     payments: list[LoanPaymentOut]
 
 
@@ -522,3 +525,24 @@ class LoanSummaryOut(BaseModel):
     i_owe: str
     owed_to_me: str
     loans: list[RegisteredLoanOut]
+
+
+class LoanSortIn(BaseModel):
+    """Sorting a transaction as a loan in Review (REQ-LON-09)."""
+    action: str = Field(pattern="^(lend|borrow|repay)$", description="lend (money out), borrow (money in) or repay")
+    pot_id: int
+    loan_id: int | None = Field(default=None, description="The loan being repaid (action=repay)")
+    person: str | None = Field(default=None, max_length=120, description="New loans: who; defaults to the payee")
+    due_at: datetime | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+
+class LoanSortOut(BaseModel):
+    transaction: TransactionOut
+    loan: RegisteredLoanOut
+
+
+class AdoptLoansOut(BaseModel):
+    loans_created: int
+    repayments_linked: int
+    left_unlinked: int

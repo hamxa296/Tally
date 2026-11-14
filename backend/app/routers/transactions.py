@@ -9,13 +9,13 @@ from app.db import get_db
 from app.deps import current_user
 from sqlalchemy import func
 
-from app.models import Counterparty, ReviewItem, Transaction, TxnStatus, User
+from app.models import Counterparty, Intent, ReviewItem, Transaction, TxnStatus, User
 from app.money import to_paisa, to_pkr
 from app.schemas import (
-    AssignIn, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
+    AssignIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
-from app.services import counterparties, imports, ingest, ledger, rules, suggest
+from app.services import counterparties, imports, ingest, ledger, loans, rules, suggest
 
 router = APIRouter(tags=["transactions"])
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
@@ -52,8 +52,29 @@ def create_transaction(body: TransactionIn, user: User = Depends(current_user), 
     return TransactionCreated(transaction=txn_out(t), duplicate=not created)
 
 
+LOAN_INTENTS = {Intent.loan_given, Intent.loan_repayment}
+
+
+def _no_loans_here(intent: Intent) -> None:
+    """Loans are sorted through /transactions/{id}/loan, which records the loan itself (REQ-LON-09)."""
+    if intent in LOAN_INTENTS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "Sort loans with their details (who, and whether it is new or a repayment)")
+
+
+@router.post("/transactions/{txn_id}/loan", response_model=LoanSortOut, tags=["loans"])
+def sort_as_loan(txn_id: int, body: LoanSortIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Sort a transaction as a loan and record it on the Loans page in the same step (REQ-LON-09)."""
+    due = body.due_at if body.due_at is None or body.due_at.tzinfo else body.due_at.replace(tzinfo=LOCAL_TZ)
+    v = loans.sort_as_loan(db, user.id, txn_id, action=loans.LoanAction(body.action), pot_id=body.pot_id,
+                           loan_id=body.loan_id, person=body.person, due_at=due, note=body.note)
+    from app.routers.loans import loan_out
+    return LoanSortOut(transaction=txn_out(db.get(Transaction, txn_id)), loan=loan_out(v))
+
+
 @router.post("/transactions/{txn_id}/assign", response_model=TransactionOut)
 def assign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _no_loans_here(body.intent)
     return txn_out(ledger.assign_transaction(db, user.id, txn_id, body.intent, body.pot_id,
                                              operation_id=body.operation_id))
 
@@ -65,6 +86,7 @@ def unassign(txn_id: int, user: User = Depends(current_user), db: Session = Depe
 
 @router.post("/transactions/{txn_id}/reassign", response_model=TransactionOut)
 def reassign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _no_loans_here(body.intent)
     return txn_out(ledger.reassign_transaction(db, user.id, txn_id, body.intent, body.pot_id))
 
 
