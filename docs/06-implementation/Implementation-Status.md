@@ -4,9 +4,9 @@ As of 14 November 2026. Maps every SRS v1.5 feature (Section 4) to what is built
 SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
 
 **Tests:**
-- 444 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
+- 459 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
 - 3 frontend unit tests.
-- 10 end-to-end browser flows, each run on a phone and a desktop viewport (20 runs).
+- 11 end-to-end browser flows, each run on a phone and a desktop viewport (22 runs).
 - CI also checks that the database migrations match the models.
 
 | SRS | Feature | Priority | Status | Where | Verified by |
@@ -22,7 +22,7 @@ SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v
 | 4.9 | Affordability preview and summaries | Must | Built | Can I afford it? (limits and bills due in 30 days), Summaries (day, week, month) | `test_budget.py` (preview is read-only); e2e: afford, bills and limits |
 | 4.10 | Balance reconciliation | Must | Built | Check balance | `test_ledger.py`; e2e: balance adjustment |
 | 4.11 | Limited conversational correction | Should | Not started | Needs the LLM decision (TBD-2) | – |
-| 4.12 | Personal loans and repayments | Should (SC-06) | Built: loan register for borrowed and lent money, repayments, amount owed shown on its pot | `services/loans.py`, `routers/loans.py`; Loans page | `test_pots_transfers_loans.py` (register, repayments, owed per pot), `test_budget.py::test_loans_outstanding_per_person`; e2e: loans |
+| 4.12 | Personal loans and repayments | Should (SC-06) | Built: loan register for borrowed and lent money, repayments, amount owed shown on its pot; sorting as a loan asks for details and records the loan (REQ-LON-09); repayments guessed from open loans (REQ-LON-10) | `services/loans.py`, `routers/loans.py`, `services/suggest.py`; Loans page, Review loan details | `test_pots_transfers_loans.py` (register, repayments, owed per pot, loan sorting, guesses, older loans); e2e: loans, loan details and repayment guess |
 | 4.13 | Recurring-pattern suggestions | Could | Not started | – | – |
 | 4.14 | Counterparties and own-transfer detection | Must | Built, incl. pot moves on own transfers (REQ-CPY-06 to -08, SC-06) | `services/counterparties.py`, `ingest.py`, `ledger.move_transfer_pots`; Review transfer card | `test_ingest.py`, `test_pots_transfers_loans.py`; e2e: transfer pot question |
 
