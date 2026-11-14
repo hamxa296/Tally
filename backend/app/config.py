@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     # Require a passing DKIM signature from the bank's domain on every forwarded alert (TBD-3).
     require_dkim: bool = True
 
+    # Instant delivery (optional): Gmail push via Google Cloud Pub/Sub. Gmail tells Pub/Sub when the
+    # inbox changes, Pub/Sub POSTs /internal/gmail/push, and that runs the same poll right away.
+    # The scheduler keeps polling as a fallback, and renews Gmail's watch daily.
+    gmail_client_id: str = ""        # OAuth client for the inbox account (scope gmail.metadata only)
+    gmail_client_secret: str = ""
+    gmail_topic: str = ""            # projects/<project>/topics/<topic>
+    gmail_push_audience: str = ""    # audience set on the push subscription (usually the push URL)
+    gmail_push_account: str = ""     # service account Pub/Sub signs push requests as
+
     @model_validator(mode="after")
     def _platform_database(self):
         """On Vercel with the Supabase (or Neon) integration, the database URL arrives as POSTGRES_URL,

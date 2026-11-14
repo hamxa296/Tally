@@ -143,11 +143,40 @@ A correct call returns `{"fetched": 0, "outcomes": {}}`. A wrong or missing secr
 
 ### 5.5 First real test (closes TBD-3)
 1. Register in Tally, then open Settings > Email forwarding and copy the address.
-2. In your own Gmail, add that address under Settings > Forwarding. Within 5 minutes Tally shows Gmail's confirmation code; enter it in Gmail.
+2. In your own Gmail, add that address under Settings > Forwarding. Within 5 minutes Tally shows Gmail's confirmation (a code, or, as Gmail now usually sends, a **Confirm forwarding** link). Leave "Disable forwarding" selected: only the filter should forward.
 3. Create the filter Tally shows for your bank, with "Forward it to" set to that address.
 4. Make a small real transaction and check it appears within 6 minutes.
 
 If it is rejected, the bank's DKIM signature did not survive forwarding. Record it under TBD-3. Do not turn `TALLY_REQUIRE_DKIM` off in production without a team decision.
+
+### 5.6 Instant alerts with Gmail push (optional)
+Polling every 5 minutes means an alert can take up to 5 minutes. Gmail push brings it to seconds, for free
+(Gmail API is free; Pub/Sub's free tier is 10 GB a month and one notification is under 1 KB).
+
+All of this is done **signed in as the Tally inbox account**, so it owns the Cloud project:
+1. Google Cloud console: create a project (e.g. `tally-inbox`). Enable the **Gmail API** and **Cloud Pub/Sub API**.
+2. Pub/Sub: create topic `tally-inbox`. Under the topic's permissions, grant **Pub/Sub Publisher** to
+   `gmail-api-push@system.gserviceaccount.com` (that is how Gmail publishes to it).
+3. IAM: create service account `tally-push` (no roles needed). Pub/Sub signs each push as this account.
+4. Pub/Sub: create a **push** subscription on the topic: endpoint `https://<backend>/internal/gmail/push`,
+   **Enable authentication** with the `tally-push` service account, audience the same endpoint URL.
+5. OAuth consent screen: External, add the inbox address as a test user, then **Publish app** (in Testing
+   mode Google expires the refresh token after 7 days). Scope used: `gmail.metadata` only.
+6. Credentials: create an OAuth client ID, type **Web application**, redirect URI
+   `https://<backend>/internal/gmail/callback`.
+7. Vercel (`tally-api`) env vars: `TALLY_GMAIL_CLIENT_ID`, `TALLY_GMAIL_CLIENT_SECRET`,
+   `TALLY_GMAIL_TOPIC=projects/<project-id>/topics/tally-inbox`, `TALLY_GMAIL_PUSH_AUDIENCE=<push URL>`,
+   `TALLY_GMAIL_PUSH_ACCOUNT=tally-push@<project-id>.iam.gserviceaccount.com`. Redeploy.
+8. Open `https://<backend>/internal/gmail/connect`, sign in as the inbox account and allow. Any other account
+   is refused. The page says "Instant alerts are on".
+9. cron-job.org: add a daily job, POST `https://<backend>/internal/gmail/renew` with the `X-Cron-Secret`
+   header (Gmail's watch lapses after 7 days). Keep the 5-minute poll job as a fallback.
+
+How it is secured: the push endpoint runs only for requests carrying a Google-signed OIDC token for the
+`tally-push` service account and our audience; it ignores the notification body and just runs the same IMAP
+poll. The refresh token is stored encrypted and can only start the watch and read the inbox's address, not
+mail. Overlapping polls (push + scheduler) cannot process one email twice: each run first claims the email's
+SHA-256 in `processed_mail` (no content kept, pruned after 3 days).
 
 ## 6. Security notes
 - The poll endpoint returns 404 to anyone without the secret, so it is not discoverable.
