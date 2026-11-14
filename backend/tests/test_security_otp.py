@@ -121,6 +121,18 @@ def test_otp_hidden_inside_a_real_transaction_email_is_discarded(db, me):
     assert code not in all_text_in_db(db)
 
 
+@pytest.mark.parametrize("field", [
+    "PAN auto entry via ICC read from contactless Interface and PIN 4821",   # digits: a PIN value
+    "contactless and PIN. Your OTP is below",                              # another secret word
+    "Use this one time password to sign in",
+])
+def test_entry_mode_field_cannot_hide_a_secret(field):
+    """The 'Type of Transaction' field is ignored only when it is a plain description."""
+    sender, subject, body = load("nayapay_card_pos_pin")
+    body = body.replace("PAN auto entry via ICC read from contactless Interface and PIN", field)
+    assert looks_sensitive(subject, body), field
+
+
 def test_discards_are_counted_but_content_is_not(db, me):
     for _ in range(3):
         ingest_email(db, me, "service@nayapay.com", "Your OTP", f"OTP {canary()}")

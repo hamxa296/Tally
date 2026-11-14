@@ -74,10 +74,24 @@ def canonical(text: str) -> str:
     return t.lower()
 
 
+# NayaPay card alerts have a "Type of Transaction" field describing how the card was read, e.g.
+# "PAN auto entry via ICC read from contactless Interface and PIN". It names PIN as an entry method,
+# not a PIN value. The field is dropped only when it holds no digits and no other secret word, so a
+# code hidden there is still caught.
+# Matches both the "| field | value |" text and raw HTML with its tags already turned into spaces.
+_ENTRY_MODE = re.compile(r"type of transaction[\s|]*([^|\d]{0,200}?)[\s|]*acquiring bank")
+_ENTRY_MODE_FORBIDDEN = re.compile(r"otp|pass|code|mpin|tpin|cvv|credential|sign ?in|login|key|token")
+
+
+def _drop_entry_mode(t: str) -> str:
+    return _ENTRY_MODE.sub(
+        lambda m: m.group(0) if _ENTRY_MODE_FORBIDDEN.search(m.group(1)) else "acquiring bank", t)
+
+
 def _strip_boilerplate(t: str) -> str:
     for s in _BOILERPLATE:
         t = t.replace(s, " ")
-    return t
+    return _drop_entry_mode(t)
 
 
 def looks_sensitive(*texts: str) -> bool:

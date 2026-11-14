@@ -73,6 +73,13 @@ def test_nayapay_card_spend_has_merchant_category_and_card():
     assert a.category.startswith("Colleges")
 
 
+def test_nayapay_tap_and_pin_card_spend_is_parsed():
+    """Regression: 'contactless Interface and PIN' names an entry method, not a PIN; it was discarded."""
+    a = parse("nayapay_card_pos_pin")
+    assert (a.kind, a.amount, a.card_last_digits) == ("card", 333_100, "4444")
+    assert a.counterparty.name == "TEST FOODS ISLAMABAD PK" and a.category == "Fast Food Restaurants"
+
+
 def test_nayapay_fx_fees_are_separated():
     a = parse("nayapay_card_online_fx")
     assert a.amount == 525_288 and a.fee == 35_288  # 5,252.88 total, 4,900 principal

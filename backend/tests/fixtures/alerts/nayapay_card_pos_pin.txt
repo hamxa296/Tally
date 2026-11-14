@@ -1,0 +1,20 @@
+From: service@nayapay.com
+Subject: You spent Rs. 3,331 at TEST FOODS ISLAMABAD PK 💳
+
+NayaPay Email
+| Your transaction was successful |
+| | TEST FOODS ISLAMABAD PK POS Transaction 14 Nov 2026, 04:24 PM | - Rs. 3,331 |
+| AMOUNT DETAILS |
+| Amount Paid | Rs. 3,331 |
+| Service Fee (Incl. Tax) | Rs. 0 |
+| Total Amount | Rs. 3,331 |
+| TRANSACTION DETAILS |
+| Transaction ID | 000002 |
+| ADDITIONAL INFORMATION |
+| Card | Visa ●●●●4444 |
+| Type of Transaction | PAN auto entry via ICC read from contactless Interface and PIN |
+| Acquiring Bank | - |
+| Merchant Category | Fast Food Restaurants |
+| Merchant Details | TEST FOODS ISLAMABAD PK |
+| Merchant UIC | 0000000000000 |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |
