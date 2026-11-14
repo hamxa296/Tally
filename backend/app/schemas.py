@@ -546,3 +546,7 @@ class AdoptLoansOut(BaseModel):
     loans_created: int
     repayments_linked: int
     left_unlinked: int
+
+
+class TransferSortIn(BaseModel):
+    other_account_id: int | None = Field(default=None, description="The account the money went to or came from")

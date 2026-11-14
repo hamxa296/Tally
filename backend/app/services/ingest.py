@@ -91,6 +91,14 @@ def post_alert(db: Session, user: User, alert: ParsedAlert, raw: str | None = No
     cp = counterparties.resolve(db, user, alert.counterparty) if alert.counterparty else None
     db.flush()
 
+    # The user may already have added this side of an own transfer by hand because the alert was late.
+    adopted = ledger.adopt_transfer_leg(
+        db, user.id, acct.id, alert.amount, alert.direction, alert.occurred_at, source=alert.source,
+        external_ref=alert.reference, counterparty=alert.counterparty.name if alert.counterparty else None,
+        counterparty_id=cp.id if cp else None) if not alert.fee else None
+    if adopted is not None:
+        return IngestResult(Outcome.duplicate, transaction_id=adopted.id, paired_with=adopted.related_txn_id)
+
     # Meezan gives no ID and minute-level times: an identical alert in the same minute might be a
     # genuine second payment, so flag it for review instead of silently dropping it.
     txn, created = ledger.record_transaction(

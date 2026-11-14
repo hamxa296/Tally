@@ -44,6 +44,14 @@ class ProtectedPotError(LedgerError):
         self.pot_id, self.amount, self.balance_after = pot.id, amount, balance_after
 
 
+class TransferNeedsOtherSide(LedgerError):
+    """An own transfer was asked for, but Tally has not seen where the money went or came from."""
+
+    def __init__(self):
+        super().__init__("Tally hasn't seen the other side of this transfer. Choose the account it "
+                         "went to or came from, or leave it in Review until that account's alert arrives.")
+
+
 class InvariantViolation(LedgerError):
     code = "invariant_violation"
 
@@ -417,6 +425,101 @@ def _pair_sorted_transfer(db: Session, user_id: int, txn: Transaction) -> None:
             cands.append(c)
     if len(cands) == 1:
         txn.related_txn_id, cands[0].related_txn_id = cands[0].id, txn.id
+
+
+TRANSFER_LEG_SOURCE = "manual:transfer"   # the side of a transfer Tally added because no alert came
+TRANSFER_MATCH_WINDOW_S = 24 * 3600
+
+
+def _when(t: Transaction) -> datetime:
+    return t.occurred_at.replace(tzinfo=None) if t.occurred_at.tzinfo is None else \
+        t.occurred_at.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def complete_transfer(db: Session, user_id: int, transaction_id: int,
+                      other_account_id: int | None = None) -> Transaction:
+    """Sort a transaction as a transfer between the user's own accounts, with both sides (REQ-CPY-09).
+
+    A transfer is never recorded one-sided: that would take money out of one account without it
+    arriving anywhere. The other side is, in order:
+      1. an unlinked transaction already in Tally going the opposite way for the same amount (fees
+         ignored), in the chosen account within a day, or in any other account within 30 minutes;
+      2. otherwise a new transaction Tally adds to the chosen account, marked as added by the user.
+    With no other side and no account chosen, it refuses, and the transaction stays in Review.
+    """
+    with atomic(db):
+        txn = _owned(db, Transaction, transaction_id, user_id)
+        if txn.related_txn_id is not None:
+            raise InvalidOperation("This transaction is already linked to another one")
+        if other_account_id is not None:
+            other_acct = _owned(db, Account, other_account_id, user_id)
+            if other_acct.id == txn.account_id:
+                raise InvalidOperation("Choose a different account from the one this transaction is in")
+            if other_acct.archived:
+                raise InvalidOperation("That account is archived")
+        opposite = Direction.credit if txn.direction == Direction.debit else Direction.debit
+        principal = txn.amount - (txn.fee or 0)
+        window = TRANSFER_MATCH_WINDOW_S if other_account_id is not None else TRANSFER_PAIR_WINDOW_S
+        q = select(Transaction).where(
+            Transaction.user_id == user_id, Transaction.id != txn.id, Transaction.direction == opposite,
+            Transaction.related_txn_id.is_(None),
+            Transaction.account_id == other_account_id if other_account_id is not None
+            else Transaction.account_id != txn.account_id)
+        cands = [c for c in db.scalars(q)
+                 if c.amount - (c.fee or 0) == principal
+                 and (c.status == TxnStatus.pending or c.intent == Intent.own_transfer)
+                 and abs((_when(c) - _when(txn)).total_seconds()) <= window]
+        cands.sort(key=lambda c: abs((_when(c) - _when(txn)).total_seconds()))
+        if cands and (other_account_id is not None or len(cands) == 1):
+            other = cands[0]
+        elif other_account_id is None:
+            raise TransferNeedsOtherSide()
+        else:
+            other, _ = record_transaction(
+                db, user_id, other_account_id, principal, opposite, txn.occurred_at,
+                counterparty=txn.counterparty, source=TRANSFER_LEG_SOURCE,
+                external_ref=f"transfer-of:{txn.id}", counterparty_id=txn.counterparty_id)
+        txn.related_txn_id, other.related_txn_id = other.id, txn.id
+        for t in (txn, other):
+            if t.status == TxnStatus.assigned and t.intent != Intent.own_transfer:
+                unassign_transaction(db, user_id, t.id)
+            if t.status == TxnStatus.pending:
+                assign_transaction(db, user_id, t.id, Intent.own_transfer)
+        flag_transfer_pots(db, user_id, txn)
+    return txn
+
+
+def unpaired_transfers(db: Session, user_id: int) -> list[Transaction]:
+    """Transactions sorted as own transfers with no other side: money that left or arrived alone."""
+    return list(db.scalars(select(Transaction).where(
+        Transaction.user_id == user_id, Transaction.intent == Intent.own_transfer,
+        Transaction.status == TxnStatus.assigned, Transaction.related_txn_id.is_(None),
+    ).order_by(Transaction.occurred_at.desc())))
+
+
+def adopt_transfer_leg(db: Session, user_id: int, account_id: int, amount: int, direction: Direction,
+                       occurred_at: datetime, *, source: str, external_ref: str | None,
+                       counterparty: str | None, counterparty_id: int | None) -> Transaction | None:
+    """A bank alert that arrives after the user added that side of a transfer by hand is matched to
+    the hand-added side instead of being counted twice (REQ-CPY-10). Exactly one candidate, same
+    account, direction and amount, within a day."""
+    when = occurred_at.replace(tzinfo=None) if occurred_at.tzinfo is None else \
+        occurred_at.astimezone(timezone.utc).replace(tzinfo=None)
+    cands = [c for c in db.scalars(select(Transaction).where(
+        Transaction.user_id == user_id, Transaction.account_id == account_id, Transaction.direction == direction,
+        Transaction.source == TRANSFER_LEG_SOURCE, Transaction.amount == amount))
+        if abs((_when(c) - when).total_seconds()) <= TRANSFER_MATCH_WINDOW_S]
+    if len(cands) != 1:
+        return None
+    leg = cands[0]
+    fp = fingerprint(account_id, amount, direction, occurred_at, counterparty, external_ref)
+    if db.scalar(select(Transaction).where(Transaction.user_id == user_id, Transaction.fingerprint == fp)) is not None:
+        return None
+    with atomic(db):
+        leg.source, leg.external_ref, leg.fingerprint = source, external_ref, fp
+        leg.counterparty = counterparty or leg.counterparty
+        leg.counterparty_id = counterparty_id or leg.counterparty_id
+    return leg
 
 
 def flag_transfer_pots(db: Session, user_id: int, txn: Transaction) -> None:

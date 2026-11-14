@@ -11,13 +11,14 @@ from app.models import Account, Actor, Counterparty, Direction, Intent, Pot, Pot
 from app.services import ledger
 from app.services.ledger import InvalidOperation, NotFound
 
-FORBIDDEN_INTENTS = {Intent.loan_given, Intent.loan_repayment}
+# Loans need their details and transfers need their other side, so a rule can never sort either.
+FORBIDDEN_INTENTS = {Intent.loan_given, Intent.loan_repayment, Intent.own_transfer}
 
 
 def validate(db: Session, user_id: int, rule: Rule) -> None:
     """Raise InvalidOperation if the rule could break a safety rule or points at someone else's data."""
     if rule.intent in FORBIDDEN_INTENTS:
-        raise InvalidOperation("Loans always need your confirmation, so they can't be a rule")
+        raise InvalidOperation("Loans and transfers between your accounts need details each time, so they can't be a rule")
     if rule.intent in ledger.NO_POT_INTENTS:
         if rule.pot_id is not None:
             raise InvalidOperation(f"{rule.intent.value} is not assigned to a pot")

@@ -13,7 +13,7 @@ from sqlalchemy import func
 from app.models import Counterparty, Intent, ReviewItem, Transaction, TxnStatus, User
 from app.money import to_paisa, to_pkr
 from app.schemas import (
-    AssignIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
+    AssignIn, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
 from app.services import counterparties, imports, ingest, ledger, loans, rules, suggest
@@ -73,9 +73,25 @@ def sort_as_loan(txn_id: int, body: LoanSortIn, user: User = Depends(current_use
     return LoanSortOut(transaction=txn_out(db.get(Transaction, txn_id)), loan=loan_out(v))
 
 
+@router.post("/transactions/{txn_id}/transfer", response_model=TransactionOut, tags=["review"])
+def sort_as_transfer(txn_id: int, body: TransferSortIn, user: User = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    """Sort as a transfer between own accounts, with both sides: links the other side if Tally has it,
+    otherwise adds it to the chosen account (REQ-CPY-09)."""
+    return txn_out(ledger.complete_transfer(db, user.id, txn_id, body.other_account_id))
+
+
+@router.get("/transfers/unpaired", response_model=list[TransactionOut], tags=["review"])
+def transfers_missing_other_side(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Own transfers recorded with only one side (before REQ-CPY-09), for the user to complete."""
+    return [txn_out(t) for t in ledger.unpaired_transfers(db, user.id)]
+
+
 @router.post("/transactions/{txn_id}/assign", response_model=TransactionOut)
 def assign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _no_loans_here(body.intent)
+    if body.intent == Intent.own_transfer:  # never one-sided: needs its other side (REQ-CPY-09)
+        return txn_out(ledger.complete_transfer(db, user.id, txn_id))
     return txn_out(ledger.assign_transaction(db, user.id, txn_id, body.intent, body.pot_id,
                                              operation_id=body.operation_id))
 
@@ -88,6 +104,11 @@ def unassign(txn_id: int, user: User = Depends(current_user), db: Session = Depe
 @router.post("/transactions/{txn_id}/reassign", response_model=TransactionOut)
 def reassign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     _no_loans_here(body.intent)
+    if body.intent == Intent.own_transfer:
+        t = db.get(Transaction, txn_id)
+        if t is not None and t.user_id == user.id and t.intent == Intent.own_transfer and t.related_txn_id:
+            return txn_out(t)  # already a complete transfer: nothing to change
+        return txn_out(ledger.complete_transfer(db, user.id, txn_id))
     return txn_out(ledger.reassign_transaction(db, user.id, txn_id, body.intent, body.pot_id))
 
 
