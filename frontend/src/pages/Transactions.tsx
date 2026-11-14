@@ -7,6 +7,7 @@ import { refresh, useLoad } from '../lib/data';
 import { dayLabel, monthKey, monthName, thisMonth, time } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
 import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
+import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { Avatar, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 import { AddTransactionSheet } from '../components/forms';
 import { acctName } from './Review';
@@ -30,6 +31,8 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
   const [busy, setBusy] = useState(false);
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const noPot = intent === 'own_transfer' || intent === 'reversal';
+  const isLoan = intent === 'loan_given' || intent === 'loan_repayment';
+  const [loan, setLoan] = useLoanChoice(t);
   const act = async (fn: () => Promise<unknown>, msg: string) => {
     setBusy(true); setError(undefined);
     try { await fn(); refresh(); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
@@ -48,6 +51,7 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
           <div className="small muted" style={{ marginBottom: 6 }}>What was this?</div>
           <div className="chips">{intents.map((i) => <button key={i} className={`chip${intent === i ? ' on' : ''}`} onClick={() => setIntent(i)}>{INTENT_LABEL[i]}</button>)}</div>
         </div>
+        {isLoan && <LoanFields t={t} c={loan} onChange={setLoan} />}
         {!noPot && (
           <div>
             <div className="small muted" style={{ marginBottom: 6 }}>Pot</div>
@@ -59,8 +63,8 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
           </div>
         )}
         <ErrorNote error={error} />
-        <button className="btn primary block" disabled={busy || (!noPot && pot == null)} onClick={() => act(
-          () => (t.status === 'pending' ? api.assign : api.reassign)(t.id, intent, noPot ? null : pot), 'Saved')}>
+        <button className="btn primary block" disabled={busy || (!noPot && pot == null) || (isLoan && !loanReady(loan))} onClick={() => act(
+          () => (isLoan ? sortLoan(t, loan, pot!) : (t.status === 'pending' ? api.assign : api.reassign)(t.id, intent, noPot ? null : pot)), isLoan ? 'Loan recorded' : 'Saved')}>
           {t.status === 'pending' ? 'Sort it' : 'Save changes'}
         </button>
         {t.status === 'assigned' && (

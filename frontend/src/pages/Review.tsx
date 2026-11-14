@@ -10,6 +10,7 @@ import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
 import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
+import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 
 const OUT_INTENTS: Intent[] = ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'];
 const IN_INTENTS: Intent[] = ['income', 'own_transfer', 'loan_repayment', 'reversal', 'other'];
@@ -38,6 +39,8 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   const [error, setError] = useState<unknown>();
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const needsPot = !NO_POT.has(intent);
+  const isLoan = intent === 'loan_given' || intent === 'loan_repayment';
+  const [loan, setLoan] = useLoanChoice(t, sug);
 
   const chosen = choices.find((p) => p.id === pot);
   // Rules can't assign loans or spend from protected pots (REQ-RUL-05), and need a name to match on.
@@ -52,6 +55,16 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
         const r = await api.createRule({ counterparty_text: t.counterparty, direction: t.direction, intent, pot_id: needsPot ? pot : null, apply_now: true });
         refresh();
         toast(`Rule saved: “${t.counterparty}” → ${where}${r.sorted_now > 1 ? `. Sorted ${r.sorted_now} waiting.` : ''}`);
+        return;
+      }
+      if (isLoan) {
+        const r = await sortLoan(t, loan, pot!);
+        refresh();
+        const l = r.loan;
+        toast(loan.action === 'repay' ? `Repayment recorded: ${pkr(l.outstanding)} still owed by ${l.direction === 'lent' ? l.person : 'you'}`
+          : `Loan recorded: ${l.direction === 'lent' ? `${l.person} owes you` : `you owe ${l.person}`} ${pkr(l.amount)}`, {
+          label: 'Undo', run: async () => { await api.unassign(t.id); refresh(); },
+        });
         return;
       }
       await api.assign(t.id, intent, needsPot ? pot : null);
@@ -98,6 +111,8 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
         </div>
       </div>
 
+      {isLoan && <LoanFields t={t} c={loan} onChange={setLoan} />}
+
       {needsPot ? (
         <div>
           <div className="small muted" style={{ marginBottom: 6 }}>{out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
@@ -115,8 +130,8 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
 
       <ErrorNote error={error} />
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn primary grow" disabled={busy || (needsPot && pot === null)} onClick={() => save(false)}>
-          <Check size={17} /> {needsPot && pot === null ? 'Choose a pot' : 'Apply once'}
+        <button className="btn primary grow" disabled={busy || (needsPot && pot === null) || (isLoan && !loanReady(loan))} onClick={() => save(false)}>
+          <Check size={17} /> {isLoan && !loanReady(loan) ? 'Add the loan details' : needsPot && pot === null ? 'Choose a pot' : isLoan ? 'Record loan' : 'Apply once'}
         </button>
         {canRule && (
           <button className="btn soft" disabled={busy || (needsPot && pot === null)} onClick={() => save(true)} title={`Always sort “${t.counterparty}” like this`}>
