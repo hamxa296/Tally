@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { CalendarClock, Check, Gauge, HandCoins, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, Check, Gauge, Plus, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import type { Commitment, Limit, LimitPeriod, Pot } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
-import { Avatar, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
+import { ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 
 const TZ = 'Asia/Karachi';
 export const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
@@ -113,7 +113,6 @@ export default function Plan() {
   const limits = useLoad(api.limits);
   const bills = useLoad(() => api.commitments());
   const pots = useLoad(api.pots);
-  const loans = useLoad(api.loans);
   const [sheet, setSheet] = useState<null | { limit: Pot | null } | { bill?: Commitment }>(null);
   const overall = (limits.data ?? []).filter((l) => l.pot_id === null);
   const perPot = (limits.data ?? []).filter((l) => l.pot_id !== null);
@@ -174,27 +173,6 @@ export default function Plan() {
               })}
             </div>
           </section>
-          {(loans.data?.length ?? 0) > 0 && (
-            <section className="card stack" style={{ gap: 0 }}>
-              <div className="row" style={{ padding: '16px 16px 8px' }}>
-                <span className="tile-icon"><HandCoins size={18} /></span>
-                <span className="grow"><b>Money people owe you</b><div className="small muted">From payments you sorted as Loan given or Loan repaid</div></span>
-              </div>
-              <div className="list">
-                {loans.data!.map((l) => {
-                  const o = toPaisa(l.outstanding);
-                  return (
-                    <div key={l.name + l.counterparty_id} className="item">
-                      <Avatar name={l.name} />
-                      <span className="grow"><b>{l.name}</b><div className="sub">Lent {pkr(l.lent)} · repaid {pkr(l.repaid)}</div></span>
-                      {o > 0 ? <span className="amt">{pkr(l.outstanding)}</span> : <span className="pill ok">Settled</span>}
-                    </div>
-                  );
-                })}
-              </div>
-              <p className="tiny muted" style={{ padding: '8px 16px 14px', margin: 0 }}>Tally never marks a loan repaid on its own. Sort the incoming payment as Loan repaid in Review.</p>
-            </section>
-          )}
         </div>
       )}
       {sheet && 'limit' in sheet && limits.data && <LimitSheet pot={sheet.limit} limits={limits.data} onClose={() => setSheet(null)} />}
