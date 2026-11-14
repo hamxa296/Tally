@@ -1,5 +1,5 @@
-"""Pots with a home account, pot moves on own transfers, and registered loans (REQ-POT-08, REQ-TRF-04/05,
-REQ-LON-06..10). Product-owner feedback, 14 Nov 2026."""
+"""Pots with a home account, pot moves on own transfers, and registered loans (REQ-LED-12, REQ-CPY-06/07,
+REQ-LON-04..08). SCL SC-06, 14 Nov 2026."""
 from datetime import datetime, timedelta, timezone
 
 import pytest

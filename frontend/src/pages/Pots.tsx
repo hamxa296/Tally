@@ -64,7 +64,7 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
 
 interface PotGroup { key: string; title: string; account: Account | null; pots: Pot[]; unclaimed: number }
 
-/** Pots grouped by the account they are kept in (REQ-POT-08), then pots with no home, then system pots. */
+/** Pots grouped by the account they are kept in (REQ-LED-12), then pots with no home, then system pots. */
 export function groupPots(pots: Pot[], accounts: Account[]): PotGroup[] {
   const out: PotGroup[] = [];
   for (const a of accounts.filter((x) => !x.archived)) {

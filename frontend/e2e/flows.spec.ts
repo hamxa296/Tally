@@ -246,7 +246,7 @@ async function apiAs(page: Page, method: string, path: string, body?: unknown) {
   }, [method, path, body] as const);
 }
 
-test('a transfer between own accounts asks which pots moved (REQ-TRF-04)', async ({ page }) => {
+test('a transfer between own accounts asks which pots moved (REQ-CPY-06)', async ({ page }) => {
   await register(page);
   await setUp(page); // Meezan 20,000; Mess 5,000
   const accounts = await apiAs(page, 'GET', '/accounts');
@@ -285,7 +285,7 @@ test('a transfer between own accounts asks which pots moved (REQ-TRF-04)', async
   await expect(food.getByText('PKR 2,000')).toBeVisible();
 });
 
-test('loans: register what you borrowed and see it owed out of the pot (REQ-LON-06..09)', async ({ page }) => {
+test('loans: register what you borrowed and see it owed out of the pot (REQ-LON-04..07)', async ({ page }) => {
   await register(page);
   await setUp(page); // Mess has 5,000
   await page.goto('/loans');

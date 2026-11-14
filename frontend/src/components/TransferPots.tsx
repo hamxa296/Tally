@@ -11,7 +11,7 @@ interface Row { from: number | ''; to: number | ''; amount: string }
 
 const fromPaisa = (p: number) => (p / 100).toFixed(2);
 
-/** REQ-TRF-04/05: a transfer between your own accounts asks which pot the money left and which it joined. */
+/** REQ-CPY-06/07: a transfer between your own accounts asks which pot the money left and which it joined. */
 export function TransferPotsCard({ t, pots, accounts }: { t: TransferPending; pots: Pot[]; accounts: Account[] }) {
   const toast = useToast();
   const src = accounts.find((a) => a.id === t.from_account_id);

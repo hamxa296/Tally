@@ -157,7 +157,7 @@ def suggestions(user: User = Depends(current_user), db: Session = Depends(get_db
     return [SuggestionOut(**vars(s)) for s in suggest.suggest_pending(db, user.id)]
 
 
-# ---------------------------------------------------------------- own transfers: which pots moved (REQ-TRF-04/05)
+# ---------------------------------------------------------------- own transfers: which pots moved (REQ-CPY-06/07)
 @router.get("/transfers/pending-pots", response_model=list[TransferPendingOut], tags=["review"])
 def transfers_needing_pots(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Own transfers between accounts that hold pots, waiting for the user to say which pots moved."""
