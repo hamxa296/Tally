@@ -29,7 +29,7 @@ export function avatarColor(seed: string | null | undefined): string {
 
 export const INTENT_LABEL: Record<string, string> = {
   purchase: 'Spending', own_transfer: 'Own transfer', reversal: 'Reversal', income: 'Income',
-  loan_given: 'Loan given', loan_repayment: 'Loan repaid', other: 'Other',
+  loan_given: 'Loan', loan_repayment: 'Loan', other: 'Other',
 };
 
 export const SOURCE_LABEL: Record<string, string> = {

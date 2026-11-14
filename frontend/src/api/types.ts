@@ -32,7 +32,7 @@ export interface Rule {
   intent: Intent; pot_id: number | null; times_applied: number; sorted_now: number;
 }
 export type RuleInput = Partial<Omit<Rule, 'id' | 'priority' | 'times_applied' | 'sorted_now'>> & { intent: Intent; apply_now?: boolean };
-export interface Suggestion { transaction_id: number; intent: Intent; pot_id: number | null; explanation: string; evidence_ids: number[]; confidence: number; provider: string; flags: string[] }
+export interface Suggestion { transaction_id: number; intent: Intent; pot_id: number | null; explanation: string; evidence_ids: number[]; confidence: number; provider: string; flags: string[]; loan_id?: number | null; loan_action?: LoanAction | null }
 export interface Loan { name: string; counterparty_id: number | null; lent: string; repaid: string; outstanding: string; last_at: string | null; transaction_ids: number[] }
 export interface PotMove { from_pot: number; to_pot: number; amount: string }
 export interface TransferPending { transaction_id: number; amount: string; occurred_at: string; from_account_id: number; to_account_id: number; suggestion: PotMove | null }
@@ -41,6 +41,7 @@ export interface LoanPayment { id: number; amount: string; paid_at: string; tran
 export interface RegisteredLoan {
   id: number; direction: LoanDirection; person: string; counterparty_id: number | null; amount: string; paid: string;
   outstanding: string; settled: boolean; started_at: string; due_at: string | null; pot_id: number | null; pot_name: string | null;
-  note: string | null; payments: LoanPayment[];
+  note: string | null; transaction_id: number | null; payments: LoanPayment[];
 }
 export interface LoanSummary { i_owe: string; owed_to_me: string; loans: RegisteredLoan[] }
+export type LoanAction = 'lend' | 'borrow' | 'repay';

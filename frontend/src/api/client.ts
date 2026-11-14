@@ -1,6 +1,6 @@
 import type {
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
-  SpendPreview, Summary, Transaction, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection,
+  SpendPreview, Summary, Transaction, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
@@ -128,6 +128,9 @@ export const api = {
   updateLoan: (id: number, patch: { person?: string; amount?: string; due_at?: string | null; pot_id?: number | null; note?: string | null }) =>
     request<RegisteredLoan>('PATCH', `/loans/${id}`, patch),
   deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
+  sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null }) =>
+    request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),
+  adoptLoans: () => request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt'),
   addLoanPayment: (id: number, p: { amount?: string; paid_at?: string; transaction_id?: number }) =>
     request<RegisteredLoan>('POST', `/loans/${id}/payments`, p),
   deleteLoanPayment: (id: number, paymentId: number) => request<RegisteredLoan>('DELETE', `/loans/${id}/payments/${paymentId}`),
