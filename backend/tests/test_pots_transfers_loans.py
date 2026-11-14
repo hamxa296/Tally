@@ -324,3 +324,152 @@ def test_api_transfer_pot_question(client, engine):
     pots = {p["name"]: p["balance"] for p in client.get("/pots", headers=h).json()}
     assert (pots["Mess"], pots["Food"]) == ("7500.00", "2500.00")
     assert client.delete(f"/transactions/{out['id']}/transfer-pots", headers=h).json()["pot_move_pending"] is True
+
+
+# ---------------------------------------------------------------- sorting a transaction as a loan (REQ-LON-09)
+from app.services.loans import LoanAction  # noqa: E402
+
+
+def test_money_out_sorted_as_lent_creates_the_loan(db, setup):
+    s = setup
+    t, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 50_000, Direction.debit, T0, counterparty="Hassan")
+    v = loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.lend, pot_id=s["food"].id)
+    assert (v.loan.direction, v.loan.person, v.loan.principal, v.loan.transaction_id) == (
+        LoanDirection.lent, "Hassan", 50_000, t.id)
+    db.refresh(t)
+    assert (t.intent, t.pot_id) == (Intent.loan_given, s["food"].id)
+    assert loans.balances(db, s["u"].id) == []  # nothing left in the old, unlinked list
+
+
+def test_money_in_sorted_as_borrowed_shows_owed_on_its_pot(db, setup):
+    s = setup
+    t, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.credit, T0, counterparty="Ali")
+    v = loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.borrow, pot_id=s["mess"].id, person="Ali Khan")
+    assert v.loan.direction == LoanDirection.borrowed and v.loan.person == "Ali Khan"
+    assert loans.owed_by_pot(db, s["u"].id) == {s["mess"].id: 300_000}
+
+
+def test_repayment_sorted_in_review_is_recorded_on_the_loan(db, setup):
+    s = setup
+    borrowed = loans.create_loan(db, s["u"].id, direction=LoanDirection.borrowed, person="Ali", principal=300_000,
+                                 started_at=T0, pot_id=s["mess"].id)
+    t, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 100_000, Direction.debit, T0 + timedelta(days=1))
+    v = loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.repay, pot_id=s["mess"].id, loan_id=borrowed.loan.id)
+    assert v.paid == 100_000 and v.loan.payments[0].transaction_id == t.id
+    assert loans.owed_by_pot(db, s["u"].id) == {s["mess"].id: 200_000}
+
+
+@pytest.mark.parametrize("case", ["lend_money_in", "borrow_money_out", "repay_wrong_way", "repay_too_much", "repay_no_loan"])
+def test_loan_sorting_mistakes_are_refused_and_change_nothing(db, setup, case):
+    s = setup
+    lent = loans.create_loan(db, s["u"].id, direction=LoanDirection.lent, person="Hassan", principal=10_000, started_at=T0)
+    out, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 20_000, Direction.debit, T0, counterparty="X")
+    inc, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 20_000, Direction.credit, T0, counterparty="X")
+    txn, kw = {
+        "lend_money_in": (inc, dict(action=LoanAction.lend)),
+        "borrow_money_out": (out, dict(action=LoanAction.borrow)),
+        "repay_wrong_way": (out, dict(action=LoanAction.repay, loan_id=lent.loan.id)),  # money out can't repay a loan you gave
+        "repay_too_much": (inc, dict(action=LoanAction.repay, loan_id=lent.loan.id)),   # 200 > 100 owed
+        "repay_no_loan": (inc, dict(action=LoanAction.repay)),
+    }[case]
+    with pytest.raises(ledger.InvalidOperation):
+        loans.sort_as_loan(db, s["u"].id, txn.id, pot_id=s["food"].id, **kw)
+    db.refresh(txn)
+    assert txn.intent is None and len(loans.list_registered(db, s["u"].id)) == 1
+
+
+def test_unsorting_a_loan_transaction_undoes_the_loan(db, setup):
+    s = setup
+    t, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 50_000, Direction.debit, T0, counterparty="Hassan")
+    v = loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.lend, pot_id=s["food"].id)
+    back, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 20_000, Direction.credit, T0, counterparty="Hassan")
+    loans.sort_as_loan(db, s["u"].id, back.id, action=LoanAction.repay, pot_id=s["food"].id, loan_id=v.loan.id)
+    with pytest.raises(ledger.InvalidOperation):  # the loan has a repayment: remove that first
+        ledger.unassign_transaction(db, s["u"].id, t.id)
+    ledger.unassign_transaction(db, s["u"].id, back.id)
+    assert loans.list_registered(db, s["u"].id)[0].paid == 0
+    ledger.unassign_transaction(db, s["u"].id, t.id)
+    assert loans.list_registered(db, s["u"].id) == []
+
+
+def test_resorting_a_spend_as_a_loan(db, setup):
+    s = setup
+    t, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 50_000, Direction.debit, T0, counterparty="Hassan")
+    ledger.assign_transaction(db, s["u"].id, t.id, Intent.purchase, s["food"].id)
+    loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.lend, pot_id=s["food"].id)
+    db.refresh(t)
+    assert t.intent == Intent.loan_given and len(loans.list_registered(db, s["u"].id)) == 1
+    assert ledger.balances(db, s["u"].id).total_accounts == ledger.balances(db, s["u"].id).total_pots
+
+
+def test_api_loans_only_through_the_loan_route(client):
+    h = signup(client)
+    a = client.post("/accounts", json={"name": "NayaPay", "kind": "wallet", "opening_balance": "1000"}, headers=h).json()
+    pot = client.post("/pots", json={"name": "Food"}, headers=h).json()
+    t = client.post("/transactions", json={"account_id": a["id"], "amount": "500", "direction": "debit",
+                                           "occurred_at": "2026-11-14T12:00:00+05:00", "counterparty": "Hassan"},
+                    headers=h).json()["transaction"]
+    r = client.post(f"/transactions/{t['id']}/assign", json={"intent": "loan_given", "pot_id": pot["id"]}, headers=h)
+    assert r.status_code == 422
+    r = client.post(f"/transactions/{t['id']}/loan", json={"action": "lend", "pot_id": pot["id"],
+                                                            "due_at": "2026-12-01T00:00:00"}, headers=h)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["transaction"]["intent"] == "loan_given" and body["loan"]["person"] == "Hassan"
+    assert body["loan"]["transaction_id"] == t["id"] and body["loan"]["outstanding"] == "500.00"
+    assert client.get("/loans", headers=h).json()["owed_to_me"] == "500.00"
+    assert client.get("/loans/from-transactions", headers=h).json() == []
+
+
+# ---------------------------------------------------------------- repayment guesses (REQ-LON-10) and older loans
+from app.services import suggest  # noqa: E402
+
+
+def test_money_back_from_the_same_person_is_guessed_as_repayment(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 330_000, Direction.debit, T0, counterparty="Hassan Raza")
+    lent = loans.sort_as_loan(db, s["u"].id, out.id, action=LoanAction.lend, pot_id=s["food"].id)
+    back, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 330_000, Direction.credit,
+                                        T0 + timedelta(days=3), counterparty="HASSAN RAZA")
+    other, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 330_000, Direction.credit,
+                                         T0 + timedelta(days=3), counterparty="Bilal")
+    sug = {x.transaction_id: x for x in suggest.suggest_pending(db, s["u"].id)}
+    g = sug[back.id]
+    assert (g.loan_id, g.loan_action, g.intent, g.pot_id) == (lent.loan.id, "repay", Intent.loan_repayment, s["food"].id)
+    assert "loan" in g.flags and "in full" in g.explanation and g.confidence > 0.8
+    assert other.id not in sug or sug[other.id].loan_id is None   # different person: no guess
+    db.refresh(back)
+    assert back.intent is None   # a guess never sorts anything by itself (REQ-LON-03)
+
+
+def test_partial_repayment_is_guessed_but_too_much_is_not(db, setup):
+    s = setup
+    loans.create_loan(db, s["u"].id, direction=LoanDirection.lent, person="Hassan", principal=100_000, started_at=T0)
+    part, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 40_000, Direction.credit, T0, counterparty="Hassan")
+    more, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 150_000, Direction.credit, T0, counterparty="Hassan")
+    sug = {x.transaction_id: x for x in suggest.suggest_pending(db, s["u"].id)}
+    assert sug[part.id].loan_id is not None and "leave Rs 600" in sug[part.id].explanation
+    assert more.id not in sug or sug[more.id].loan_id is None
+
+
+def test_paying_back_what_you_borrowed_is_guessed_too(db, setup):
+    s = setup
+    b = loans.create_loan(db, s["u"].id, direction=LoanDirection.borrowed, person="Ali", principal=50_000, started_at=T0)
+    t, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 50_000, Direction.debit, T0, counterparty="ALI")
+    g = {x.transaction_id: x for x in suggest.suggest_pending(db, s["u"].id)}[t.id]
+    assert g.loan_id == b.loan.id and g.intent == Intent.loan_given
+
+
+def test_older_loan_transactions_become_real_loans(db, setup):
+    s = setup
+    gave, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 330_000, Direction.debit, T0, counterparty="Hassan")
+    back, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 100_000, Direction.credit, T0 + timedelta(days=1), counterparty="Hassan")
+    stray, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 5_000, Direction.credit, T0, counterparty="Zain")
+    ledger.assign_transaction(db, s["u"].id, gave.id, Intent.loan_given, s["food"].id)   # sorted the old way
+    for t in (back, stray):
+        ledger.assign_transaction(db, s["u"].id, t.id, Intent.loan_repayment, s["food"].id)
+    assert loans.adopt_sorted_loans(db, s["u"].id) == (1, 1, 1)
+    [v] = loans.list_registered(db, s["u"].id)
+    assert (v.loan.person, v.loan.principal, v.paid, v.loan.transaction_id) == ("Hassan", 330_000, 100_000, gave.id)
+    assert [b.name for b in loans.balances(db, s["u"].id)] == ["Zain"]   # only the one that fitted nowhere
+    assert loans.adopt_sorted_loans(db, s["u"].id) == (0, 0, 1)          # running again changes nothing

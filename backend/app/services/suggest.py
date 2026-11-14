@@ -36,6 +36,8 @@ class Suggestion:
     confidence: float  # 0..1, share of matching history that agrees
     provider: str
     flags: list[str] = field(default_factory=list)  # reasons the UI must ask before applying
+    loan_id: int | None = None       # a loan this probably repays (REQ-LON-10)
+    loan_action: str | None = None   # "repay" when loan_id is set
 
 
 class Suggester(Protocol):
@@ -213,7 +215,11 @@ def suggest_pending(db: Session, user_id: int, suggester: Suggester | None = Non
     ids = {h.id for h in history}
     pots = {p.id: p for p in db.scalars(select(Pot).where(Pot.user_id == user_id))}
     out = []
+    open_loans = _open_loans(db, user_id)
     for t in pending:
+        if (ls := loan_repayment_guess(t, open_loans)) is not None:
+            out.append(ls)
+            continue
         try:
             s = suggester.suggest(t, history, pots)
         except Exception:  # noqa: BLE001 - a broken model must never block review (REQ-SUG-03)
@@ -221,3 +227,50 @@ def suggest_pending(db: Session, user_id: int, suggester: Suggester | None = Non
         if s is not None and (s := validate(s, t, ids, pots)) is not None:
             out.append(s)
     return out
+
+
+
+# ---------------------------------------------------------------- loan repayment guesses (REQ-LON-10)
+def _words(name: str | None) -> set[str]:
+    return {w for w in "".join(c if c.isalnum() else " " for c in (name or "").casefold()).split() if len(w) > 1}
+
+
+def _open_loans(db: Session, user_id: int):
+    from app.models import Loan
+    loans = []
+    for x in db.scalars(select(Loan).where(Loan.user_id == user_id).order_by(Loan.started_at)):
+        owed = x.principal - sum(p.amount for p in x.payments)
+        if owed > 0:
+            loans.append((x, owed))
+    return loans
+
+
+def _same_person(loan, txn: Transaction) -> bool:
+    if loan.counterparty_id and txn.counterparty_id:
+        return loan.counterparty_id == txn.counterparty_id
+    a, b = _words(loan.person), _words(txn.counterparty)
+    return bool(a and b) and (a <= b or b <= a)
+
+
+def loan_repayment_guess(txn: Transaction, open_loans) -> Suggestion | None:
+    """Money in from someone you lent to, or money out to someone you lent from, is probably a repayment.
+
+    Only a suggestion: it is flagged as a loan, so the user always confirms it (REQ-LON-03, REQ-SUG-05).
+    The loan with exactly the amount still owed wins; otherwise the oldest one the amount fits into.
+    """
+    from app.models import LoanDirection
+    want = LoanDirection.lent if txn.direction == Direction.credit else LoanDirection.borrowed
+    amount = txn.amount - (txn.fee or 0)
+    fits = [(x, owed) for x, owed in open_loans if x.direction == want and _same_person(x, txn) and amount <= owed]
+    if not fits:
+        return None
+    exact = [(x, owed) for x, owed in fits if owed == amount]
+    loan, owed = (exact or fits)[0]
+    rs = lambda p: f"Rs {p / 100:,.0f}" if p % 100 == 0 else f"Rs {p / 100:,.2f}"  # noqa: E731
+    who = "owes you" if want == LoanDirection.lent else "you owe"
+    explanation = (f"{loan.person} {who} {rs(owed)}" if want == LoanDirection.lent else f"You owe {loan.person} {rs(owed)}")
+    explanation += "; this pays it off in full." if exact else f"; this would leave {rs(owed - amount)}."
+    return Suggestion(
+        transaction_id=txn.id, intent=Intent.loan_repayment if txn.direction == Direction.credit else Intent.loan_given,
+        pot_id=loan.pot_id, explanation=explanation, evidence_ids=[loan.transaction_id] if loan.transaction_id else [],
+        confidence=0.9 if exact else 0.6, provider="loans", flags=["loan"], loan_id=loan.id, loan_action="repay")
