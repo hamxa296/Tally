@@ -194,6 +194,7 @@ module.exports.features = [
       'User marks a payment as Loan given → cash decreases and a receivable for that person appears.',
       'User records "borrowed PKR 3,000 from Ali, kept in Mess" → Loans shows You owe PKR 3,000; the Mess pot shows PKR 3,000 owed and the rest as the user\'s own.',
       'User records a PKR 1,000 repayment, or links the payment transaction → the amount owed drops to PKR 2,000.',
+      'User sorts PKR 3,300 sent to Hassan as Loan → I lent it → the loan appears on the Loans page. Later PKR 3,300 arrives from Hassan → Review suggests "repayment of Hassan\'s loan, pays it off in full"; the user confirms and the loan is settled.',
     ],
     reqs: [
       ['Recording a loan given shall reduce the paying account and pot and create a receivable for the named person.', 'SCP F10; FSR A.1'],
@@ -204,6 +205,8 @@ module.exports.features = [
       ['A repayment shall be typed in or linked to one transaction going the right way (money out for a borrowed loan, money in for a lent loan). It shall not exceed the amount still owed, a transaction shall count towards at most one repayment, and no repayment is ever linked automatically (REQ-LON-03).', 'SCL SC-06; SCP X4'],
       ['For a borrowed loan kept in a pot, the pot shall show the amount still owed and its balance minus that amount.', 'SCL SC-06'],
       ['A loan amount shall not be reduced below what has been repaid; deleting a loan deletes its repayments, and deleting the user\'s data (REQ-AUTH-05) deletes all loans.', 'SCL SC-06; SCL SC-02'],
+      ['Sorting a transaction as a loan shall ask which kind it is: money out is a loan the user gave or a repayment of money they borrowed; money in is money they borrowed or a repayment of money they lent. A new loan asks who (default: the payee) and an optional due date; a repayment asks which open loan. The transaction and the loan register shall be updated in one step, so every loan-sorted transaction is on the Loans page; un-sorting it undoes the loan or repayment. Loan transactions sorted before this requirement shall be added to the register when the user asks.', 'SCL SC-06'],
+      ['When money arrives from a person the user lent to, or goes to a person the user borrowed from, and the amount is no more than what is still owed, the system shall suggest it as a repayment of that loan, preferring the loan whose amount owed equals the payment. The suggestion is flagged as a loan and applied only when the user confirms it (REQ-LON-03).', 'SCL SC-06; SCP X4'],
     ],
   },
   {
