@@ -236,3 +236,77 @@ test('bills and limits show up in the afford check and on Home', async ({ page }
   await expect(page.getByText('Over your monthly Mess limit')).toBeVisible();
   await expect(page.getByText('Bills due this week')).toBeVisible();
 });
+
+/** Calls the API as the signed-in user (setup only; the behaviour under test is driven through the UI). */
+async function apiAs(page: Page, method: string, path: string, body?: unknown) {
+  return page.evaluate(async ([m, p, b]) => {
+    const base = 'http://127.0.0.1:8000';
+    const r = await fetch(base + p, { method: m as string, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('tally.token')}` }, body: b ? JSON.stringify(b) : undefined });
+    return r.json();
+  }, [method, path, body] as const);
+}
+
+test('a transfer between own accounts asks which pots moved (REQ-TRF-04)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  const accounts = await apiAs(page, 'GET', '/accounts');
+  const meezan = accounts[0].id;
+  const naya = (await apiAs(page, 'POST', '/accounts', { name: 'NayaPay', kind: 'wallet' })).id;
+  const pots = await apiAs(page, 'GET', '/pots');
+  const mess = pots.find((p: { name: string }) => p.name === 'Mess').id;
+  await apiAs(page, 'PATCH', `/pots/${mess}`, { account_id: meezan });
+  await apiAs(page, 'POST', '/pots', { name: 'Food', account_id: naya });
+  const when = new Date().toISOString();
+  await apiAs(page, 'POST', '/transactions', { account_id: meezan, amount: '2000', direction: 'debit', occurred_at: when, counterparty: 'Me' });
+  await apiAs(page, 'POST', '/transactions', { account_id: naya, amount: '2000', direction: 'credit', occurred_at: when, counterparty: 'Me' });
+
+  // Pots page groups pots by the account they are kept in
+  await page.goto('/pots');
+  await expect(page.getByRole('heading', { name: /Meezan/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /NayaPay/ })).toBeVisible();
+
+  // sort both sides as own transfer, then the pot question appears with a guess
+  await page.goto('/review');
+  const sides = page.getByRole('article', { name: 'Me PKR 2,000' });
+  for (const left of [1, 0]) {
+    const card = sides.first();
+    await card.getByRole('button', { name: 'Own transfer' }).click();
+    await card.getByRole('button', { name: 'Apply once' }).click();
+    await expect(sides).toHaveCount(left);
+  }
+  const transfer = page.getByRole('article', { name: /Transfer PKR 2,000 from Meezan.* to NayaPay/ });
+  await expect(transfer).toBeVisible();
+  await expect(transfer.getByLabel(/From Meezan/)).toHaveValue(String(mess));
+  await transfer.getByRole('button', { name: 'Move pots' }).click();
+  await expect(page.getByText(/Moved PKR 2,000: Mess → Food/)).toBeVisible();
+
+  await page.goto('/pots');
+  const food = page.locator('article', { hasText: 'Food' });
+  await expect(food.getByText('PKR 2,000')).toBeVisible();
+});
+
+test('loans: register what you borrowed and see it owed out of the pot (REQ-LON-06..09)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Mess has 5,000
+  await page.goto('/loans');
+  await page.getByRole('button', { name: 'New loan' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Borrowed from').fill('Ali');
+  await d.getByLabel('Amount (PKR)').fill('3000');
+  await pick(d.getByLabel(/Money kept in pot/), 'Mess');
+  await d.getByRole('button', { name: 'Add loan' }).click();
+  await expect(page.getByText('Recorded: you owe Ali PKR 3,000')).toBeVisible();
+  await expect(page.getByText('PKR 3,000').first()).toBeVisible();
+
+  await page.goto('/pots');
+  const mess = page.locator('article', { hasText: 'Mess' });
+  await expect(mess.getByText('PKR 3,000 owed')).toBeVisible();
+  await expect(mess.getByText('PKR 2,000')).toBeVisible();
+
+  await page.goto('/loans');
+  await page.getByRole('button', { name: /Ali/ }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('1000');
+  await d.getByRole('button', { name: 'Record repayment' }).click();
+  await expect(page.getByText('Repayment recorded')).toBeVisible();
+  await expect(page.getByText('PKR 1,000 of PKR 3,000 back')).toBeVisible();
+});
