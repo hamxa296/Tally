@@ -269,15 +269,15 @@ test('a transfer between own accounts asks which pots moved (REQ-CPY-06)', async
   await expect(page.getByRole('heading', { name: /Meezan/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /NayaPay/ })).toBeVisible();
 
-  // sort both sides as own transfer, then the pot question appears with a guess
+  // a transfer needs both sides (REQ-CPY-09): choosing the other account links the money-in already there
   await page.goto('/review');
   const sides = page.getByRole('article', { name: 'Me PKR 2,000' });
-  for (const left of [1, 0]) {
-    const card = sides.first();
-    await card.getByRole('button', { name: 'Own transfer' }).click();
-    await card.getByRole('button', { name: 'Apply once' }).click();
-    await expect(sides).toHaveCount(left);
-  }
+  const card = sides.first();
+  await card.getByRole('button', { name: 'Own transfer' }).click();
+  await expect(card.getByRole('button', { name: 'Choose the other account' })).toBeDisabled();
+  await pick(card.getByLabel(/Which account did it (go to|come from)\?/), 'NayaPay|Meezan');
+  await card.getByRole('button', { name: 'Record transfer' }).click();
+  await expect(sides).toHaveCount(0);
   const transfer = page.getByRole('article', { name: /Transfer PKR 2,000 from Meezan.* to NayaPay/ });
   await expect(transfer).toBeVisible();
   await expect(transfer.getByLabel(/From Meezan/)).toHaveValue(String(mess));
@@ -343,4 +343,21 @@ test('sorting as a loan asks for details, and the repayment is guessed (REQ-LON-
 
   await page.goto('/loans');
   await expect(page.getByText('Settled')).toBeVisible();
+});
+
+test('a transfer with no alert from the other account adds that side (REQ-CPY-09)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000
+  const [meezan] = await apiAs(page, 'GET', '/accounts');
+  await apiAs(page, 'POST', '/accounts', { name: 'NayaPay', kind: 'wallet' });
+  await apiAs(page, 'POST', '/transactions', { account_id: meezan.id, amount: '3000', direction: 'debit', occurred_at: new Date().toISOString(), counterparty: 'H.ARIF' });
+  await page.goto('/review');
+  const card = page.getByRole('article', { name: 'H.ARIF PKR 3,000' });
+  await card.getByRole('button', { name: 'Own transfer' }).click();
+  await pick(card.getByLabel('Which account did it go to?'), 'NayaPay');
+  await card.getByRole('button', { name: 'Record transfer' }).click();
+  await expect(page.getByText('Transfer recorded with NayaPay')).toBeVisible();
+  await page.goto('/accounts');
+  await expect(page.getByText('PKR 3,000').first()).toBeVisible();   // NayaPay now holds the money
+  await expect(page.getByText('PKR 17,000').first()).toBeVisible();  // and Meezan is down by it
 });
