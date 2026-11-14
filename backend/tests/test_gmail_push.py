@@ -187,3 +187,17 @@ def test_renew_needs_the_cron_secret(client):
 def test_routes_hidden_when_push_is_not_configured(client):
     app.dependency_overrides[get_settings] = lambda: Settings(cron_secret="c" * 32)
     assert client.get("/internal/gmail/connect", follow_redirects=False).status_code == 404
+
+
+def test_renew_if_due_renews_once_a_day(db, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    monkeypatch.setattr(gmail_push, "_http", fake_google()[0])
+    assert gmail_push.renew_if_due(db, S) is False          # nothing connected yet
+    link = gmail_push.connect(db, S, "code", "https://x/cb")  # fresh watch: ~7 days left
+    assert gmail_push.renew_if_due(db, S) is False
+    link.watch_expires_at = datetime.now(timezone.utc) + timedelta(days=5)
+    db.commit()
+    http, calls = fake_google()
+    monkeypatch.setattr(gmail_push, "_http", http)
+    assert gmail_push.renew_if_due(db, S) is True and calls[-1].endswith("/watch")
+    assert gmail_push.renew_if_due(db, Settings()) is False   # push not configured: never touches Google

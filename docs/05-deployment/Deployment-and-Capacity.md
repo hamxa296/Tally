@@ -169,8 +169,9 @@ All of this is done **signed in as the Tally inbox account**, so it owns the Clo
    `TALLY_GMAIL_PUSH_ACCOUNT=tally-push@<project-id>.iam.gserviceaccount.com`. Redeploy.
 8. Open `https://<backend>/internal/gmail/connect`, sign in as the inbox account and allow. Any other account
    is refused. The page says "Instant alerts are on".
-9. cron-job.org: add a daily job, POST `https://<backend>/internal/gmail/renew` with the `X-Cron-Secret`
-   header (Gmail's watch lapses after 7 days). Keep the 5-minute poll job as a fallback.
+9. Nothing else to schedule: the existing 5-minute poll job renews Gmail's watch once a day (it lapses after
+   7 days) and stays on as the fallback if push ever stops. `POST /internal/gmail/renew` (with `X-Cron-Secret`)
+   renews on demand.
 
 How it is secured: the push endpoint runs only for requests carrying a Google-signed OIDC token for the
 `tally-push` service account and our audience; it ignores the notification body and just runs the same IMAP

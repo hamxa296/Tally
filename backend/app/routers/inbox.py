@@ -1,5 +1,6 @@
 """SC-05 routes: the user's forwarding address, and the scheduler hook that polls the inbox."""
 import hmac
+import logging
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
@@ -9,9 +10,10 @@ from app.db import SessionLocal, get_db
 from app.deps import current_user
 from app.models import User
 from app.schemas import _utc
-from app.services import mailbox
+from app.services import gmail_push, mailbox
 
 router = APIRouter()
+log = logging.getLogger("tally.inbox")
 
 
 def _out(fwd, settings: Settings) -> dict:
@@ -51,4 +53,15 @@ def poll_inbox(x_cron_secret: str = Header(default=""), settings: Settings = Dep
     if not settings.imap_password:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Inbox polling is not configured")
     res = mailbox.poll(settings, SessionLocal)
-    return {"fetched": res.fetched, "outcomes": dict(res.outcomes)}
+    out = {"fetched": res.fetched, "outcomes": dict(res.outcomes)}
+    if gmail_push.configured(settings):  # keep Gmail push alive: its watch lapses after 7 days
+        db = SessionLocal()
+        try:
+            out["push_renewed"] = gmail_push.renew_if_due(db, settings)
+        except Exception as exc:  # noqa: BLE001 - polling must keep working even if Google is down
+            db.rollback()
+            log.warning("gmail watch renewal failed: %s", exc)
+            out["push_renewed"] = False
+        finally:
+            db.close()
+    return out

@@ -8,7 +8,8 @@ Flow:
   3. The push handler checks that Google signed the request as our Pub/Sub service account, then
      runs the ordinary IMAP poll. The notification body (address + historyId) is not used at all,
      so nothing in it can change what is processed.
-  4. Gmail's watch lapses after 7 days, so the scheduler calls /internal/gmail/renew once a day.
+  4. Gmail's watch lapses after 7 days, so the scheduled poll renews it once a day (renew_if_due);
+     /internal/gmail/renew does the same on demand.
 
 The IMAP poller on a schedule stays on as the fallback: if push breaks, alerts are only slower.
 Only the standard library is used for the HTTP calls.
@@ -20,7 +21,7 @@ import json
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import jwt
 from cryptography.fernet import Fernet, InvalidToken
@@ -148,6 +149,27 @@ def renew(db: Session, s: Settings) -> GmailLink:
     link.watch_expires_at = _watch(s, _access_token(s, decrypt(s, link.refresh_token_enc)))
     db.commit()
     return link
+
+
+RENEW_EVERY = timedelta(days=1)
+WATCH_DAYS = timedelta(days=7)
+
+
+def renew_if_due(db: Session, s: Settings) -> bool:
+    """Called on every scheduled poll: renews Gmail's watch once a day. Errors never break the poll."""
+    if not configured(s):
+        return False
+    link = db.get(GmailLink, 1)
+    if link is None:
+        return False
+    now = datetime.now(timezone.utc)
+    exp = link.watch_expires_at
+    if exp is not None and exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp is not None and exp - now > WATCH_DAYS - RENEW_EVERY:
+        return False
+    renew(db, s)
+    return True
 
 
 # --- verifying Pub/Sub's push request --------------------------------------------------------------
