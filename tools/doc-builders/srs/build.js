@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 1.5', { align: AlignmentType.CENTER }),
+  p('Version 1.6', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -94,6 +94,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Redrew all analysis models in UML following the course conventions, as editable draw.io sources: use case diagram with include and extend relationships, class diagram (replaces the ER diagram), three sequence diagrams, two communication diagrams, a state diagram and two activity diagrams with swimlanes. Rewrote Appendix G as fully dressed use cases (UC-01 to UC-14) matching the use case diagram. Updated the state model in B.2 to match the state diagram. Added wireframes of six main screens to 3.1 (Figures 3.1 and 3.2).', '1.3'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '13 November 2026', 'Applied SC-05: alerts arrive in a shared Gmail inbox read over IMAP instead of a Cloudflare Email Worker; backend hosted on Vercel with PostgreSQL on Neon or Supabase. Updated 2.1, 2.4 to 2.7, 3.3, 3.4, 4.3 (REQ-ING-03 to -06, new REQ-ING-12), NFR-PRF-02, NFR-SEC-04, 6.1, UC-05, UC-06, SD-01 and AD-01. Closed TBD-1 and TBD-6; narrowed TBD-3.', '1.4'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '14 November 2026', 'Applied SC-06 and SC-07, raised by a team member from the first live use of the app (not from interviews, which are still pending under TBD-5). SC-06: pots can be kept in a home account (new REQ-LED-12); a transfer between own accounts asks which pots moved (REQ-LED-06 superseded; new REQ-CPY-06 to -08); a loan register for money borrowed and lent with repayments and the amount owed shown on its pot; sorting a transaction as a loan asks for its details and records it on the register; repayments are suggested from open loans (4.12 raised to Should; new REQ-LON-04 to -10). SC-07: alerts arrive within seconds through Gmail push, with the scheduler as fallback (new REQ-ING-13; NFR-PRF-02 updated). Traceability matrix brought up to date with the built system. Closed TBD-3 for Meezan Bank and NayaPay.', '1.5'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Revised SC-06 after a transfer was sorted with one side only because the receiving wallet sent no alert, leaving that account short: an own transfer now always has both sides (REQ-CPY-08 reworded; new REQ-CPY-09 and -10). Raised from a team member\'s live use, not from interviews.', '1.6'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -128,7 +129,7 @@ C.push(
     ['Source code', 'Meaning'],
     ['SCP <sec>', 'Project Scope Document v1.0, section, feature (F), objective (O) or exclusion (X) cited'],
     ['FSR <sec>', 'Feasibility Report v1.2, section or risk (R) cited'],
-    ['SCL SC-xx', 'Scope Change Log v1.3, change request cited'],
+    ['SCL SC-xx', 'Scope Change Log v1.4, change request cited'],
     ['CMP-01..03', 'Competitor analysis: Goodbudget, Actual Budget, Splitwise documentation'],
     ['DOC-01..03', 'Document analysis of redacted Meezan Bank, NayaPay and Askari Bank alert emails (Appendix F)'],
     ['INT-xx', 'Interviews with target student users'],
@@ -154,7 +155,7 @@ C.push(
   ...[
     '[1] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Feasibility Report: Tally," v1.2, FCSE, GIKI, 11 Oct. 2026.',
     '[2] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Project Scope Document: Tally," v1.0, FCSE, GIKI, 25 Oct. 2026.',
-    '[3] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Scope Change Log: Tally," v1.3, FCSE, GIKI, 14 Nov. 2026.',
+    '[3] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Scope Change Log: Tally," v1.4, FCSE, GIKI, 15 Nov. 2026.',
     '[4] Goodbudget, "Using Accounts." [Online]. Available: https://goodbudget.com/help/using-accounts/',
     '[5] Actual Budget, "Transaction Rules." [Online]. Available: https://actualbudget.org/docs/tour/rules/',
     '[6] Splitwise, "How do I use Splitwise?" [Online]. Available: https://kb.splitwise.com/getting-started/how-do-i-use-splitwise',
@@ -514,7 +515,7 @@ C.push(
     ['Code', 'Technique', 'Description', 'Status'],
     ['SCP', 'Document analysis', 'Project Scope Document v1.0 [2]', 'Complete'],
     ['FSR', 'Document analysis', 'Feasibility Report v1.2 [1]', 'Complete'],
-    ['SCL', 'Change control', 'Scope Change Log v1.3 [3] (SC-01 to SC-07). SC-06 and SC-07 come from a team member\'s live use of the deployed app on 13 and 14 Nov 2026.', 'SC-01 approved; SC-02 to SC-07 proposed'],
+    ['SCL', 'Change control', 'Scope Change Log v1.4 [3] (SC-01 to SC-07). SC-06 and SC-07 come from a team member\'s live use of the deployed app on 13 to 15 Nov 2026.', 'SC-01 approved; SC-02 to SC-07 proposed'],
     ['CMP-01', 'Competitor analysis', 'Goodbudget accounts and envelopes [4]', 'Complete'],
     ['CMP-02', 'Competitor analysis', 'Actual Budget transaction rules [5]', 'Complete'],
     ['CMP-03', 'Competitor analysis', 'Splitwise shared expenses and settlement [6]', 'Complete'],
@@ -604,5 +605,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v1.5.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v1.6.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
