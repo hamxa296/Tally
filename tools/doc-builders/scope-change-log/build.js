@@ -85,6 +85,7 @@ children.push(
     ['1.0', '12 November 2026', 'Initial change log created. Records SC-01 (carried over from the Scope Document) and proposes SC-02 (hosted split deployment) and SC-03 (automatic email ingestion for Meezan Bank and NayaPay alerts).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.1', '12 November 2026', 'Added SC-04 (Askari Bank as a third alert source; counterparties and own-transfer detection) following the alert email analysis.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.2', '13 November 2026', 'Added SC-05 (alerts received in a shared Gmail inbox instead of a Cloudflare Email Worker; backend on Vercel). Updates the hosting in SC-02 and the inbound handler in SC-03, and removes the domain cost.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.3', '14 November 2026', 'Added SC-06 (pots kept in a home account, pot moves on own transfers, registered loans) and SC-07 (near-instant alerts through Gmail push notifications), both raised from the team\'s first live use of the deployed app.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
   ]),
 );
 
@@ -126,6 +127,8 @@ children.push(
     ['SC-03', 'Automatic email ingestion via forwarding', 'Scope 4.2 (F2), 4.3 (X1), 4.4, 7, 8.2; Feasibility 4.1', '12 Nov 2026', 'Proposed'],
     ['SC-04', 'Askari Bank source; counterparties and own-transfer detection', 'Scope 4.2 (F2, "one or two sources"), 4.4', '12 Nov 2026', 'Proposed'],
     ['SC-05', 'Shared Gmail inbox for alerts; backend on Vercel', 'SC-02 (backend host); SC-03 (inbound handler, cost)', '13 Nov 2026', 'Proposed'],
+    ['SC-06', 'Pots kept in accounts; pot moves on own transfers; registered loans', 'Scope 4.2 (F1, F10); SRS REQ-LED-06, 4.12', '14 Nov 2026', 'Proposed'],
+    ['SC-07', 'Near-instant alerts through Gmail push notifications', 'SC-05 (5-minute polling); SRS NFR-PRF-02', '14 Nov 2026', 'Proposed'],
   ]),
 );
 
@@ -217,17 +220,52 @@ children.push(
   ]),
 );
 
+// SC-06
+children.push(
+  h2('SC-06: Pots Kept in Accounts, Pot Moves on Own Transfers, and Registered Loans'),
+  crTable([
+    ['Requested by', 'Hamza Arif (team member), from live use of the deployed app'],
+    ['Date', '14 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Source', 'Feedback from the first real use of Tally with real Meezan, NayaPay and Askari alerts (13 to 14 November 2026). It is a team member\'s own requirement, not an interview or survey result; the planned interviews (TBD-5) will be asked about it and their answers recorded separately.'],
+    ['Description', '1. Home account for pots. Each spending pot can be marked as kept in one bank account (for example, Mess and a roommate\'s funds kept in Meezan). The Pots page groups pots by account and shows any money in an account that no pot claims. System pots (Pending, Unallocated) have no home account.\n2. Pot moves on own transfers. When a transfer between two of the user\'s accounts is recognised, and either account holds pots, the user is asked which pot the money left and which pot it joined. Tally pre-fills its best guess (the pots used the last time money moved between the same accounts, otherwise the sending account\'s pot that covers the amount and the receiving account\'s largest pot). The user can confirm, change, split the amount across pots, say that no pot changed, or undo.\n3. Registered loans. A Loans page lets the user record money borrowed (they owe) and money lent (owed to them): person, amount, date, optional due date and optional pot. Repayments are typed in or linked to a real transaction going the right way. For a borrowed loan kept in a pot, the pot shows how much of it is owed and how much is the user\'s own.'],
+    ['Rationale', 'With money spread over several accounts, users think of each account as holding particular pots. Treating own transfers as pot-neutral (SRS REQ-LED-06) left pots out of step with where the money actually was. Loans recorded only by sorting transactions could not represent money borrowed before using Tally, and gave no view of what the user owes.'],
+    ['Supersedes', '• SRS REQ-LED-06: an own transfer still never changes the combined balance, but pot balances may now change through the pot move the user confirms.\n• SRS 4.12 (F10, Could): extended from loans given only to borrowed and lent loans with a register and repayments; priority raised to Should because it is built and in use.'],
+    ['Safeguards', '• Pot moves change no account balance and keep the ledger invariant (REQ-LED-04).\n• A pot move must take money from a pot kept in the sending account and put it in a pot kept in the receiving account; protected pots still need confirmation.\n• A repayment is never linked to a loan automatically (REQ-LON-03 still holds), cannot exceed what is owed, and one transaction can repay only one loan.'],
+    ['Effort impact', 'About 8 to 10 person-hours (data model and migration, ledger operations, API, three screens); implemented with 25 backend tests and 2 end-to-end tests.'],
+    ['Cost impact', 'PKR 0.'],
+    ['Risks', '• A wrong pre-filled guess could be confirmed without reading. Mitigation: nothing moves until the user confirms, and every move can be undone.\n• Users who keep pots without home accounts see no change.'],
+  ]),
+);
+
+// SC-07
+children.push(
+  h2('SC-07: Near-Instant Alerts through Gmail Push Notifications'),
+  crTable([
+    ['Requested by', 'Hamza Arif (team member), from live use of the deployed app'],
+    ['Date', '14 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Description', 'Gmail\'s watch API publishes a notification to a Google Cloud Pub/Sub topic whenever the Tally inbox changes. Pub/Sub pushes it to the backend, which runs the same inbox read as the scheduler. Alerts reach Tally within seconds instead of within 5 minutes. The 5-minute scheduler stays on as a fallback and renews Gmail\'s watch once a day (a watch lapses after 7 days).'],
+    ['Rationale', 'Users expect a payment to appear while they still remember it; a delay of up to 5 minutes made Tally feel broken during the first live test.'],
+    ['Security', '• The push endpoint acts only on requests signed by Google (OIDC token) for the project\'s own Pub/Sub service account and audience; anything else is refused. The notification body is ignored.\n• The inbox account grants only the gmail.metadata scope, which can start notifications and read the inbox address but not message content. Any other Google account is refused at sign-in. The refresh token is stored encrypted.\n• A message read by two overlapping runs is processed once: each run first claims the message by its SHA-256 digest (no content stored, kept 3 days).'],
+    ['Supersedes', '• SC-05 risk "Alerts are delayed by up to 5 minutes" and SRS NFR-PRF-02 (6 minutes): seconds with push, 6 minutes on fallback.'],
+    ['Effort impact', 'About 4 to 5 person-hours; implemented with 24 automated tests. Verified live on 14 November 2026: a NayaPay alert was posted 5 seconds after the payment.'],
+    ['Cost impact', 'PKR 0. Gmail API and Pub/Sub free tier (10 GB a month; one notification is under 1 KB). No billing account was needed.'],
+    ['Risks', '• The Google sign-in screen warns that the app is unverified, because gmail.metadata is a restricted scope. Only the project\'s own inbox account ever signs in, so this affects the team, not users.\n• If Google stops sending notifications, alerts fall back to the 5-minute scheduler.'],
+  ]),
+);
+
 // ---------- 4. Cumulative impact ----------
 children.push(
   h1('4. Cumulative Impact Assessment'),
   table([2600, 2200, 2200, W - 7000], [
     ['Resource', 'Baseline', 'Proposed Changes', 'Position'],
-    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6', '28 to 41 hours against a 20-hour contingency'],
-    ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
+    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 8 to 10\nSC-07: 4 to 5', '40 to 56 hours against a 20-hour contingency'],
+    ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; SC-07 uses free tiers; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
     ['Feature freeze', 'End of Week 4', 'No change', 'Unchanged'],
   ]),
   p(''),
-  p('At the upper estimate, the changes exceed the 20-hour contingency. In line with the de-scoping rule in Scope [2] Section 11, the team will drop F11 (recurring-pattern suggestions) first and then F10 (personal loans and repayments) if progress slips. Core budgeting, ledger testing and the LLM-versus-ML evaluation are protected.'),
+  p('The changes exceed the 20-hour contingency. In line with the de-scoping rule in Scope [2] Section 11, the team will drop F11 (recurring-pattern suggestions) first if progress slips. F10 (personal loans) is now built and in use (SC-06), so it is no longer a candidate for dropping. Core budgeting, ledger testing and the LLM-versus-ML evaluation are protected.'),
 );
 
 // ---------- 5. Approval ----------
