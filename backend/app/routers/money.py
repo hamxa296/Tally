@@ -11,7 +11,7 @@ from app.schemas import (
     AccountIn, AccountOut, EntryOut, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
     SpendPreviewOut, SummaryOut, TransferIn,
 )
-from app.services import budget, ledger
+from app.services import budget, ledger, loans
 from app.routers.budget import commitment_out, limit_out
 
 router = APIRouter(tags=["money"])
@@ -38,26 +38,30 @@ def create_account(body: AccountIn, user: User = Depends(current_user), db: Sess
                       balance=to_pkr(to_paisa(body.opening_balance)))
 
 
-def _pot_out(p: Pot, bal: int) -> PotOut:
-    return PotOut(id=p.id, name=p.name, kind=p.kind, protected=p.protected, archived=p.archived, balance=to_pkr(bal))
+def _pot_out(p: Pot, bal: int, owed: int = 0) -> PotOut:
+    return PotOut(id=p.id, name=p.name, kind=p.kind, protected=p.protected, archived=p.archived, balance=to_pkr(bal),
+                  account_id=p.account_id, owed=to_pkr(owed), free=to_pkr(bal - owed))
 
 
 @router.get("/pots", response_model=list[PotOut])
 def list_pots(user: User = Depends(current_user), db: Session = Depends(get_db)):
     b = ledger.balances(db, user.id)
     rows = db.scalars(select(Pot).where(Pot.user_id == user.id).order_by(Pot.id))
-    return [_pot_out(p, b.pots.get(p.id, 0)) for p in rows]
+    owed = loans.owed_by_pot(db, user.id)
+    return [_pot_out(p, b.pots.get(p.id, 0), owed.get(p.id, 0)) for p in rows]
 
 
 @router.post("/pots", response_model=PotOut, status_code=201)
 def create_pot(body: PotIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return _pot_out(ledger.create_pot(db, user.id, body.name, body.protected), 0)
+    return _pot_out(ledger.create_pot(db, user.id, body.name, body.protected, body.account_id), 0)
 
 
 @router.patch("/pots/{pot_id}", response_model=PotOut)
 def update_pot(pot_id: int, body: PotPatch, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    p = ledger.update_pot(db, user.id, pot_id, name=body.name, protected=body.protected, archived=body.archived)
-    return _pot_out(p, ledger.balances(db, user.id).pots.get(p.id, 0))
+    extra = {"account_id": body.account_id} if "account_id" in body.model_fields_set else {}
+    p = ledger.update_pot(db, user.id, pot_id, name=body.name, protected=body.protected, archived=body.archived,
+                          **extra)
+    return _pot_out(p, ledger.balances(db, user.id).pots.get(p.id, 0), loans.owed_by_pot(db, user.id).get(p.id, 0))
 
 
 @router.get("/summary", response_model=SummaryOut)

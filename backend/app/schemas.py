@@ -8,7 +8,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from typing import Literal
 
-from app.models import LimitPeriod, AccountKind, CounterpartyKind, Direction, Intent, PotKind, ReviewReason, TxnStatus
+from app.models import LimitPeriod, AccountKind, CounterpartyKind, Direction, Intent, LoanDirection, PotKind, ReviewReason, TxnStatus
 
 Institution = Literal["meezan", "nayapay", "askari", "other"]
 from app.money import MoneyError, to_paisa
@@ -108,12 +108,14 @@ class AccountOut(BaseModel):
 class PotIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     protected: bool = False
+    account_id: int | None = Field(default=None, description="Home account: the bank account this pot's money is kept in")
 
 
 class PotPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     protected: bool | None = None
     archived: bool | None = None
+    account_id: int | None = Field(default=None, description="Send null to clear the home account; omit to keep it")
 
 
 class PotOut(BaseModel):
@@ -123,6 +125,9 @@ class PotOut(BaseModel):
     protected: bool
     archived: bool
     balance: str
+    account_id: int | None = None
+    owed: str = "0.00"   # still owed on borrowed loans kept in this pot (REQ-LON-09)
+    free: str = "0.00"   # balance - owed: what is really yours to spend
 
 
 class SummaryOut(BaseModel):
@@ -180,6 +185,7 @@ class TransactionOut(BaseModel):
     counterparty_id: int | None
     related_txn_id: int | None
     rule_id: int | None = None
+    pot_move_pending: bool = False
 
 
 class TransactionCreated(BaseModel):
@@ -422,3 +428,97 @@ class LoanOut(BaseModel):
     outstanding: str  # negative means they paid back more than you recorded lending
     last_at: UTCDateTime | None
     transaction_ids: list[int]
+
+
+# ---------------------------------------------------------------- transfer pot moves (REQ-TRF-04/05)
+class PotMoveIn(BaseModel):
+    from_pot: int
+    to_pot: int
+    amount: str
+
+    @field_validator("amount")
+    @classmethod
+    def _amt(cls, v):
+        if to_paisa(v) <= 0:
+            raise ValueError("amount must be positive")
+        return v
+
+
+class TransferPotsIn(BaseModel):
+    moves: list[PotMoveIn] = Field(default_factory=list, max_length=10,
+                                   description="Empty list: no pot changed, just clear the question")
+    confirm_protected: bool = False
+    operation_id: str | None = Field(default=None, max_length=64)
+
+
+class TransferPendingOut(BaseModel):
+    """An own transfer waiting for the user to say which pots moved."""
+    transaction_id: int
+    amount: str
+    occurred_at: UTCDateTime
+    from_account_id: int
+    to_account_id: int
+    suggestion: PotMoveIn | None
+
+
+# ---------------------------------------------------------------- registered loans (REQ-LON-06..10)
+class LoanIn(BaseModel):
+    direction: LoanDirection
+    person: str = Field(min_length=1, max_length=120)
+    amount: str
+    started_at: datetime | None = None
+    due_at: datetime | None = None
+    pot_id: int | None = None
+    note: str | None = Field(default=None, max_length=300)
+    counterparty_id: int | None = None
+
+    @field_validator("amount")
+    @classmethod
+    def _amt(cls, v):
+        if to_paisa(v) <= 0:
+            raise ValueError("amount must be positive")
+        return v
+
+
+class LoanPatchIn(BaseModel):
+    person: str | None = Field(default=None, min_length=1, max_length=120)
+    amount: str | None = None
+    due_at: datetime | None = None
+    pot_id: int | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+
+class LoanPaymentIn(BaseModel):
+    amount: str | None = None
+    paid_at: datetime | None = None
+    transaction_id: int | None = None
+
+
+class LoanPaymentOut(BaseModel):
+    id: int
+    amount: str
+    paid_at: UTCDateTime
+    transaction_id: int | None
+
+
+class RegisteredLoanOut(BaseModel):
+    id: int
+    direction: LoanDirection
+    person: str
+    counterparty_id: int | None
+    amount: str
+    paid: str
+    outstanding: str
+    settled: bool
+    started_at: UTCDateTime
+    due_at: UTCDateTime | None
+    pot_id: int | None
+    pot_name: str | None
+    note: str | None
+    payments: list[LoanPaymentOut]
+
+
+class LoanSummaryOut(BaseModel):
+    i_owe: str
+    owed_to_me: str
+    loans: list[RegisteredLoanOut]

@@ -10,9 +10,9 @@ from app.deps import current_user
 from sqlalchemy import func
 
 from app.models import Counterparty, ReviewItem, Transaction, TxnStatus, User
-from app.money import to_pkr
+from app.money import to_paisa, to_pkr
 from app.schemas import (
-    AssignIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
+    AssignIn, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
 from app.services import counterparties, imports, ingest, ledger, rules, suggest
@@ -26,7 +26,7 @@ def txn_out(t: Transaction) -> TransactionOut:
                           occurred_at=t.occurred_at, counterparty=t.counterparty, source=t.source,
                           status=t.status, intent=t.intent, pot_id=t.pot_id, fee=to_pkr(t.fee or 0),
                           category=t.category, counterparty_id=t.counterparty_id, related_txn_id=t.related_txn_id,
-                          rule_id=t.rule_id)
+                          rule_id=t.rule_id, pot_move_pending=t.pot_move_pending)
 
 
 @router.get("/transactions", response_model=list[TransactionOut])
@@ -155,3 +155,38 @@ def suggestions(user: User = Depends(current_user), db: Session = Depends(get_db
     """A suggested intent and pot for each Pending transaction, with the earlier transactions it is based on.
     Read-only: apply one with POST /transactions/{id}/assign (REQ-SUG-04)."""
     return [SuggestionOut(**vars(s)) for s in suggest.suggest_pending(db, user.id)]
+
+
+# ---------------------------------------------------------------- own transfers: which pots moved (REQ-TRF-04/05)
+@router.get("/transfers/pending-pots", response_model=list[TransferPendingOut], tags=["review"])
+def transfers_needing_pots(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Own transfers between accounts that hold pots, waiting for the user to say which pots moved."""
+    rows = db.scalars(select(Transaction).where(Transaction.user_id == user.id,
+                                                Transaction.pot_move_pending.is_(True))
+                      .order_by(Transaction.occurred_at.desc()))
+    out = []
+    for t in rows:
+        other = db.get(Transaction, t.related_txn_id)
+        if other is None:
+            continue
+        s = ledger.suggest_transfer_pots(db, user.id, t.id)
+        out.append(TransferPendingOut(
+            transaction_id=t.id, amount=to_pkr(other.amount), occurred_at=t.occurred_at,
+            from_account_id=t.account_id, to_account_id=other.account_id,
+            suggestion=PotMoveIn(from_pot=s.from_pot, to_pot=s.to_pot, amount=to_pkr(s.amount)) if s else None))
+    return out
+
+
+@router.post("/transactions/{txn_id}/transfer-pots", response_model=TransactionOut, tags=["review"])
+def move_transfer_pots(txn_id: int, body: TransferPotsIn, user: User = Depends(current_user),
+                       db: Session = Depends(get_db)):
+    moves = [ledger.PotMove(m.from_pot, m.to_pot, to_paisa(m.amount)) for m in body.moves]
+    ledger.move_transfer_pots(db, user.id, txn_id, moves, confirm_protected=body.confirm_protected,
+                              operation_id=body.operation_id)
+    return txn_out(db.get(Transaction, txn_id))
+
+
+@router.delete("/transactions/{txn_id}/transfer-pots", response_model=TransactionOut, tags=["review"])
+def undo_transfer_pots(txn_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ledger.undo_transfer_pots(db, user.id, txn_id)
+    return txn_out(db.get(Transaction, txn_id))

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Account, AccountKind, Actor, Counterparty, CounterpartyAlias, Direction, EntryKind, Intent, JournalEntry, Posting, Pot, PotKind,
     Reconciliation, ReviewItem, Transaction, TxnStatus, User, Forwarding, Rule, Commitment, SpendingLimit,
+    Loan, LoanPayment,
 )
 
 
@@ -197,8 +198,11 @@ def delete_user(db: Session, user_id: int) -> None:
         db.execute(delete(Forwarding).where(Forwarding.user_id == user_id))
         db.execute(delete(Commitment).where(Commitment.user_id == user_id))
         db.execute(delete(SpendingLimit).where(SpendingLimit.user_id == user_id))
-        db.execute(delete(Account).where(Account.user_id == user_id))
+        loan_ids = select(Loan.id).where(Loan.user_id == user_id)
+        db.execute(delete(LoanPayment).where(LoanPayment.loan_id.in_(loan_ids)))
+        db.execute(delete(Loan).where(Loan.user_id == user_id))
         db.execute(delete(Pot).where(Pot.user_id == user_id))
+        db.execute(delete(Account).where(Account.user_id == user_id))
         db.execute(delete(User).where(User.id == user_id))
 
 
@@ -228,9 +232,20 @@ def create_account(
     return acct
 
 
-def create_pot(db: Session, user_id: int, name: str, protected: bool = False) -> Pot:
+def _home_account(db: Session, user_id: int, account_id: int | None) -> int | None:
+    if account_id is None:
+        return None
+    acct = _owned(db, Account, account_id, user_id)
+    if acct.archived:
+        raise InvalidOperation("That account is archived")
+    return acct.id
+
+
+def create_pot(db: Session, user_id: int, name: str, protected: bool = False,
+               account_id: int | None = None) -> Pot:
     with atomic(db):
-        pot = Pot(user_id=user_id, name=name.strip(), kind=PotKind.user, protected=protected)
+        pot = Pot(user_id=user_id, name=name.strip(), kind=PotKind.user, protected=protected,
+                  account_id=_home_account(db, user_id, account_id))
         db.add(pot)
         try:
             db.flush()
@@ -239,8 +254,12 @@ def create_pot(db: Session, user_id: int, name: str, protected: bool = False) ->
     return pot
 
 
+_UNSET = object()
+
+
 def update_pot(db: Session, user_id: int, pot_id: int, *, name: str | None = None,
-               protected: bool | None = None, archived: bool | None = None) -> Pot:
+               protected: bool | None = None, archived: bool | None = None, account_id=_UNSET) -> Pot:
+    """account_id: an account id to set the pot's home, None to clear it, or omitted to keep it."""
     with atomic(db):
         pot = _owned(db, Pot, pot_id, user_id)
         if pot.kind != PotKind.user:
@@ -253,6 +272,8 @@ def update_pot(db: Session, user_id: int, pot_id: int, *, name: str | None = Non
             pot.protected = protected
         if archived is not None:
             pot.archived = archived
+        if account_id is not _UNSET:
+            pot.account_id = _home_account(db, user_id, account_id)
     return pot
 
 
@@ -339,6 +360,8 @@ def assign_transaction(
             if pot_id is not None:
                 raise InvalidOperation(f"{intent.value} is not assigned to a pot")
             txn.intent, txn.status, txn.pot_id, txn.assignment_entry_id = intent, TxnStatus.assigned, None, None
+            if intent == Intent.own_transfer:
+                flag_transfer_pots(db, user_id, txn)
             return txn
         if pot_id is None:
             raise InvalidOperation("A pot is required for this intent")
@@ -355,12 +378,158 @@ def assign_transaction(
     return txn
 
 
+def _pots_homed_in(db: Session, user_id: int, account_ids: list[int]) -> bool:
+    return db.scalar(select(func.count(Pot.id)).where(
+        Pot.user_id == user_id, Pot.kind == PotKind.user, Pot.archived.is_(False),
+        Pot.account_id.in_(account_ids))) > 0
+
+
+def _transfer_legs(db: Session, txn: Transaction) -> tuple[Transaction, Transaction] | None:
+    """(outgoing, incoming) legs of a paired own transfer, or None if it isn't paired yet."""
+    if txn.related_txn_id is None:
+        return None
+    other = db.get(Transaction, txn.related_txn_id)
+    if other is None or other.intent != Intent.own_transfer or txn.intent != Intent.own_transfer:
+        return None
+    return (txn, other) if txn.direction == Direction.debit else (other, txn)
+
+
+def flag_transfer_pots(db: Session, user_id: int, txn: Transaction) -> None:
+    """When both legs of an own transfer are sorted and either account holds pots, the user is asked
+    which pot the money left and which it joined (REQ-TRF-04). Flag lives on the outgoing leg."""
+    legs = _transfer_legs(db, txn)
+    if legs is None:
+        return
+    out, inc = legs
+    if _transfer_entries(db, user_id, out.id):
+        return  # pots already moved for this transfer
+    out.pot_move_pending = _pots_homed_in(db, user_id, [out.account_id, inc.account_id])
+
+
+def _transfer_entries(db: Session, user_id: int, out_txn_id: int) -> list[JournalEntry]:
+    """Live (not reversed) pot moves recorded for a transfer."""
+    entries = list(db.scalars(select(JournalEntry).where(
+        JournalEntry.user_id == user_id, JournalEntry.transaction_id == out_txn_id,
+        JournalEntry.kind == EntryKind.reallocation)))
+    reversed_ids = set(db.scalars(select(JournalEntry.reverses_id).where(
+        JournalEntry.reverses_id.in_([e.id for e in entries])))) if entries else set()
+    return [e for e in entries if e.id not in reversed_ids]
+
+
+@dataclass
+class PotMove:
+    from_pot: int
+    to_pot: int
+    amount: int
+
+
+def move_transfer_pots(db: Session, user_id: int, transaction_id: int, moves: list[PotMove], *,
+                       confirm_protected: bool = False, operation_id: str | None = None) -> list[JournalEntry]:
+    """Record which pots an own transfer moved money between (REQ-TRF-04/05).
+
+    Each move takes money out of a pot kept in the sending account and puts it in a pot kept in the
+    receiving account (pots with no home account and Unallocated fit either side). Moves may split the
+    amount, and must add up to what arrived. An empty list means "no pot changed" and just clears the
+    question. Pot moves change no account balance; the transfer legs already did that.
+    """
+    op = operation_id or new_operation_id()
+    with atomic(db):
+        txn = _owned(db, Transaction, transaction_id, user_id)
+        legs = _transfer_legs(db, txn)
+        if legs is None:
+            raise InvalidOperation("This is not a paired transfer between your own accounts")
+        out, inc = legs
+        if _existing_entry(db, user_id, f"{op}:0") is not None:
+            return _transfer_entries(db, user_id, out.id)  # idempotent replay
+        if _transfer_entries(db, user_id, out.id):
+            raise InvalidOperation("Pots were already moved for this transfer; undo that first")
+        if moves and sum(m.amount for m in moves) != inc.amount:
+            raise InvalidOperation(f"Pot moves must add up to the amount transferred ({inc.amount} paisa)")
+        b = balances(db, user_id)
+        entries = []
+        for i, m in enumerate(moves):
+            if m.amount <= 0:
+                raise InvalidOperation("Each pot move needs a positive amount")
+            src, dst = _owned(db, Pot, m.from_pot, user_id), _owned(db, Pot, m.to_pot, user_id)
+            if src.id == dst.id:
+                raise InvalidOperation("Choose two different pots")
+            if PotKind.pending in (src.kind, dst.kind) or dst.archived:
+                raise InvalidOperation("Choose active pots other than Pending")
+            if src.account_id not in (None, out.account_id):
+                raise InvalidOperation(f"'{src.name}' is kept in another account, not the one the money left")
+            if dst.account_id not in (None, inc.account_id):
+                raise InvalidOperation(f"'{dst.name}' is kept in another account, not the one the money reached")
+            if src.protected and not confirm_protected:
+                raise ProtectedPotError(src, m.amount, b.pots.get(src.id, 0) - m.amount)
+            entries.append(_post(db, user_id, f"{op}:{i}", EntryKind.reallocation, [],
+                                 [(src.id, -m.amount), (dst.id, m.amount)], transaction_id=out.id,
+                                 memo=f"Transfer: {src.name} -> {dst.name}"))
+        out.pot_move_pending = False
+    return entries
+
+
+def undo_transfer_pots(db: Session, user_id: int, transaction_id: int) -> None:
+    """Reverse the pot moves of a transfer and ask again."""
+    with atomic(db):
+        txn = _owned(db, Transaction, transaction_id, user_id)
+        legs = _transfer_legs(db, txn)
+        if legs is None:
+            raise InvalidOperation("This is not a paired transfer between your own accounts")
+        out, _ = legs
+        for e in _transfer_entries(db, user_id, out.id):
+            _reverse(db, user_id, e.id, new_operation_id())
+        flag_transfer_pots(db, user_id, out)
+
+
+def suggest_transfer_pots(db: Session, user_id: int, transaction_id: int) -> PotMove | None:
+    """Best guess for the Review card: the pots this account pair used last time; otherwise the
+    sending account's pot that can cover the amount (largest first) and the receiving account's
+    largest pot, falling back to Unallocated."""
+    txn = _owned(db, Transaction, transaction_id, user_id)
+    legs = _transfer_legs(db, txn)
+    if legs is None:
+        return None
+    out, inc = legs
+    pots = [p for p in db.scalars(select(Pot).where(Pot.user_id == user_id, Pot.archived.is_(False)))
+            if p.kind != PotKind.pending]
+    by_id = {p.id: p for p in pots}
+    # 1. same account pair as an earlier transfer
+    earlier = db.scalars(select(Transaction).where(
+        Transaction.user_id == user_id, Transaction.id != out.id, Transaction.account_id == out.account_id,
+        Transaction.intent == Intent.own_transfer, Transaction.direction == Direction.debit,
+    ).order_by(Transaction.occurred_at.desc()).limit(20))
+    for e in earlier:
+        legs_e = _transfer_legs(db, e)
+        if legs_e is None or legs_e[1].account_id != inc.account_id:
+            continue
+        for je in _transfer_entries(db, user_id, e.id):
+            neg = [p.pot_id for p in je.postings if p.amount < 0]
+            pos = [p.pot_id for p in je.postings if p.amount > 0]
+            if neg and pos and neg[0] in by_id and pos[0] in by_id:
+                return PotMove(neg[0], pos[0], inc.amount)
+    # 2. by home account and balance
+    b = balances(db, user_id)
+    unalloc = next((p for p in pots if p.kind == PotKind.unallocated), None)
+    src_pots = sorted((p for p in pots if p.account_id == out.account_id), key=lambda p: -b.pots.get(p.id, 0))
+    dst_pots = sorted((p for p in pots if p.account_id == inc.account_id), key=lambda p: -b.pots.get(p.id, 0))
+    covering = [p for p in src_pots if b.pots.get(p.id, 0) >= inc.amount and not p.protected]
+    src = (covering or src_pots or [unalloc])[0]
+    dst = (dst_pots or [unalloc])[0]
+    if src is None or dst is None or src.id == dst.id:
+        return None
+    return PotMove(src.id, dst.id, inc.amount)
+
+
 def unassign_transaction(db: Session, user_id: int, transaction_id: int, operation_id: str | None = None) -> Transaction:
     """Undo an assignment with a reversing entry; the transaction returns to Pending (REQ-REV-04)."""
     with atomic(db):
         txn = _owned(db, Transaction, transaction_id, user_id)
         if txn.status != TxnStatus.assigned:
             raise InvalidOperation("Transaction is not assigned")
+        if txn.intent == Intent.own_transfer and (legs := _transfer_legs(db, txn)) is not None:
+            for e in _transfer_entries(db, user_id, legs[0].id):  # un-sorting a transfer undoes its pot moves
+                _reverse(db, user_id, e.id, new_operation_id())
+            legs[0].pot_move_pending = False
         if txn.assignment_entry_id is not None:
             _reverse(db, user_id, txn.assignment_entry_id, operation_id or new_operation_id())
         txn.intent, txn.pot_id, txn.status, txn.assignment_entry_id = None, None, TxnStatus.pending, None

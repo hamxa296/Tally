@@ -116,6 +116,9 @@ class Pot(Base):
     kind: Mapped[PotKind] = mapped_column(Enum(PotKind), default=PotKind.user)
     protected: Mapped[bool] = mapped_column(Boolean, default=False)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Home account (REQ-POT-08): the bank account this pot's money is kept in, e.g. Mess -> Meezan.
+    # Optional; system pots (Pending, Unallocated) never have one.
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -145,6 +148,9 @@ class Transaction(Base):
     pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id"))
     assignment_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", use_alter=True))
     rule_id: Mapped[int | None] = mapped_column(ForeignKey("rules.id", ondelete="SET NULL"))  # which rule sorted it
+    # Set on the outgoing leg of an own transfer whose accounts hold pots: the user still has to say
+    # which pot the money left and which pot it went to (REQ-TRF-04).
+    pot_move_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -345,3 +351,42 @@ class ProcessedMail(Base):
     __tablename__ = "processed_mail"
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class LoanDirection(str, enum.Enum):
+    borrowed = "borrowed"   # I owe them
+    lent = "lent"           # they owe me
+
+
+class Loan(Base):
+    """A loan the user registers directly (REQ-LON-06): who, how much, which way, and optionally the pot
+    the money sits in (borrowed) or came out of (lent). Outstanding = principal - payments; never stored."""
+    __tablename__ = "loans"
+    __table_args__ = (CheckConstraint("principal > 0", name="loan_principal_positive"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    direction: Mapped[LoanDirection] = mapped_column(Enum(LoanDirection))
+    person: Mapped[str] = mapped_column(String(120))
+    counterparty_id: Mapped[int | None] = mapped_column(ForeignKey("counterparties.id", ondelete="SET NULL"))
+    principal: Mapped[int] = mapped_column(BigInteger)  # paisa
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id", ondelete="SET NULL"))
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    payments: Mapped[list["LoanPayment"]] = relationship(back_populates="loan", cascade="all, delete-orphan",
+                                                         order_by="LoanPayment.paid_at")
+
+
+class LoanPayment(Base):
+    """A repayment on a registered loan, typed in or linked to a real transaction."""
+    __tablename__ = "loan_payments"
+    __table_args__ = (CheckConstraint("amount > 0", name="loan_payment_positive"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="CASCADE"), index=True)
+    amount: Mapped[int] = mapped_column(BigInteger)
+    paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"),
+                                                       unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    loan: Mapped["Loan"] = relationship(back_populates="payments")
