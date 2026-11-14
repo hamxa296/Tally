@@ -109,10 +109,10 @@ def test_rule_needs_a_real_condition(db, w):
         add_rule(db, w.u.id, direction=Direction.debit, intent=Intent.purchase, pot_id=w.mess.id)
 
 
-def test_own_transfer_rule_has_no_pot(db, w):
+def test_own_transfer_can_never_be_a_rule(db, w):
+    """A transfer needs its other side (REQ-CPY-09), which a rule cannot supply."""
     with pytest.raises(InvalidOperation):
-        add_rule(db, w.u.id, counterparty_text="Me", intent=Intent.own_transfer, pot_id=w.mess.id)
-    add_rule(db, w.u.id, counterparty_text="Me", intent=Intent.own_transfer)
+        add_rule(db, w.u.id, counterparty_text="Me", intent=Intent.own_transfer)
 
 
 def test_user_correction_clears_rule_link(db, w):

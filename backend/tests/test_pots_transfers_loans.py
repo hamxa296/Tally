@@ -473,3 +473,101 @@ def test_older_loan_transactions_become_real_loans(db, setup):
     assert (v.loan.person, v.loan.principal, v.paid, v.loan.transaction_id) == ("Hassan", 330_000, 100_000, gave.id)
     assert [b.name for b in loans.balances(db, s["u"].id)] == ["Zain"]   # only the one that fitted nowhere
     assert loans.adopt_sorted_loans(db, s["u"].id) == (0, 0, 1)          # running again changes nothing
+
+
+# ---------------------------------------------------------------- a transfer always has both sides (REQ-CPY-09, -10)
+from app.models import TxnStatus  # noqa: E402
+from app.parsers.base import ParsedAlert  # noqa: E402
+
+
+def test_transfer_with_no_other_side_is_refused_and_stays_in_review(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0, counterparty="H.ARIF")
+    with pytest.raises(ledger.TransferNeedsOtherSide):
+        ledger.complete_transfer(db, s["u"].id, out.id)
+    db.refresh(out)
+    assert out.status == TxnStatus.pending and out.intent is None
+
+
+def test_choosing_the_account_adds_the_missing_side_and_asks_about_pots(db, setup):
+    s = setup
+    before = bal(db, s["u"].id)
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0, counterparty="H.ARIF")
+    ledger.complete_transfer(db, s["u"].id, out.id, s["naya"].id)
+    db.refresh(out)
+    other = db.get(type(out), out.related_txn_id)
+    assert (other.account_id, other.direction, other.amount, other.source) == (
+        s["naya"].id, Direction.credit, 300_000, ledger.TRANSFER_LEG_SOURCE)
+    assert out.intent == other.intent == Intent.own_transfer and out.pot_move_pending is True
+    after = bal(db, s["u"].id)
+    assert after.accounts[s["meezan"].id] == before.accounts[s["meezan"].id] - 300_000
+    assert after.accounts[s["naya"].id] == before.accounts[s["naya"].id] + 300_000
+    pending = ledger.system_pot(db, s["u"].id, PotKind.pending)
+    assert after.pots.get(pending.id, 0) == before.pots.get(pending.id, 0)   # the two sides cancel out
+    assert after.total_accounts == after.total_pots and ledger.unpaired_transfers(db, s["u"].id) == []
+
+
+def test_choosing_the_account_links_a_side_already_in_tally_instead_of_adding_one(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0)
+    inc, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 300_000, Direction.credit, T0 + timedelta(hours=3))
+    ledger.complete_transfer(db, s["u"].id, out.id, s["naya"].id)
+    db.refresh(out)
+    assert out.related_txn_id == inc.id
+    n = db.query(type(out)).filter_by(user_id=s["u"].id, account_id=s["naya"].id).count()
+    assert n == 1   # nothing added
+
+
+def test_late_alert_is_matched_to_the_side_added_by_hand_not_counted_twice(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0)
+    ledger.complete_transfer(db, s["u"].id, out.id, s["naya"].id)
+    balance = bal(db, s["u"].id).accounts[s["naya"].id]
+    s["naya"].institution = "nayapay"
+    db.commit()
+    alert = ParsedAlert(source="email:nayapay", institution="nayapay", kind="received", amount=300_000,
+                        direction=Direction.credit, occurred_at=T0 + timedelta(hours=2), reference="NP123")
+    r = ingest.post_alert(db, s["u"], alert)
+    assert r.outcome == ingest.Outcome.duplicate and r.transaction_id == out.related_txn_id
+    assert bal(db, s["u"].id).accounts[s["naya"].id] == balance
+    leg = db.get(type(out), out.related_txn_id)
+    assert (leg.source, leg.external_ref) == ("email:nayapay", "NP123")
+    assert ingest.post_alert(db, s["u"], alert).outcome == ingest.Outcome.duplicate   # and the same alert again
+    assert bal(db, s["u"].id).accounts[s["naya"].id] == balance
+
+
+def test_one_sided_transfers_from_before_are_listed_and_can_be_completed(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0)
+    ledger.assign_transaction(db, s["u"].id, out.id, Intent.own_transfer)   # the old, one-sided way
+    assert [t.id for t in ledger.unpaired_transfers(db, s["u"].id)] == [out.id]
+    ledger.complete_transfer(db, s["u"].id, out.id, s["naya"].id)
+    assert ledger.unpaired_transfers(db, s["u"].id) == []
+    with pytest.raises(ledger.InvalidOperation):
+        ledger.complete_transfer(db, s["u"].id, out.id, s["naya"].id)   # already linked
+
+
+def test_transfer_cannot_go_to_its_own_account_or_someone_elses(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 1000, Direction.debit, T0)
+    with pytest.raises(ledger.InvalidOperation):
+        ledger.complete_transfer(db, s["u"].id, out.id, s["meezan"].id)
+    theirs = ledger.create_account(db, make_user(db, "c@example.com").id, "Theirs", AccountKind.bank, 0)
+    with pytest.raises(ledger.NotFound):
+        ledger.complete_transfer(db, s["u"].id, out.id, theirs.id)
+
+
+def test_api_own_transfer_needs_its_other_side(client):
+    h = signup(client)
+    a = client.post("/accounts", json={"name": "Meezan", "kind": "bank", "opening_balance": "10000"}, headers=h).json()
+    b = client.post("/accounts", json={"name": "NayaPay", "kind": "wallet"}, headers=h).json()
+    t = client.post("/transactions", json={"account_id": a["id"], "amount": "3000", "direction": "debit",
+                                           "occurred_at": "2026-11-15T01:03:00+05:00"}, headers=h).json()["transaction"]
+    r = client.post(f"/transactions/{t['id']}/assign", json={"intent": "own_transfer"}, headers=h)
+    assert r.status_code == 400 and "other side" in r.json()["detail"]
+    assert client.post("/rules", json={"counterparty_text": "Me", "intent": "own_transfer"}, headers=h).status_code == 400
+    r = client.post(f"/transactions/{t['id']}/transfer", json={"other_account_id": b["id"]}, headers=h)
+    assert r.status_code == 200 and r.json()["intent"] == "own_transfer" and r.json()["related_txn_id"]
+    bals = {x["name"]: x["balance"] for x in client.get("/accounts", headers=h).json()}
+    assert bals == {"Meezan": "7000.00", "NayaPay": "3000.00"}
+    assert client.get("/transfers/unpaired", headers=h).json() == []
