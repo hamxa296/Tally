@@ -9,6 +9,7 @@ import { pkr } from '../lib/money';
 import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
 import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
+import { TransferPotsCard } from '../components/TransferPots';
 
 const OUT_INTENTS: Intent[] = ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'];
 const IN_INTENTS: Intent[] = ['income', 'own_transfer', 'loan_repayment', 'reversal', 'other'];
@@ -109,7 +110,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           </div>
         </div>
       ) : (
-        <div className="soft small">{intent === 'own_transfer' ? 'Moving money between your own accounts doesn’t change any pot.' : 'A reversal cancels out the original payment, so no pot changes.'}</div>
+        <div className="soft small">{intent === 'own_transfer' ? 'Money moving between your own accounts. If its pots are kept in those accounts, Tally asks which pots moved once both sides arrive.' : 'A reversal cancels out the original payment, so no pot changes.'}</div>
       )}
 
       <ErrorNote error={error} />
@@ -134,11 +135,12 @@ export default function Review() {
   const accounts = useLoad(api.accounts);
   const recent = useLoad(() => api.transactions('assigned', 5));
   const sugs = useLoad(api.suggestions);
+  const transfers = useLoad(api.transfersNeedingPots);
   const [newPot, setNewPot] = useState(false);
   const [busyItem, setBusyItem] = useState<number | null>(null);
 
   const list = useMemo(() => [...(pending.data ?? [])].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)), [pending.data]);
-  const total = list.length + (items.data?.length ?? 0);
+  const total = list.length + (items.data?.length ?? 0) + (transfers.data?.length ?? 0);
   const ready = pending.data && pots.data && accounts.data && items.data;
   useEffect(() => { document.title = total ? `(${total}) Review · Tally` : 'Review · Tally'; return () => { document.title = 'Tally'; }; }, [total]);
 
@@ -163,6 +165,8 @@ export default function Review() {
               }}>Dismiss</button>
             </div>
           ))}
+
+          {(transfers.data ?? []).map((t) => <TransferPotsCard key={t.transaction_id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
 
           {list.map((t) => <ReviewCard key={`${t.id}-${sugs.data ? 's' : 'n'}`} t={t} pots={pots.data!} accounts={accounts.data!} sug={sugs.data?.find((x) => x.transaction_id === t.id)} />)}
 

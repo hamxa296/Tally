@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Home, Inbox, Landmark, Layers, LineChart, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, LineChart, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
@@ -11,6 +11,7 @@ const SIDE = [
   { to: '/pots', label: 'Pots', icon: Layers },
   { to: '/accounts', label: 'Accounts', icon: Landmark },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+  { to: '/loans', label: 'Loans', icon: HandCoins },
   { to: '/plan', label: 'Bills & limits', icon: CalendarClock },
   { to: '/rules', label: 'Rules', icon: Wand2 },
   { to: '/summaries', label: 'Summaries', icon: LineChart },
@@ -29,7 +30,8 @@ export default function Layout() {
   const { user } = useSession();
   const { data: s } = useLoad(api.summary);
   const { data: pending } = useLoad(() => api.transactions('pending', 500));
-  const count = (pending?.length ?? 0) + (s?.review_items ?? 0);
+  const { data: transfers } = useLoad(api.transfersNeedingPots);
+  const count = (pending?.length ?? 0) + (s?.review_items ?? 0) + (transfers?.length ?? 0);
 
   return (
     <div className="app">
