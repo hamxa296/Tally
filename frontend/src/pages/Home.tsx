@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Check, Gauge, ChevronRight, CircleHelp, Inbox, Landmark, Layers, Mail, Plus, Scale } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Check, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Landmark, Layers, Mail, Plus, Scale } from 'lucide-react';
 import { api } from '../api/client';
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
@@ -26,6 +26,7 @@ export default function Home() {
   const fwd = useLoad(api.forwarding);
   const limits = useLoad(api.limits);
   const bills = useLoad(() => api.commitments());
+  const loans = useLoad(api.loans);
   const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn'>(null);
 
   const first = user?.full_name?.split(' ')[0];
@@ -65,6 +66,18 @@ export default function Home() {
                 <Link to="/review" className="warn"><span className="small muted">Waiting for a pot</span><div className="amt">{pending.data?.length ?? 0} transaction{pending.data?.length === 1 ? '' : 's'}</div></Link>
               </div>
             </section>
+
+            <Link to="/loans" className="card pad" aria-label="Loans" style={{ display: 'block' }}>
+              <div className="row" style={{ marginBottom: 10 }}>
+                <span className="tile-icon"><HandCoins size={18} /></span>
+                <b className="grow">Loans</b>
+                <ChevronRight size={18} className="muted" />
+              </div>
+              <div className="grid cols-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                <div className="soft"><span className="small muted">You owe</span><div className="amt">{pkr(loans.data?.i_owe ?? '0')}</div></div>
+                <div className="soft"><span className="small muted">To be returned to you</span><div className="amt in">{pkr(loans.data?.owed_to_me ?? '0')}</div></div>
+              </div>
+            </Link>
 
             {toReview > 0 && (
               <Link to="/review" className="card item" style={{ borderColor: 'var(--accent)' }}>

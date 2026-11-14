@@ -22,6 +22,7 @@ const TABS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/review', label: 'Review', icon: Inbox, badge: true },
   { to: '/pots', label: 'Pots', icon: Layers },
+  { to: '/loans', label: 'Loans', icon: HandCoins },
   { to: '/accounts', label: 'Accounts', icon: Landmark },
   { to: '/more', label: 'More', icon: MoreHorizontal },
 ];
