@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 1.4', { align: AlignmentType.CENTER }),
+  p('Version 1.5', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -93,6 +93,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Added analysis diagrams (use case, context and level-1 DFD, ER, state, ingestion sequence) and use case descriptions (Appendix G). Aligned requirements with the implemented backend: exact sender check without a subject allow-list (REQ-ING-03), amount input limits (REQ-LED-11), request size limit, security headers and secret-leak tests (NFR-SEC-08 to -10). Traceability matrix now shows implementation status and the automated tests that verify each feature. Closed TBD-7; updated TBD-3.', '1.2'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Redrew all analysis models in UML following the course conventions, as editable draw.io sources: use case diagram with include and extend relationships, class diagram (replaces the ER diagram), three sequence diagrams, two communication diagrams, a state diagram and two activity diagrams with swimlanes. Rewrote Appendix G as fully dressed use cases (UC-01 to UC-14) matching the use case diagram. Updated the state model in B.2 to match the state diagram. Added wireframes of six main screens to 3.1 (Figures 3.1 and 3.2).', '1.3'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '13 November 2026', 'Applied SC-05: alerts arrive in a shared Gmail inbox read over IMAP instead of a Cloudflare Email Worker; backend hosted on Vercel with PostgreSQL on Neon or Supabase. Updated 2.1, 2.4 to 2.7, 3.3, 3.4, 4.3 (REQ-ING-03 to -06, new REQ-ING-12), NFR-PRF-02, NFR-SEC-04, 6.1, UC-05, UC-06, SD-01 and AD-01. Closed TBD-1 and TBD-6; narrowed TBD-3.', '1.4'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '14 November 2026', 'Applied SC-06 and SC-07, raised by a team member from the first live use of the app (not from interviews, which are still pending under TBD-5). SC-06: pots can be kept in a home account (new REQ-LED-12); a transfer between own accounts asks which pots moved (REQ-LED-06 superseded; new REQ-CPY-06 to -08); a loan register for money borrowed and lent with repayments and the amount owed shown on its pot (4.12 raised to Should; new REQ-LON-04 to -08). SC-07: alerts arrive within seconds through Gmail push, with the scheduler as fallback (new REQ-ING-13; NFR-PRF-02 updated). Traceability matrix brought up to date with the built system. Closed TBD-3 for Meezan Bank and NayaPay.', '1.5'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -127,7 +128,7 @@ C.push(
     ['Source code', 'Meaning'],
     ['SCP <sec>', 'Project Scope Document v1.0, section, feature (F), objective (O) or exclusion (X) cited'],
     ['FSR <sec>', 'Feasibility Report v1.2, section or risk (R) cited'],
-    ['SCL SC-xx', 'Scope Change Log v1.0, change request cited'],
+    ['SCL SC-xx', 'Scope Change Log v1.3, change request cited'],
     ['CMP-01..03', 'Competitor analysis: Goodbudget, Actual Budget, Splitwise documentation'],
     ['DOC-01..03', 'Document analysis of redacted Meezan Bank, NayaPay and Askari Bank alert emails (Appendix F)'],
     ['INT-xx', 'Interviews with target student users'],
@@ -148,12 +149,12 @@ C.push(
   p('Section 2 gives the overall picture. Section 3 defines interfaces. Section 4 lists requirements feature by feature. Section 5 covers quality, safety and security. Appendices hold the glossary, analysis models, open items, traceability matrix and sources.'),
   h2('1.4 Product Scope'),
   p('Tally is a hosted web application that helps students who keep money in several bank accounts and wallets see how much is reserved for commitments and how much is free to spend. It separates physical accounts from user-defined budget pots, captures transactions automatically from forwarded Meezan Bank and NayaPay alert emails, validates and deduplicates them, and suggests their purpose using whichever performs better of a lightweight LLM and a simpler ML classifier. Users review uncertain cases, and every change is reversible.'),
-  p('The full vision, objectives (O1 to O5) and exclusions are defined in the Project Scope Document [2] and are not repeated here. The two scope changes since that baseline are recorded in the Scope Change Log [3].'),
+  p('The full vision, objectives (O1 to O5) and exclusions are defined in the Project Scope Document [2] and are not repeated here. The scope changes since that baseline (SC-02 to SC-07) are recorded in the Scope Change Log [3].'),
   h2('1.5 References'),
   ...[
     '[1] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Feasibility Report: Tally," v1.2, FCSE, GIKI, 11 Oct. 2026.',
     '[2] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Project Scope Document: Tally," v1.0, FCSE, GIKI, 25 Oct. 2026.',
-    '[3] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Scope Change Log: Tally," v1.0, FCSE, GIKI, 12 Nov. 2026.',
+    '[3] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Scope Change Log: Tally," v1.3, FCSE, GIKI, 14 Nov. 2026.',
     '[4] Goodbudget, "Using Accounts." [Online]. Available: https://goodbudget.com/help/using-accounts/',
     '[5] Actual Budget, "Transaction Rules." [Online]. Available: https://actualbudget.org/docs/tour/rules/',
     '[6] Splitwise, "How do I use Splitwise?" [Online]. Available: https://kb.splitwise.com/getting-started/how-do-i-use-splitwise',
@@ -316,7 +317,7 @@ C.push(
   h2('5.1 Performance Requirements'),
   nfr([
     ['NFR-PRF-01', 'Ledger operations (post, transfer, reallocate, correct) shall complete within 500 ms at the 95th percentile for a user with up to 10,000 transactions, excluding backend cold start.', 'SCP O4; BRN-01'],
-    ['NFR-PRF-02', 'A forwarded alert shall appear in Tally (posted or in review) within 6 minutes of reaching the ingestion address (5-minute scheduler interval plus processing).', 'SCL SC-03; SC-05'],
+    ['NFR-PRF-02', 'A forwarded alert shall appear in Tally (posted or in review) within 30 seconds of reaching the ingestion address through Gmail push, and within 6 minutes when push is unavailable (5-minute scheduler interval plus processing).', 'SCL SC-03; SC-05; SC-07'],
     ['NFR-PRF-03', 'A suggestion shall be returned within 5 seconds at the 95th percentile; slower responses shall not block the user, and the item stays in review.', 'SCP O3; FSR 4.1'],
     ['NFR-PRF-04', 'Dashboard and review screens shall become usable within 3 seconds on a typical mobile connection, excluding backend cold start.', 'BRN-01'],
   ]),
@@ -467,7 +468,7 @@ C.push(
     ['ID', 'Item', 'Owner / due'],
     ['TBD-1', 'Closed 13 Nov 2026: Vercel (frontend and API) with PostgreSQL on Neon or Supabase; limits and measured capacity in docs/05-deployment (SCL SC-05).', 'Done'],
     ['TBD-2', 'Choose LLM provider and model; review data-retention terms and pricing.', 'AI and import lead / Week 3'],
-    ['TBD-3', 'Sender allow-list finalised 12 Nov 2026. DKIM check implemented 13 Nov 2026 (REQ-ING-04). Still open: confirm with real forwarded alerts from each bank that the signature passes after Gmail forwarding.', 'AI and import lead / Week 3'],
+    ['TBD-3', 'Closed for Meezan Bank and NayaPay 14 Nov 2026: real alerts forwarded through Gmail kept a passing DKIM signature and were posted (AS-2 holds for both). Askari Bank: still to confirm with its first live alert.', 'AI and import lead / Week 3'],
     ['TBD-4', 'Closed 12 Nov 2026: alerts analysed (DOC-01 to DOC-03); required fields confirmed (AS-1).', 'Done'],
     ['TBD-5', 'Conduct interviews (INT) and questionnaire (QST-01); update Source column where they confirm or change requirements.', 'QA and product lead / Week 2'],
     ['TBD-6', 'Closed 13 Nov 2026: no domain; a Gmail inbox with plus-addressing replaces the Cloudflare Email Worker (SCL SC-05).', 'Done'],
@@ -476,21 +477,21 @@ C.push(
 );
 
 // Traceability matrix
-const tm = [['Objective / Change', 'Feature', 'Requirements', 'Status (13 Nov)', 'Verified by (backend/tests)']];
+const tm = [['Objective / Change', 'Feature', 'Requirements', 'Status (14 Nov)', 'Verified by (backend/tests, frontend/e2e)']];
 const verify = {
-  AUTH: ['Built', 'test_api.py (auth, rate limit, delete); test_pentest.py (forged tokens, IDOR)'],
-  LED: ['Built', 'test_ledger.py (invariant, purchase, transfers, idempotency); test_api.py'],
-  ING: ['Built: address, confirmation, forwarder lock, DKIM, poller, screening', 'test_mailbox.py (tokens, DKIM, forwarder lock, poller); test_security_otp.py; test_ingest.py'],
+  AUTH: ['Built and deployed', 'test_api.py (auth, rate limit, delete); test_pentest.py (forged tokens, IDOR)'],
+  LED: ['Built and deployed, incl. home accounts (SC-06)', 'test_ledger.py (invariant, purchase, transfers, idempotency); test_pots_transfers_loans.py; e2e flows'],
+  ING: ['Built and live: address, confirmation, forwarder lock, DKIM, poller, Gmail push (SC-07), screening', 'test_mailbox.py; test_gmail_push.py; test_security_otp.py; test_ingest.py'],
   IMP: ['Built (Meezan, NayaPay, Askari, CSV, JSON)', 'test_parsers.py; test_ingest.py (duplicates); test_api.py (CSV)'],
-  SUG: ['Not started', 'Planned: chronological evaluation report; schema-failure tests'],
-  REV: ['Backend built; inbox UI pending', 'test_ledger.py (reassign, reversal); test_api.py'],
-  RUL: ['Not started', 'Planned: rule matching tests'],
-  PRT: ['Protected pots built; commitments and limits pending', 'test_ledger.py; test_api.py (409 confirmation flow)'],
-  AFF: ['Preview and dashboard summary built; period summaries pending', 'test_ledger.py (preview writes nothing); test_api.py'],
-  REC: ['Built', 'test_ledger.py (reconciliation with adjustment)'],
-  CPY: ['Built', 'test_ingest.py (persistence, merge, own-transfer pairing, reversals)'],
+  SUG: ['Baseline and classifier built; LLM decision pending (TBD-2)', 'test_suggest.py (schema, evidence, chronological evaluation)'],
+  REV: ['Built (review inbox UI, undo)', 'test_ledger.py (reassign, reversal); test_api.py; e2e flows'],
+  RUL: ['Built', 'test_rules.py; e2e (save as rule)'],
+  PRT: ['Built (protected pots, commitments, limits)', 'test_ledger.py; test_budget.py; e2e (protected pots, bills and limits)'],
+  AFF: ['Built (preview, summaries)', 'test_ledger.py (preview writes nothing); test_budget.py; e2e (afford check)'],
+  REC: ['Built', 'test_ledger.py (reconciliation with adjustment); e2e'],
+  CPY: ['Built, incl. transfer pot moves (SC-06)', 'test_ingest.py; test_pots_transfers_loans.py; e2e (transfer pot question)'],
   CNV: ['Not started', 'Planned: preview-before-apply test'],
-  LON: ['Not started (Could)', 'Planned'],
+  LON: ['Built (SC-06)', 'test_pots_transfers_loans.py (register, repayments, owed per pot); e2e (loans)'],
   RCP: ['Not started (Could)', 'Planned'],
 };
 features.forEach(f => {
@@ -502,7 +503,7 @@ tm.push(['NFR', 'Security and privacy', 'NFR-SEC-01 to -10', 'Built except HTTPS
 tm.push(['O5', 'Pilot (all core features)', 'NFR-QUA-04', 'Weeks 4-6', 'Task-based pilot with 3+ students']);
 C.push(
   h1('Appendix D: Requirements Traceability Matrix'),
-  p('Forward traceability from objectives and change requests to features, requirements, implementation status and the automated tests that verify them. The backend suite has 304 tests, all passing on 12 Nov 2026. Acceptance test case IDs will be added in the test plan (D6).'),
+  p('Forward traceability from objectives and change requests to features, requirements, implementation status and the automated tests that verify them. The backend suite has 444 tests, all passing on SQLite and PostgreSQL 16 on 14 Nov 2026, and 10 end-to-end flows pass on mobile and desktop browsers. Acceptance test case IDs will be added in the test plan (D6).'),
   table([1500, 2000, 1500, 1726, 2300], tm),
 );
 
@@ -513,7 +514,7 @@ C.push(
     ['Code', 'Technique', 'Description', 'Status'],
     ['SCP', 'Document analysis', 'Project Scope Document v1.0 [2]', 'Complete'],
     ['FSR', 'Document analysis', 'Feasibility Report v1.2 [1]', 'Complete'],
-    ['SCL', 'Change control', 'Scope Change Log v1.0 [3] (SC-01 to SC-03)', 'Complete (SC-02, SC-03 proposed)'],
+    ['SCL', 'Change control', 'Scope Change Log v1.3 [3] (SC-01 to SC-07). SC-06 and SC-07 come from a team member\'s live use of the deployed app on 13 and 14 Nov 2026.', 'SC-01 approved; SC-02 to SC-07 proposed'],
     ['CMP-01', 'Competitor analysis', 'Goodbudget accounts and envelopes [4]', 'Complete'],
     ['CMP-02', 'Competitor analysis', 'Actual Budget transaction rules [5]', 'Complete'],
     ['CMP-03', 'Competitor analysis', 'Splitwise shared expenses and settlement [6]', 'Complete'],
@@ -603,5 +604,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v1.4.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v1.5.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });

@@ -24,6 +24,7 @@ module.exports.features = [
       'User adds an account with an opening balance → system adds the amount to the account and to the Unallocated pot.',
       'User moves PKR 2,000 from Account A to Account C → both account balances change; combined balance and all pots stay unchanged.',
       'User moves PKR 1,000 from Clothing to Everyday → both pot balances change; no account balance changes.',
+      'User marks Mess and Muhammad as kept in Meezan → the Pots page lists them under Meezan with any Meezan money not in a pot.',
     ],
     reqs: [
       ['The system shall let the user create, rename and archive accounts of type bank, wallet or cash, each with an opening balance in PKR and an as-of date.', 'SCP F1, O1; CMP-01'],
@@ -31,12 +32,13 @@ module.exports.features = [
       ['The system shall let the user create, rename and archive pots, and shall provide two system pots that cannot be deleted: Unallocated and Pending.', 'SCP F1, 1.3; FSR 3.1'],
       ['The system shall maintain the invariant that the sum of all account balances equals the sum of all pot balances (including Unallocated and Pending) after every committed operation.', 'SCP O1, O4; FSR A.1'],
       ['A purchase shall reduce the paying account and the assigned pot by the same amount.', 'FSR A.1; SCP 4.1'],
-      ['A transfer between two of the user\'s own accounts shall change neither the combined balance nor any pot balance.', 'FSR A.1; SCP 4.1'],
+      ['A transfer between two of the user\'s own accounts shall not change the combined balance. The transfer itself shall change no pot balance; pots change only through the pot move the user confirms (REQ-CPY-06). Supersedes v1.4, in which no pot balance could change.', 'FSR A.1; SCP 4.1; SCL SC-06'],
       ['A reallocation between pots shall change no account balance.', 'SCP F1'],
       ['Incoming money (income or refunds) shall increase the receiving account and be placed in Pending until assigned to a pot.', 'SCP 1.2; FSR 3.1'],
       ['Every operation that changes more than one balance shall be executed in a single database transaction; on failure no partial change shall remain.', 'SCP F1, O4; FSR R3'],
       ['All monetary amounts shall be stored as integer paisa (1 PKR = 100 paisa); floating-point arithmetic shall not be used for money.', 'BRN-01'],
       ['Amounts entered or received shall be plain decimal numbers with at most 2 decimal places and at most 13 digits before the point; exponents, NaN, Infinity and other forms shall be rejected.', 'BRN-02; FSR R3'],
+      ['The user shall be able to mark a spending pot as kept in one of their active accounts (its home account), change it or clear it; system pots have no home account. The Pots page shall group pots by home account and show, per account, money that no pot claims.', 'SCL SC-06'],
     ],
   },
   {
@@ -60,6 +62,7 @@ module.exports.features = [
       ['Every log line shall be redacted, and lines that may contain a secret shall be withheld entirely.', 'FSR R5; BRN-02'],
       ['The system shall generate bank-specific forwarding filter queries that forward only transaction alerts and exclude OTP, password, PIN and code emails.', 'DOC-01; DOC-02; DOC-03; BRN-02'],
       ['The poll endpoint shall not open a database connection when the inbox is empty.', 'SCL SC-05 (free-tier compute)'],
+      ['When the ingestion inbox changes, the system shall be notified by Gmail push (Google Cloud Pub/Sub) and read the inbox at once; it shall act only on notifications signed by Google for the project\'s own service account, and the scheduled read shall continue as a fallback and renew the push subscription daily. Two overlapping reads shall never process the same message twice.', 'SCL SC-07'],
     ],
   },
   {
@@ -185,15 +188,22 @@ module.exports.features = [
     ],
   },
   {
-    id: '4.12', name: 'Personal Loans and Repayments', area: 'LON', priority: 'Low (Could)', trace: 'F10',
-    desc: 'Optional. Money lent to friends is tracked as a receivable and only becomes spendable when repayment is recorded. Built only after core features pass acceptance (first to be dropped after F11).',
+    id: '4.12', name: 'Personal Loans and Repayments', area: 'LON', priority: 'Medium (Should)', trace: 'F10; SCL SC-06',
+    desc: 'Money lent to friends is tracked as a receivable and only becomes spendable when repayment is recorded. Extended by SC-06 with a loan register on its own page: money the user borrowed (they owe) and money they lent (owed to them), with repayments, and, for borrowed money kept in a pot, how much of that pot is owed. Raised from Could to Should by SC-06 because it is built and in use.',
     stim: [
       'User marks a payment as Loan given → cash decreases and a receivable for that person appears.',
+      'User records "borrowed PKR 3,000 from Ali, kept in Mess" → Loans shows You owe PKR 3,000; the Mess pot shows PKR 3,000 owed and the rest as the user\'s own.',
+      'User records a PKR 1,000 repayment, or links the payment transaction → the amount owed drops to PKR 2,000.',
     ],
     reqs: [
       ['Recording a loan given shall reduce the paying account and pot and create a receivable for the named person.', 'SCP F10; FSR A.1'],
       ['Recording a repayment shall clear the receivable and place the amount in a pot chosen by the user.', 'SCP F10; FSR 3.1'],
       ['The system shall never mark a loan as repaid only because an incoming amount matches it; the user must confirm.', 'SCP X4; FSR 4.3, R4; CMP-03'],
+      ['The user shall be able to register a loan as borrowed or lent, with the person, amount, start date and optionally a due date, a pot and a note, and to edit or delete it.', 'SCL SC-06'],
+      ['The amount still owed shall be the loan amount minus its repayments, computed and never stored. The Loans page shall show the totals the user owes and is owed, list open loans before settled ones, and mark overdue loans.', 'SCL SC-06'],
+      ['A repayment shall be typed in or linked to one transaction going the right way (money out for a borrowed loan, money in for a lent loan). It shall not exceed the amount still owed, a transaction shall count towards at most one repayment, and no repayment is ever linked automatically (REQ-LON-03).', 'SCL SC-06; SCP X4'],
+      ['For a borrowed loan kept in a pot, the pot shall show the amount still owed and its balance minus that amount.', 'SCL SC-06'],
+      ['A loan amount shall not be reduced below what has been repaid; deleting a loan deletes its repayments, and deleting the user\'s data (REQ-AUTH-05) deletes all loans.', 'SCL SC-06; SCL SC-02'],
     ],
   },
   {
@@ -214,6 +224,7 @@ module.exports.features = [
       'A NayaPay alert shows "Bilal Ahmed · SadaPay · ●●●●2222" → system links the transaction to the existing counterparty for that bank and account, or creates one.',
       'Meezan reports PKR 3,584 sent to "T.USER" and NayaPay reports PKR 3,584 received from the user\'s Meezan account in the same minute → both are marked as an own transfer and cancel out.',
       'User merges "Bilal Ahmed" and "Bilal Ahmed Khan" → future alerts for either account attach to one counterparty.',
+      'PKR 5,000 moves from Meezan to NayaPay and Mess is kept in Meezan → Review asks which pots moved, pre-filled Mess → Food; the user confirms and both pots change by PKR 5,000.',
     ],
     reqs: [
       ['The system shall identify a counterparty by bank and account last digits when the alert shows them, otherwise by normalised name, and shall reuse the same record for later alerts.', 'DOC-02; DOC-03'],
@@ -221,6 +232,9 @@ module.exports.features = [
       ['A name matching the user\'s registered full name (including initial-plus-surname forms such as "T.USER") or an account matching one of the user\'s own accounts shall mark the counterparty as the user.', 'DOC-01; DOC-02'],
       ['Merchants, ATMs, top-ups and bank fees shall be stored as non-person counterparties, with the merchant category kept where provided.', 'DOC-02'],
       ['When a transaction to or from the user\'s own counterparty arrives, the system shall look for exactly one opposite transaction on another of the user\'s accounts with the same amount (excluding fees) within 30 minutes, and mark both as an own transfer; ambiguous cases are left for the user.', 'DOC-01; DOC-02; DOC-03; BR-01'],
+      ['When an own transfer is recognised and either account is the home account of a pot, the system shall ask which pot or pots the money left (kept in the sending account or with no home account) and which it joined (kept in the receiving account or with no home account). The parts shall add up to the amount received, shall change no account balance, and protected pots shall need confirmation (REQ-PRT-02).', 'SCL SC-06'],
+      ['The question shall be pre-filled with the pots used the last time money moved between the same two accounts, otherwise with the sending account\'s largest unprotected pot that covers the amount and the receiving account\'s largest pot, falling back to Unallocated. The user can confirm, change, split the amount, answer that no pot changed, or undo; un-sorting the transfer undoes its pot moves.', 'SCL SC-06'],
+      ['When the user sorts both sides of a transfer as an own transfer by hand, the system shall link them by the rule in REQ-CPY-05, so the pot question in REQ-CPY-06 applies to hand-entered and cash transfers too.', 'SCL SC-06'],
     ],
   },
 ];
