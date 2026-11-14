@@ -93,6 +93,7 @@ export default function Settings() {
               <button className="btn sm" onClick={signOut}><LogOut size={15} /> Log out</button>
             </div>
           </section>
+          <a className="small muted" href="/privacy.html" target="_blank" rel="noopener" style={{ padding: '0 4px' }}>Privacy policy</a>
         </aside>
       </div>
       {del && <DeleteSheet onClose={() => setDel(false)} />}
