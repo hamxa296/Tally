@@ -278,6 +278,10 @@ def test_db_outage_leaves_mail_for_next_run(fwd):
     from sqlalchemy.exc import OperationalError
 
     class DownSession:
+        def add(self, *_):
+            pass
+        def commit(self):
+            raise OperationalError("insert", {}, Exception("down"))
         def scalar(self, *_):
             raise OperationalError("select", {}, Exception("down"))
         def rollback(self):
@@ -288,6 +292,26 @@ def test_db_outage_leaves_mail_for_next_run(fwd):
     imap = FakeIMAP([bank_mail(fwd.token), bank_mail(fwd.token)])
     res = mailbox.poll(SETTINGS, DownSession, imap_factory=lambda: imap)
     assert res.outcomes["db_unavailable"] == 1 and len(imap.boxes["INBOX"]) == 2
+
+
+def test_overlapping_polls_process_an_email_once(engine, me, fwd):
+    raw = bank_mail(fwd.token)
+    first = mailbox.poll(SETTINGS, sessionmaker(bind=engine), imap_factory=lambda: FakeIMAP([raw]))
+    second = mailbox.poll(SETTINGS, sessionmaker(bind=engine), imap_factory=lambda: FakeIMAP([raw]))
+    assert first.fetched == 1 and "already_processed" not in first.outcomes
+    assert second.outcomes == {"already_processed": 1}
+
+
+def test_stale_claim_from_a_failed_run_is_taken_over(engine, db, me, fwd):
+    from datetime import datetime, timedelta, timezone
+    import hashlib
+    from app.models import ProcessedMail
+    raw = bank_mail(fwd.token)
+    db.add(ProcessedMail(digest=hashlib.sha256(raw).hexdigest(),
+                         created_at=datetime.now(timezone.utc) - timedelta(minutes=10)))
+    db.commit()
+    res = mailbox.poll(SETTINGS, sessionmaker(bind=engine), imap_factory=lambda: FakeIMAP([raw]))
+    assert "already_processed" not in res.outcomes and res.fetched == 1
 
 
 def test_poll_respects_batch_size(engine, me, fwd):

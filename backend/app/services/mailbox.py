@@ -14,6 +14,7 @@ and digits masked when it cannot be parsed. Bank email content is never logged.
 
 The database is not touched when the inbox is empty, so Neon can stay suspended between alerts.
 """
+import hashlib
 import imaplib
 import logging
 import re
@@ -29,13 +30,15 @@ from sqlalchemy.orm import Session
 from app import forwarding as filters
 from app import inbox
 from app.config import Settings
-from app.models import Forwarding, ForwardingStatus, User
+from app.models import Forwarding, ForwardingStatus, ProcessedMail, User
 from app.services import ingest
 
 log = logging.getLogger("tally.mailbox")
 
 BANK_SENDERS = {f["from"] for f in filters.FILTERS.values()}
 CONFIRM_TTL = timedelta(hours=24)
+CLAIM_STALE = timedelta(minutes=2)  # a run finishes in seconds; an older claim is from a failed run
+CLAIM_DAYS = 3  # how long an email's digest is kept to block a second run from processing it
 _TOKEN_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"  # no 0/o/1/l, easy to read aloud
 TOKEN_LEN = 26  # 32 symbols ** 26 = 130 bits of randomness (REQ-ING-01 asks for at least 128)
 
@@ -138,8 +141,14 @@ def poll(settings: Settings, session_factory, imap_factory=None) -> PollResult:
             for uid in uids:
                 _, msg = conn.uid("FETCH", uid, "(BODY.PEEK[])")
                 raw = msg[0][1] if msg and isinstance(msg[0], tuple) else b""
+                if not raw:
+                    continue  # already moved away by a run that started a moment earlier
                 res.fetched += 1
                 try:
+                    if not _claim(db, raw):
+                        res.outcomes["already_processed"] += 1
+                        processed.append(uid)
+                        continue
                     outcome = handle(db, raw, settings)
                 except OperationalError:
                     db.rollback()
@@ -151,6 +160,8 @@ def poll(settings: Settings, session_factory, imap_factory=None) -> PollResult:
                     outcome = "error"
                 res.outcomes[outcome] += 1
                 processed.append(uid)
+            if not res.outcomes["db_unavailable"]:
+                _prune_claims(db)
         finally:
             db.close()
         _delete(conn, processed)
@@ -160,6 +171,35 @@ def poll(settings: Settings, session_factory, imap_factory=None) -> PollResult:
             conn.logout()
         except Exception:  # noqa: BLE001
             pass
+
+
+def _claim(db, raw: bytes) -> bool:
+    """A push and the scheduler can poll at the same moment and both see the same email. Each run
+    first records the email's SHA-256 (not its content) under a unique key; only the run whose insert
+    succeeds processes it. Works through transaction poolers, unlike advisory locks.
+    A claim older than CLAIM_STALE belongs to a run that failed before deleting the email (e.g. the
+    database dropped mid-run), so it is taken over instead of blocking the email for good."""
+    from sqlalchemy import update
+    from sqlalchemy.exc import IntegrityError
+    digest = hashlib.sha256(raw).hexdigest()
+    db.add(ProcessedMail(digest=digest))
+    try:
+        db.commit()
+        return True
+    except IntegrityError:
+        db.rollback()
+    now = _now()
+    taken = db.execute(update(ProcessedMail)
+                       .where(ProcessedMail.digest == digest, ProcessedMail.created_at < now - CLAIM_STALE)
+                       .values(created_at=now))
+    db.commit()
+    return taken.rowcount == 1
+
+
+def _prune_claims(db) -> None:
+    from sqlalchemy import delete
+    db.execute(delete(ProcessedMail).where(ProcessedMail.created_at < _now() - timedelta(days=CLAIM_DAYS)))
+    db.commit()
 
 
 def _delete(conn, uids) -> None:

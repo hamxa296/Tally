@@ -324,3 +324,24 @@ class SpendingLimit(Base):
         UniqueConstraint("user_id", "pot_id", "period"),
         CheckConstraint("amount > 0", name="limit_amount_positive"),
     )
+
+
+class GmailLink(Base):
+    """The Tally inbox's Gmail push connection (one row). The OAuth refresh token is encrypted with a
+    key derived from the server secret, and only has the gmail.metadata scope: it can start Gmail's
+    watch and read the address, never message content."""
+    __tablename__ = "gmail_link"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320))
+    refresh_token_enc: Mapped[str] = mapped_column(String(2000))
+    watch_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_push_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ProcessedMail(Base):
+    """SHA-256 of each inbox email a poll has taken, so two overlapping polls never process one twice.
+    Holds no content. Rows older than a few days are pruned."""
+    __tablename__ = "processed_mail"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
