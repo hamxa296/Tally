@@ -1,12 +1,12 @@
 # Tally: Implementation Status
 
-As of 14 November 2026. Maps every SRS v1.5 feature (Section 4) to what is built and the automated tests that verify it.
+As of 15 November 2026. Maps every SRS v1.6 feature (Section 4) to what is built and the automated tests that verify it.
 SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
 
 **Tests:**
-- 459 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
+- 467 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
 - 3 frontend unit tests.
-- 11 end-to-end browser flows, each run on a phone and a desktop viewport (22 runs).
+- 12 end-to-end browser flows, each run on a phone and a desktop viewport (24 runs).
 - CI also checks that the database migrations match the models.
 
 | SRS | Feature | Priority | Status | Where | Verified by |
@@ -24,7 +24,7 @@ SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v
 | 4.11 | Limited conversational correction | Should | Not started | Needs the LLM decision (TBD-2) | – |
 | 4.12 | Personal loans and repayments | Should (SC-06) | Built: loan register for borrowed and lent money, repayments, amount owed shown on its pot; sorting as a loan asks for details and records the loan (REQ-LON-09); repayments guessed from open loans (REQ-LON-10) | `services/loans.py`, `routers/loans.py`, `services/suggest.py`; Loans page, Review loan details | `test_pots_transfers_loans.py` (register, repayments, owed per pot, loan sorting, guesses, older loans); e2e: loans, loan details and repayment guess |
 | 4.13 | Recurring-pattern suggestions | Could | Not started | – | – |
-| 4.14 | Counterparties and own-transfer detection | Must | Built, incl. pot moves on own transfers (REQ-CPY-06 to -08, SC-06) | `services/counterparties.py`, `ingest.py`, `ledger.move_transfer_pots`; Review transfer card | `test_ingest.py`, `test_pots_transfers_loans.py`; e2e: transfer pot question |
+| 4.14 | Counterparties and own-transfer detection | Must | Built, incl. pot moves on own transfers (REQ-CPY-06 to -08, SC-06) and both sides required for an own transfer, with late alerts matched to the side Tally recorded (REQ-CPY-09, -10) | `services/counterparties.py`, `ingest.py`, `ledger.move_transfer_pots`; Review transfer card | `test_ingest.py`, `test_pots_transfers_loans.py`; e2e: transfer pot question, transfer with no alert from the other account |
 
 ## Non-functional highlights
 
