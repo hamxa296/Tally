@@ -32,7 +32,8 @@ export default function Layout() {
   const { data: s } = useLoad(api.summary);
   const { data: pending } = useLoad(() => api.transactions('pending', 500));
   const { data: transfers } = useLoad(api.transfersNeedingPots);
-  const count = (pending?.length ?? 0) + (s?.review_items ?? 0) + (transfers?.length ?? 0);
+  const { data: unpaired } = useLoad(api.transfersUnpaired);
+  const count = (pending?.length ?? 0) + (s?.review_items ?? 0) + (transfers?.length ?? 0) + (unpaired?.length ?? 0);
 
   return (
     <div className="app">

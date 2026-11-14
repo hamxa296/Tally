@@ -10,6 +10,7 @@ import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
 import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
+import { MissingSideCard, OtherAccountField } from '../components/TransferSide';
 import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 
 const OUT_INTENTS: Intent[] = ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'];
@@ -41,10 +42,12 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   const needsPot = !NO_POT.has(intent);
   const isLoan = intent === 'loan_given' || intent === 'loan_repayment';
   const [loan, setLoan] = useLoanChoice(t, sug);
+  const isTransfer = intent === 'own_transfer';
+  const [otherAcct, setOtherAcct] = useState<number | null>(null);
 
   const chosen = choices.find((p) => p.id === pot);
   // Rules can't assign loans or spend from protected pots (REQ-RUL-05), and need a name to match on.
-  const canRule = !!t.counterparty && !intent.startsWith('loan') && !(needsPot && chosen?.protected && out);
+  const canRule = !!t.counterparty && !intent.startsWith('loan') && !isTransfer && !(needsPot && chosen?.protected && out);
 
   async function save(asRule: boolean) {
     setBusy(true);
@@ -63,6 +66,14 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
         const l = r.loan;
         toast(loan.action === 'repay' ? `Repayment recorded: ${pkr(l.outstanding)} still owed by ${l.direction === 'lent' ? l.person : 'you'}`
           : `Loan recorded: ${l.direction === 'lent' ? `${l.person} owes you` : `you owe ${l.person}`} ${pkr(l.amount)}`, {
+          label: 'Undo', run: async () => { await api.unassign(t.id); refresh(); },
+        });
+        return;
+      }
+      if (isTransfer) {
+        await api.sortAsTransfer(t.id, otherAcct);
+        refresh();
+        toast(`Transfer recorded with ${accounts.find((a) => a.id === otherAcct)?.name ?? 'the other account'}`, {
           label: 'Undo', run: async () => { await api.unassign(t.id); refresh(); },
         });
         return;
@@ -125,13 +136,14 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           </div>
         </div>
       ) : (
-        <div className="soft small">{intent === 'own_transfer' ? 'Money moving between your own accounts. If its pots are kept in those accounts, Tally asks which pots moved once both sides arrive.' : 'A reversal cancels out the original payment, so no pot changes.'}</div>
+        isTransfer ? <OtherAccountField t={t} accounts={accounts} value={otherAcct} onChange={setOtherAcct} />
+          : <div className="soft small">A reversal cancels out the original payment, so no pot changes.</div>
       )}
 
       <ErrorNote error={error} />
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn primary grow" disabled={busy || (needsPot && pot === null) || (isLoan && !loanReady(loan))} onClick={() => save(false)}>
-          <Check size={17} /> {isLoan && !loanReady(loan) ? 'Add the loan details' : needsPot && pot === null ? 'Choose a pot' : isLoan ? 'Record loan' : 'Apply once'}
+        <button className="btn primary grow" disabled={busy || (needsPot && pot === null) || (isLoan && !loanReady(loan)) || (isTransfer && otherAcct === null)} onClick={() => save(false)}>
+          <Check size={17} /> {isTransfer ? (otherAcct === null ? 'Choose the other account' : 'Record transfer') : isLoan && !loanReady(loan) ? 'Add the loan details' : needsPot && pot === null ? 'Choose a pot' : isLoan ? 'Record loan' : 'Apply once'}
         </button>
         {canRule && (
           <button className="btn soft" disabled={busy || (needsPot && pot === null)} onClick={() => save(true)} title={`Always sort “${t.counterparty}” like this`}>
@@ -151,11 +163,12 @@ export default function Review() {
   const recent = useLoad(() => api.transactions('assigned', 5));
   const sugs = useLoad(api.suggestions);
   const transfers = useLoad(api.transfersNeedingPots);
+  const unpaired = useLoad(api.transfersUnpaired);
   const [newPot, setNewPot] = useState(false);
   const [busyItem, setBusyItem] = useState<number | null>(null);
 
   const list = useMemo(() => [...(pending.data ?? [])].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)), [pending.data]);
-  const total = list.length + (items.data?.length ?? 0) + (transfers.data?.length ?? 0);
+  const total = list.length + (items.data?.length ?? 0) + (transfers.data?.length ?? 0) + (unpaired.data?.length ?? 0);
   const ready = pending.data && pots.data && accounts.data && items.data;
   useEffect(() => { document.title = total ? `(${total}) Review · Tally` : 'Review · Tally'; return () => { document.title = 'Tally'; }; }, [total]);
 
@@ -180,6 +193,8 @@ export default function Review() {
               }}>Dismiss</button>
             </div>
           ))}
+
+          {(unpaired.data ?? []).map((t) => <MissingSideCard key={t.id} t={t} accounts={accounts.data!} />)}
 
           {(transfers.data ?? []).map((t) => <TransferPotsCard key={t.transaction_id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
 
