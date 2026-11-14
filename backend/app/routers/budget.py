@@ -80,7 +80,7 @@ def delete_commitment(cid: int, user: User = Depends(current_user), db: Session 
     return Response(status_code=204)
 
 
-@router.get("/loans", response_model=list[LoanOut], tags=["loans"])
+@router.get("/loans/from-transactions", response_model=list[LoanOut], tags=["loans"])
 def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """What each person owes you, from transactions you sorted as Loan given / Loan repaid (SRS 4.12)."""
     return [LoanOut(name=b.name, counterparty_id=b.counterparty_id, lent=to_pkr(b.lent), repaid=to_pkr(b.repaid),
