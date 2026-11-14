@@ -127,6 +127,10 @@ test('forwarding address, login errors and account deletion', async ({ page }) =
   await page.goto('/settings/forwarding');
   await expect(page.getByText(/tally\.inbox\+/)).toBeVisible();
   await expect(page.getByText('We never keep OTP or password emails')).toBeVisible();
+  // guided setup: step 1 is current with a direct link into Gmail; later steps stay closed until it's their turn
+  await expect(page.getByRole('region', { name: /Step 1/ })).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByRole('link', { name: 'Open Gmail forwarding settings' })).toHaveAttribute('href', /#settings\/fwdandpop$/);
+  await expect(page.getByRole('button', { name: 'Download filter file' })).toHaveCount(0);
 
   await page.goto('/more');
   await page.getByRole('button', { name: 'Log out' }).click();
