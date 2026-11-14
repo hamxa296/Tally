@@ -421,7 +421,7 @@ def _pair_sorted_transfer(db: Session, user_id: int, txn: Transaction) -> None:
 
 def flag_transfer_pots(db: Session, user_id: int, txn: Transaction) -> None:
     """When both legs of an own transfer are sorted and either account holds pots, the user is asked
-    which pot the money left and which it joined (REQ-TRF-04). Flag lives on the outgoing leg."""
+    which pot the money left and which it joined (REQ-CPY-06). Flag lives on the outgoing leg."""
     legs = _transfer_legs(db, txn)
     if legs is None:
         return
@@ -450,7 +450,7 @@ class PotMove:
 
 def move_transfer_pots(db: Session, user_id: int, transaction_id: int, moves: list[PotMove], *,
                        confirm_protected: bool = False, operation_id: str | None = None) -> list[JournalEntry]:
-    """Record which pots an own transfer moved money between (REQ-TRF-04/05).
+    """Record which pots an own transfer moved money between (REQ-CPY-06/07).
 
     Each move takes money out of a pot kept in the sending account and puts it in a pot kept in the
     receiving account (pots with no home account and Unallocated fit either side). Moves may split the

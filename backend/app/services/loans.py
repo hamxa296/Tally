@@ -48,7 +48,7 @@ def balances(db: Session, user_id: int) -> list[LoanBalance]:
     return sorted(out.values(), key=lambda b: -b.outstanding)
 
 
-# ---------------------------------------------------------------- registered loans (REQ-LON-06..10)
+# ---------------------------------------------------------------- registered loans (REQ-LON-04..08)
 from app.models import Direction, Loan, LoanDirection, LoanPayment, Pot, PotKind  # noqa: E402
 from app.services.ledger import InvalidOperation, NotFound, _owned, atomic  # noqa: E402
 
@@ -138,7 +138,7 @@ def delete_loan(db: Session, user_id: int, loan_id: int) -> None:
 
 def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None = None,
                 paid_at: datetime | None = None, transaction_id: int | None = None) -> LoanView:
-    """Record a repayment, typed in or taken from a real transaction (REQ-LON-08).
+    """Record a repayment, typed in or taken from a real transaction (REQ-LON-06).
 
     A linked transaction must go the right way: money out when you repay what you borrowed, money in
     when someone repays you. Nothing is ever linked automatically (REQ-LON-03).
@@ -179,7 +179,7 @@ def delete_payment(db: Session, user_id: int, loan_id: int, payment_id: int) -> 
 
 
 def owed_by_pot(db: Session, user_id: int) -> dict[int, int]:
-    """Per pot: how much of it you still owe on borrowed loans kept there (REQ-LON-09)."""
+    """Per pot: how much of it you still owe on borrowed loans kept there (REQ-LON-07)."""
     out: dict[int, int] = {}
     for v in list_registered(db, user_id):
         if v.loan.direction == LoanDirection.borrowed and v.loan.pot_id and v.outstanding > 0:

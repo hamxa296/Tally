@@ -116,7 +116,7 @@ class Pot(Base):
     kind: Mapped[PotKind] = mapped_column(Enum(PotKind), default=PotKind.user)
     protected: Mapped[bool] = mapped_column(Boolean, default=False)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Home account (REQ-POT-08): the bank account this pot's money is kept in, e.g. Mess -> Meezan.
+    # Home account (REQ-LED-12): the bank account this pot's money is kept in, e.g. Mess -> Meezan.
     # Optional; system pots (Pending, Unallocated) never have one.
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -149,7 +149,7 @@ class Transaction(Base):
     assignment_entry_id: Mapped[int | None] = mapped_column(ForeignKey("journal_entries.id", use_alter=True))
     rule_id: Mapped[int | None] = mapped_column(ForeignKey("rules.id", ondelete="SET NULL"))  # which rule sorted it
     # Set on the outgoing leg of an own transfer whose accounts hold pots: the user still has to say
-    # which pot the money left and which pot it went to (REQ-TRF-04).
+    # which pot the money left and which pot it went to (REQ-CPY-06).
     pot_move_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -359,7 +359,7 @@ class LoanDirection(str, enum.Enum):
 
 
 class Loan(Base):
-    """A loan the user registers directly (REQ-LON-06): who, how much, which way, and optionally the pot
+    """A loan the user registers directly (REQ-LON-04): who, how much, which way, and optionally the pot
     the money sits in (borrowed) or came out of (lent). Outstanding = principal - payments; never stored."""
     __tablename__ = "loans"
     __table_args__ = (CheckConstraint("principal > 0", name="loan_principal_positive"),)

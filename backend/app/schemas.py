@@ -126,7 +126,7 @@ class PotOut(BaseModel):
     archived: bool
     balance: str
     account_id: int | None = None
-    owed: str = "0.00"   # still owed on borrowed loans kept in this pot (REQ-LON-09)
+    owed: str = "0.00"   # still owed on borrowed loans kept in this pot (REQ-LON-07)
     free: str = "0.00"   # balance - owed: what is really yours to spend
 
 
@@ -430,7 +430,7 @@ class LoanOut(BaseModel):
     transaction_ids: list[int]
 
 
-# ---------------------------------------------------------------- transfer pot moves (REQ-TRF-04/05)
+# ---------------------------------------------------------------- transfer pot moves (REQ-CPY-06/07)
 class PotMoveIn(BaseModel):
     from_pot: int
     to_pot: int
@@ -461,7 +461,7 @@ class TransferPendingOut(BaseModel):
     suggestion: PotMoveIn | None
 
 
-# ---------------------------------------------------------------- registered loans (REQ-LON-06..10)
+# ---------------------------------------------------------------- registered loans (REQ-LON-04..08)
 class LoanIn(BaseModel):
     direction: LoanDirection
     person: str = Field(min_length=1, max_length=120)

@@ -1,4 +1,4 @@
-"""Registered loans: what you borrowed and lent, and repayments (REQ-LON-06..10)."""
+"""Registered loans: what you borrowed and lent, and repayments (REQ-LON-04..08)."""
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Response
