@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Layers, Lock, MoreHorizontal, Plus } from 'lucide-react';
 import { api } from '../api/client';
-import type { Pot, Transaction } from '../api/types';
+import type { Account, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { monthKey, thisMonth } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
 import { potColor, potSubtitle } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, Switch, useToast } from '../components/ui';
-import { MoveMoneySheet, NewPotSheet } from '../components/forms';
+import { HomeAccountField, MoveMoneySheet, NewPotSheet } from '../components/forms';
 import { LimitBar, LimitSheet } from './Plan';
 
 
@@ -29,6 +29,7 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
   const toast = useToast();
   const [name, setName] = useState(pot.name);
   const [prot, setProt] = useState(pot.protected);
+  const [home, setHome] = useState<number | null>(pot.account_id);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const sys = pot.kind !== 'user';
@@ -45,9 +46,10 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
         : 'Unallocated is money that hasn’t been given a job yet. Move it into pots any time.'}</p> : (
         <div className="stack">
           <label className="field">Name<input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
+          <HomeAccountField value={home} onChange={setHome} />
           <div className="row"><span className="grow">Protected<div className="small muted">Ask before money leaves this pot</div></span><Switch checked={prot} onChange={setProt} label="Protected" /></div>
           <ErrorNote error={error} />
-          <button className="btn primary block" disabled={busy || !name.trim()} onClick={() => save({ name: name.trim(), protected: prot }, 'Pot updated')}>Save</button>
+          <button className="btn primary block" disabled={busy || !name.trim()} onClick={() => save({ name: name.trim(), protected: prot, account_id: home }, 'Pot updated')}>Save</button>
           <button className="btn block" onClick={() => setLimits(true)}>Spending limits</button>
           {limits && limitData && <LimitSheet pot={pot} limits={limitData} onClose={() => { setLimits(false); onClose(); }} />}
           <button className="btn block" disabled={busy || toPaisa(pot.balance) !== 0} onClick={() => save({ archived: true }, `${pot.name} archived`)}>
@@ -60,18 +62,72 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
   );
 }
 
+interface PotGroup { key: string; title: string; account: Account | null; pots: Pot[]; unclaimed: number }
+
+/** Pots grouped by the account they are kept in (REQ-POT-08), then pots with no home, then system pots. */
+export function groupPots(pots: Pot[], accounts: Account[]): PotGroup[] {
+  const out: PotGroup[] = [];
+  for (const a of accounts.filter((x) => !x.archived)) {
+    const mine = pots.filter((p) => p.kind === 'user' && p.account_id === a.id);
+    if (!mine.length) continue;
+    const inPots = mine.reduce((t, p) => t + toPaisa(p.balance), 0);
+    out.push({ key: `a${a.id}`, title: a.name, account: a, pots: mine, unclaimed: toPaisa(a.balance) - inPots });
+  }
+  const homeless = pots.filter((p) => p.kind === 'user' && (p.account_id == null || !out.some((g) => g.account?.id === p.account_id)));
+  if (homeless.length || !out.length) out.push({ key: 'none', title: out.length ? 'Other pots' : 'Your pots', account: null, pots: homeless, unclaimed: 0 });
+  const sys = pots.filter((p) => p.kind !== 'user');
+  if (sys.length) out.push({ key: 'system', title: 'Not in a pot yet', account: null, pots: sys, unclaimed: 0 });
+  return out;
+}
+
 export default function Pots() {
   const pots = useLoad(api.pots);
   const s = useLoad(api.summary);
   const txns = useLoad(() => api.transactions('assigned', 500));
   const limits = useLoad(api.limits);
-  const [sheet, setSheet] = useState<null | 'new' | { move: number } | { edit: Pot }>(null);
+  const [sheet, setSheet] = useState<null | 'new' | { new: number | null } | { move: number } | { edit: Pot }>(null);
   const spent = useMemo(() => spentThisMonth(txns.data), [txns.data]);
   const pendingTx = useLoad(() => api.transactions('pending', 500));
   const visible = (pots.data ?? []).filter((p) => !p.archived && (p.kind !== 'pending' || (pendingTx.data?.length ?? 0) > 0));
   const user = visible.filter((p) => p.kind === 'user');
   const unalloc = visible.find((p) => p.kind === 'unallocated');
   const inPots = user.reduce((a, p) => a + toPaisa(p.balance), 0);
+  const accounts = useLoad(api.accounts);
+  const groups = useMemo(() => groupPots(visible, accounts.data ?? []), [visible, accounts.data]);
+
+  const card = (p: Pot) => {
+    const e = spent.get(p.id);
+    const bal = toPaisa(p.balance);
+    const owed = toPaisa(p.owed ?? '0');
+    const used = e && e.out + Math.max(bal, 0) > 0 ? Math.min(100, Math.round((e.out / (e.out + Math.max(bal, 0))) * 100)) : 0;
+    return (
+      <article key={p.id} className="card pot-card">
+        <div className="head">
+          <span className="pot-dot" style={{ background: potColor(p, pots.data) }} />
+          <div className="grow"><b>{p.name}</b> {p.protected && <Lock size={13} style={{ color: 'var(--accent)' }} />}<div className="small muted">{potSubtitle(p)}</div></div>
+          <button className="icon-btn" style={{ border: 0 }} aria-label={`${p.name} options`} onClick={() => setSheet({ edit: p })}><MoreHorizontal size={18} /></button>
+        </div>
+        {p.kind === 'pending'
+          ? <div className="big">{pendingTx.data?.length ?? 0} <span className="small muted" style={{ fontWeight: 400 }}>to review</span></div>
+          : <div className="big" style={bal < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</div>}
+        {owed > 0 && (
+          <div className="small"><span style={{ color: 'var(--warn, #B5651D)' }}>{pkr(p.owed)} owed</span> · <b>{pkr(p.free)}</b> yours</div>
+        )}
+        {(() => {
+          const lim = limits.data?.find((l) => l.pot_id === p.id && l.period === 'month');
+          return lim ? <LimitBar l={lim} /> : <div className="bar"><div style={{ width: `${p.kind === 'user' ? 100 - used : 100}%`, background: potColor(p, pots.data) }} /></div>;
+        })()}
+        <div className="small muted">
+          {p.kind === 'pending' ? 'Clears when you review them'
+            : e?.out ? `Spent ${pkr(fromPaisa(e.out))} this month`
+              : e?.inn ? `Added ${pkr(fromPaisa(e.inn))} this month` : 'Nothing spent this month'}
+        </div>
+        {p.kind !== 'pending' && (
+          <button className="btn sm soft" onClick={() => setSheet({ move: p.id })}><ArrowLeftRight size={15} /> Move money</button>
+        )}
+      </article>
+    );
+  };
 
   return (
     <div className="page">
@@ -89,44 +145,26 @@ export default function Pots() {
             <div className="card pad row"><span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><Lock size={18} /></span><span><span className="small muted">Protected</span><div className="amt" style={{ fontSize: 20 }}>{pkr(s.data.reserved)}</div></span></div>
           </div>
 
-          <h2>Your pots</h2>
-          <div className="grid cols-3">
-            {visible.map((p) => {
-              const e = spent.get(p.id);
-              const bal = toPaisa(p.balance);
-              const used = e && e.out + Math.max(bal, 0) > 0 ? Math.min(100, Math.round((e.out / (e.out + Math.max(bal, 0))) * 100)) : 0;
-              return (
-                <article key={p.id} className="card pot-card">
-                  <div className="head">
-                    <span className="pot-dot" style={{ background: potColor(p, pots.data) }} />
-                    <div className="grow"><b>{p.name}</b> {p.protected && <Lock size={13} style={{ color: 'var(--accent)' }} />}<div className="small muted">{potSubtitle(p)}</div></div>
-                    <button className="icon-btn" style={{ border: 0 }} aria-label={`${p.name} options`} onClick={() => setSheet({ edit: p })}><MoreHorizontal size={18} /></button>
-                  </div>
-                  {p.kind === 'pending'
-                    ? <div className="big">{pendingTx.data?.length ?? 0} <span className="small muted" style={{ fontWeight: 400 }}>to review</span></div>
-                    : <div className="big" style={bal < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</div>}
-                  {(() => {
-                    const lim = limits.data?.find((l) => l.pot_id === p.id && l.period === 'month');
-                    return lim ? <LimitBar l={lim} /> : <div className="bar"><div style={{ width: `${p.kind === 'user' ? 100 - used : 100}%`, background: potColor(p, pots.data) }} /></div>;
-                  })()}
-                  <div className="small muted">
-                    {p.kind === 'pending' ? 'Clears when you review them'
-                      : e?.out ? `Spent ${pkr(fromPaisa(e.out))} this month`
-                        : e?.inn ? `Added ${pkr(fromPaisa(e.inn))} this month` : 'Nothing spent this month'}
-                  </div>
-                  {p.kind !== 'pending' && (
-                    <button className="btn sm soft" onClick={() => setSheet({ move: p.id })}><ArrowLeftRight size={15} /> Move money</button>
-                  )}
-                </article>
-              );
-            })}
-            <button className="pot-new" onClick={() => setSheet('new')}>
-              <span className="icon-btn"><Plus size={18} /></span><b>New pot</b><span className="small muted">Books, Eid, trip home…</span>
-            </button>
-          </div>
+          {groups.map((g) => (
+            <section key={g.key}>
+              <h2 className="row" style={{ gap: 8 }}>
+                <span className="grow">{g.title}</span>
+                {g.account && <span className="small muted" style={{ fontWeight: 400 }}>{pkr(g.account.balance)} in account{g.unclaimed !== 0 && ` · ${pkr(fromPaisa(g.unclaimed))} not in a pot`}</span>}
+              </h2>
+              <div className="grid cols-3">
+                {g.pots.map(card)}
+                {g.key !== 'system' && (
+                  <button className="pot-new" onClick={() => setSheet({ new: g.account?.id ?? null })}>
+                    <span className="icon-btn"><Plus size={18} /></span><b>New pot</b><span className="small muted">{g.account ? `Kept in ${g.account.name}` : 'Books, Eid, trip home…'}</span>
+                  </button>
+                )}
+              </div>
+            </section>
+          ))}
         </>
       )}
       {sheet === 'new' && <NewPotSheet onClose={() => setSheet(null)} />}
+      {sheet && typeof sheet === 'object' && 'new' in sheet && <NewPotSheet accountId={sheet.new} onClose={() => setSheet(null)} />}
       {sheet && typeof sheet === 'object' && 'move' in sheet && pots.data && (
         <MoveMoneySheet pots={pots.data} from={sheet.move === unalloc?.id || !sheet.move ? unalloc?.id : sheet.move}
           to={sheet.move === unalloc?.id || !sheet.move ? user[0]?.id : unalloc?.id} onClose={() => setSheet(null)} />

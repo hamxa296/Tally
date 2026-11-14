@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Account, Pot } from '../api/types';
-import { refresh } from '../lib/data';
+import { refresh, useLoad } from '../lib/data';
 import { nowLocalInput } from '../lib/dates';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { ErrorNote, Sheet, useToast } from './ui';
@@ -76,15 +76,31 @@ export function AddAccountSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function NewPotSheet({ onClose }: { onClose: () => void }) {
+export function HomeAccountField({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  const accounts = useLoad(api.accounts);
+  const list = (accounts.data ?? []).filter((a) => !a.archived);
+  return (
+    <label className="field">Kept in
+      <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value ? +e.target.value : null)}>
+        <option value="">Any account</option>
+        {list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
+      <span className="tiny muted">The account this pot’s money sits in. Transfers out of that account ask which pot the money left.</span>
+    </label>
+  );
+}
+
+export function NewPotSheet({ onClose, accountId = null }: { onClose: () => void; accountId?: number | null }) {
   const toast = useToast();
   const [name, setName] = useState('');
   const [prot, setProt] = useState(false);
+  const [home, setHome] = useState<number | null>(accountId);
   const { busy, error, run } = useSubmit(() => { toast(`Pot "${name.trim()}" created`); onClose(); });
   return (
     <Sheet title="New pot" onClose={onClose}>
-      <form className="stack" onSubmit={(e) => run(e, () => api.createPot(name.trim(), prot))}>
+      <form className="stack" onSubmit={(e) => run(e, () => api.createPot(name.trim(), prot, home))}>
         <label className="field">Name<input className="input" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Mess, Transport, Eid…" maxLength={80} /></label>
+        <HomeAccountField value={home} onChange={setHome} />
         <label className="check">
           <input type="checkbox" checked={prot} onChange={(e) => setProt(e.target.checked)} />
           <span>Protected<br /><span className="small muted">Tally asks you to confirm before money leaves it. Good for savings.</span></span>
