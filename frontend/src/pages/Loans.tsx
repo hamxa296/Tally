@@ -188,6 +188,7 @@ function LoanRow({ l, pots, onOpen }: { l: RegisteredLoan; pots: Pot[]; onOpen: 
 }
 
 export default function Loans() {
+  const toast = useToast();
   const loans = useLoad(api.loans);
   const pots = useLoad(api.pots);
   const legacy = useLoad(api.loansFromTransactions);
@@ -225,7 +226,11 @@ export default function Loans() {
 
           {(legacy.data?.length ?? 0) > 0 && (
             <section>
-              <h2>From sorted transactions</h2>
+              <h2 className="row"><span className="grow">Not on your loans list yet</span>
+                <button className="btn sm primary" onClick={async () => {
+                  const r = await api.adoptLoans(); refresh();
+                  toast(`${r.loans_created} loan${r.loans_created === 1 ? '' : 's'} added, ${r.repayments_linked} repayment${r.repayments_linked === 1 ? '' : 's'} matched${r.left_unlinked ? `; ${r.left_unlinked} need sorting again in Transactions` : ''}`);
+                }}>Add them to loans</button></h2>
               <div className="card list">
                 {legacy.data!.map((l) => (
                   <div key={l.name + l.counterparty_id} className="item">
@@ -235,7 +240,7 @@ export default function Loans() {
                   </div>
                 ))}
               </div>
-              <p className="tiny muted">Payments you sorted as Loan given or Loan repaid in Review. Tally never marks a loan repaid on its own.</p>
+              <p className="tiny muted">Payments sorted as a loan before loans had details. Money you sent becomes a loan you gave; money back is matched to that person’s loan. Anything that fits no loan can be re-sorted with its details from Transactions.</p>
             </section>
           )}
         </div>

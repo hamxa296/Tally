@@ -310,3 +310,33 @@ test('loans: register what you borrowed and see it owed out of the pot (REQ-LON-
   await expect(page.getByText('Repayment recorded')).toBeVisible();
   await expect(page.getByText('PKR 1,000 of PKR 3,000 back')).toBeVisible();
 });
+
+test('sorting as a loan asks for details, and the repayment is guessed (REQ-LON-09, REQ-LON-10)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  const [acct] = await apiAs(page, 'GET', '/accounts');
+  await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount: '3300', direction: 'debit', occurred_at: new Date(Date.now() - 3600e3).toISOString(), counterparty: 'Hassan Raza' });
+
+  await page.goto('/review');
+  const card = page.getByRole('article', { name: 'Hassan Raza PKR 3,300' });
+  await card.getByRole('button', { name: 'Loan', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'Add the loan details' })).toBeDisabled();
+  await card.getByRole('radio', { name: 'I lent it' }).click();
+  await expect(card.getByLabel('Lent to')).toHaveValue('Hassan Raza');
+  await card.getByRole('button', { name: 'Mess', exact: true }).click();
+  await card.getByRole('button', { name: 'Record loan' }).click();
+  await expect(page.getByText('Loan recorded: Hassan Raza owes you PKR 3,300')).toBeVisible();
+
+  // the same amount coming back from him is guessed as the repayment; the user still confirms
+  await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount: '3300', direction: 'credit', occurred_at: new Date().toISOString(), counterparty: 'HASSAN RAZA' });
+  await page.reload();
+  const back = page.getByRole('article', { name: 'HASSAN RAZA PKR 3,300' });
+  await expect(back.getByText(/owes you Rs 3,300; this pays it off in full/)).toBeVisible();
+  await expect(back.getByRole('radio', { name: 'I was paid back' })).toHaveAttribute('aria-checked', 'true');
+  await expect(back.getByLabel('Which loan?')).toHaveValue(/\d+/);
+  await back.getByRole('button', { name: 'Record loan' }).click();
+  await expect(page.getByText(/Repayment recorded/)).toBeVisible();
+
+  await page.goto('/loans');
+  await expect(page.getByText('Settled')).toBeVisible();
+});
