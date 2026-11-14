@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally privacy policy</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+  body { font: 16px/1.6 system-ui, -apple-system, Segoe UI, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1.25rem; color: #1d2433; }
+  h1 { font-size: 1.6rem; margin-bottom: .25rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
+  .muted { color: #5b6475; font-size: .9rem; } code { background: #f1f3f7; padding: .1rem .3rem; border-radius: 4px; }
+  @media (prefers-color-scheme: dark) { body { background: #12151c; color: #e6e9ef; } .muted { color: #9aa3b5; } code { background: #1f2430; } }
+</style>
+</head>
+<body>
+<h1>Tally privacy policy</h1>
+<p class="muted">Tally is a student budgeting app built as a CS 325 software engineering project at GIKI (Group 3). Last updated 14 November 2026.</p>
+
+<h2>What Tally collects</h2>
+<ul>
+  <li><b>Your account:</b> your email address and a hashed password.</li>
+  <li><b>What you enter:</b> accounts, pots, budgets, rules, bills and transactions you add or edit.</li>
+  <li><b>Bank alerts you choose to forward:</b> only the transaction details are kept: amount, time,
+    counterparty or merchant name, the last 4 digits of the account, and a category. The email itself is
+    deleted from Tally's inbox as soon as it is read.</li>
+</ul>
+
+<h2>What Tally never keeps</h2>
+<ul>
+  <li>One-time passwords, PINs, passwords or login codes. Any email that might contain one is discarded
+    whole before anything is saved; Tally only counts how many were discarded.</li>
+  <li>Email bodies of posted transactions, full account numbers or phone numbers.</li>
+  <li>Your Gmail password. Tally never asks for it. You forward alerts with a Gmail filter you control
+    and can delete at any time.</li>
+</ul>
+
+<h2>Tally's inbox and Google data</h2>
+<p>Forwarded alerts arrive at a Gmail inbox that Tally operates (<code>tallyapp.inbox@gmail.com</code>).
+To learn instantly when an alert arrives, Tally's inbox account grants Tally the Gmail
+<code>gmail.metadata</code> permission, which is used only to start Gmail's change notifications and read
+that inbox's own address. It cannot read message content. Tally does not access any user's own Gmail
+account. Tally's use of information received from Google APIs adheres to the
+<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+including the Limited Use requirements.</p>
+
+<h2>How data is used and shared</h2>
+<p>Your data is used only to show you your money, pots and budgets. It is not sold, shared with advertisers
+or used for advertising. Data is stored in a PostgreSQL database (Supabase) and the app runs on Vercel.
+Category suggestions are computed from parsed fields only, never from raw email text.</p>
+
+<h2>Your choices</h2>
+<ul>
+  <li>Stop forwarding at any time by deleting the Gmail filter.</li>
+  <li>Get a new forwarding address in Settings; the old one stops working at once.</li>
+  <li>Delete your account in Settings; this removes your data from Tally's database.</li>
+</ul>
+
+<h2>Contact</h2>
+<p>Questions: <a href="mailto:tallyapp.inbox@gmail.com">tallyapp.inbox@gmail.com</a>.</p>
+<p class="muted"><a href="/">Back to Tally</a></p>
+</body>
+</html>

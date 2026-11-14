@@ -41,15 +41,17 @@ subject or sender; only a counter), full account numbers, phone numbers.
 
 Users create these filters with "Forward it to: `<their Tally address>`".
 NayaPay exclusions are subject-only because its footer mentions "OTP" in every email; Meezan and Askari can also exclude by body.
+Each exclusion is negated on its own (`-subject:OTP -subject:PIN`), never as a group (`-subject:(OTP OR PIN)`): when Gmail
+turns a search into a filter it drops that group's brackets, which turns the exclusions into matches.
 
 **NayaPay**
 ```
-from:(service@nayapay.com) subject:("You sent Rs" OR "You got Rs" OR "You spent Rs" OR "Cash withdrawal" OR "topped up" OR reversed OR "Refund for your transaction" OR "transaction fee") -subject:(OTP OR password OR PIN OR code OR verification)
+from:(service@nayapay.com) subject:("You sent Rs" OR "You got Rs" OR "You spent Rs" OR "Cash withdrawal" OR "topped up" OR reversed OR "Refund for your transaction" OR "transaction fee") -subject:OTP -subject:password -subject:PIN -subject:code -subject:verification
 ```
 
 **Meezan Bank (some debit alerts have no subject, so it matches body phrases instead)**
 ```
-from:(no-reply@meezanbank.com) ("sent from your account" OR "received to your account" OR "has been debited") -OTP -"One Time Password" -subject:(OTP OR password OR PIN OR code)
+from:(no-reply@meezanbank.com) ("sent from your account" OR "received to your account" OR "has been debited") -OTP -"One Time Password" -subject:password -subject:PIN -subject:code
 ```
 
 **Askari Bank**
