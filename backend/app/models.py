@@ -373,6 +373,10 @@ class Loan(Base):
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id", ondelete="SET NULL"))
     note: Mapped[str | None] = mapped_column(String(300))
+    # The transaction that moved the loaned money, when the loan was recorded by sorting it in Review
+    # (REQ-LON-09). Loans from before Tally have none.
+    transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"),
+                                                       unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     payments: Mapped[list["LoanPayment"]] = relationship(back_populates="loan", cascade="all, delete-orphan",
                                                          order_by="LoanPayment.paid_at")

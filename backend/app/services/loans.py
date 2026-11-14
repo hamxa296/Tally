@@ -30,9 +30,15 @@ class LoanBalance:
 
 
 def balances(db: Session, user_id: int) -> list[LoanBalance]:
-    rows = db.scalars(select(Transaction).where(
+    """Loan-sorted transactions that are not part of a registered loan (sorted before REQ-LON-09)."""
+    from app.models import Loan, LoanPayment
+    linked = set(db.scalars(select(Loan.transaction_id).where(Loan.user_id == user_id,
+                                                              Loan.transaction_id.is_not(None))))
+    linked |= set(db.scalars(select(LoanPayment.transaction_id).join(Loan).where(
+        Loan.user_id == user_id, LoanPayment.transaction_id.is_not(None))))
+    rows = [t for t in db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.intent.in_([Intent.loan_given, Intent.loan_repayment]),
-    ).order_by(Transaction.occurred_at))
+    ).order_by(Transaction.occurred_at)) if t.id not in linked]
     names = {c.id: c.display_name for c in db.scalars(select(Counterparty).where(Counterparty.user_id == user_id))}
     out: dict[str, LoanBalance] = {}
     for t in rows:
@@ -185,3 +191,113 @@ def owed_by_pot(db: Session, user_id: int) -> dict[int, int]:
         if v.loan.direction == LoanDirection.borrowed and v.loan.pot_id and v.outstanding > 0:
             out[v.loan.pot_id] = out.get(v.loan.pot_id, 0) + v.outstanding
     return out
+
+
+# ---------------------------------------------------------------- sorting a transaction as a loan (REQ-LON-09)
+import enum as _enum  # noqa: E402
+
+from app.services import ledger as _ledger  # noqa: E402
+from app.models import Intent as _Intent, TxnStatus as _TxnStatus  # noqa: E402
+
+
+class LoanAction(str, _enum.Enum):
+    lend = "lend"        # money out: I lent it (new loan, they owe me)
+    borrow = "borrow"    # money in: I borrowed it (new loan, I owe them)
+    repay = "repay"      # a repayment on an existing loan, either way
+
+
+def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: LoanAction, pot_id: int,
+                 loan_id: int | None = None, person: str | None = None, due_at: datetime | None = None,
+                 note: str | None = None) -> LoanView:
+    """Sorting a transaction as a loan in Review records the real loan (REQ-LON-09).
+
+    Money out is either a new loan you gave or a repayment of money you borrowed; money in is either
+    money you borrowed or someone repaying you. The transaction goes into the chosen pot as usual, and
+    the loan register is updated in the same step, so a loan-sorted transaction is always on the
+    Loans page. Fees are not part of the loan.
+    """
+    txn = _owned(db, Transaction, transaction_id, user_id)
+    out = txn.direction == Direction.debit
+    principal = txn.amount - (txn.fee or 0)
+    target: Loan | None = None
+    if action == LoanAction.lend and not out:
+        raise InvalidOperation("Money coming in can't be a loan you gave; choose borrowed or a repayment")
+    if action == LoanAction.borrow and out:
+        raise InvalidOperation("Money going out can't be money you borrowed; choose lent or a repayment")
+    if action == LoanAction.repay:
+        if loan_id is None:
+            raise InvalidOperation("Choose which loan this repays")
+        target = _owned(db, Loan, loan_id, user_id)
+        want = LoanDirection.borrowed if out else LoanDirection.lent
+        if target.direction != want:
+            raise InvalidOperation("Money out repays a loan you borrowed; money in repays a loan you gave")
+        owed = target.principal - sum(p.amount for p in target.payments)
+        if principal > owed:
+            raise InvalidOperation(f"That is more than is still owed on this loan ({owed} paisa)")
+    elif not (person or txn.counterparty or "").strip():
+        raise InvalidOperation("Who is the loan with?")
+    if txn.status == _TxnStatus.assigned:
+        _ledger.unassign_transaction(db, user_id, txn.id)  # re-sorting: undo the old sort first
+    intent = _Intent.loan_given if out else _Intent.loan_repayment
+    _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
+    try:
+        with atomic(db):
+            if target is not None:
+                target.payments.append(LoanPayment(amount=principal, paid_at=txn.occurred_at,
+                                                   transaction_id=txn.id))
+                loan = target
+            else:
+                loan = Loan(user_id=user_id, direction=LoanDirection.lent if out else LoanDirection.borrowed,
+                            person=(person or txn.counterparty).strip()[:120], principal=principal,
+                            started_at=txn.occurred_at, due_at=due_at, pot_id=pot_id,
+                            note=(note or "").strip() or None, counterparty_id=txn.counterparty_id,
+                            transaction_id=txn.id)
+                db.add(loan)
+            db.flush()
+    except Exception:
+        _ledger.unassign_transaction(db, user_id, txn.id)  # never leave a loan-sorted transaction off the register
+        raise
+    db.refresh(loan)
+    return _view(db, loan)
+
+
+def adopt_sorted_loans(db: Session, user_id: int) -> tuple[int, int, int]:
+    """Turn loan transactions sorted before REQ-LON-09 into registered loans, oldest first.
+
+    Money out sorted as a loan becomes a loan you gave. Money in sorted as "loan repaid" is added as a
+    repayment to that person's oldest open loan it fits; if none fits it is left for the user to
+    re-sort with details. Run only when the user asks. Returns (loans created, repayments, left).
+    """
+    from app.services.suggest import _same_person
+    rows = [t for t in db.scalars(select(Transaction).where(
+        Transaction.user_id == user_id, Transaction.intent.in_([Intent.loan_given, Intent.loan_repayment]),
+    ).order_by(Transaction.occurred_at, Transaction.id))]
+    linked = set(db.scalars(select(Loan.transaction_id).where(Loan.user_id == user_id, Loan.transaction_id.is_not(None))))
+    linked |= set(db.scalars(select(LoanPayment.transaction_id).join(Loan).where(
+        Loan.user_id == user_id, LoanPayment.transaction_id.is_not(None))))
+    created = repaid = left = 0
+    with atomic(db):
+        for t in rows:
+            if t.id in linked:
+                continue
+            amount = t.amount - (t.fee or 0)
+            if t.direction == Direction.debit:
+                db.add(Loan(user_id=user_id, direction=LoanDirection.lent, person=(t.counterparty or "Someone")[:120],
+                            principal=amount, started_at=t.occurred_at, pot_id=t.pot_id,
+                            counterparty_id=t.counterparty_id, transaction_id=t.id))
+                db.flush()
+                created += 1
+                continue
+            target = None
+            for x in db.scalars(select(Loan).where(Loan.user_id == user_id, Loan.direction == LoanDirection.lent)
+                                .order_by(Loan.started_at)):
+                if _same_person(x, t) and amount <= x.principal - sum(p.amount for p in x.payments):
+                    target = x
+                    break
+            if target is None:
+                left += 1
+                continue
+            target.payments.append(LoanPayment(amount=amount, paid_at=t.occurred_at, transaction_id=t.id))
+            db.flush()
+            repaid += 1
+    return created, repaid, left

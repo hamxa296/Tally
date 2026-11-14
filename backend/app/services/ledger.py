@@ -545,12 +545,28 @@ def suggest_transfer_pots(db: Session, user_id: int, transaction_id: int) -> Pot
     return PotMove(src.id, dst.id, inc.amount)
 
 
+def _unlink_loan(db: Session, txn: Transaction) -> None:
+    """Un-sorting a loan transaction undoes what sorting it recorded (REQ-LON-09): its repayment is
+    removed, and a loan it started is deleted, unless repayments were recorded against that loan."""
+    pay = db.scalar(select(LoanPayment).where(LoanPayment.transaction_id == txn.id))
+    if pay is not None:
+        db.delete(pay)
+    loan = db.scalar(select(Loan).where(Loan.transaction_id == txn.id))
+    if loan is not None:
+        if loan.payments:
+            raise InvalidOperation(f"The loan with {loan.person} already has repayments; remove them on the Loans page first")
+        db.delete(loan)
+    db.flush()
+
+
 def unassign_transaction(db: Session, user_id: int, transaction_id: int, operation_id: str | None = None) -> Transaction:
     """Undo an assignment with a reversing entry; the transaction returns to Pending (REQ-REV-04)."""
     with atomic(db):
         txn = _owned(db, Transaction, transaction_id, user_id)
         if txn.status != TxnStatus.assigned:
             raise InvalidOperation("Transaction is not assigned")
+        if txn.intent in (Intent.loan_given, Intent.loan_repayment):
+            _unlink_loan(db, txn)
         if txn.intent == Intent.own_transfer and (legs := _transfer_legs(db, txn)) is not None:
             for e in _transfer_entries(db, user_id, legs[0].id):  # un-sorting a transfer undoes its pot moves
                 _reverse(db, user_id, e.id, new_operation_id())
