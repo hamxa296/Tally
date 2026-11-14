@@ -361,6 +361,8 @@ def assign_transaction(
                 raise InvalidOperation(f"{intent.value} is not assigned to a pot")
             txn.intent, txn.status, txn.pot_id, txn.assignment_entry_id = intent, TxnStatus.assigned, None, None
             if intent == Intent.own_transfer:
+                if txn.related_txn_id is None:
+                    _pair_sorted_transfer(db, user_id, txn)
                 flag_transfer_pots(db, user_id, txn)
             return txn
         if pot_id is None:
@@ -392,6 +394,29 @@ def _transfer_legs(db: Session, txn: Transaction) -> tuple[Transaction, Transact
     if other is None or other.intent != Intent.own_transfer or txn.intent != Intent.own_transfer:
         return None
     return (txn, other) if txn.direction == Direction.debit else (other, txn)
+
+
+TRANSFER_PAIR_WINDOW_S = 30 * 60
+
+
+def _pair_sorted_transfer(db: Session, user_id: int, txn: Transaction) -> None:
+    """Sorting both sides of a transfer by hand links them (as alert pairing does, BR-01): opposite
+    direction, another account, same amount ignoring fees, within 30 minutes, and exactly one match."""
+    opposite = Direction.credit if txn.direction == Direction.debit else Direction.debit
+    principal = txn.amount - (txn.fee or 0)
+    when = txn.occurred_at.replace(tzinfo=None) if txn.occurred_at.tzinfo is None else \
+        txn.occurred_at.astimezone(timezone.utc).replace(tzinfo=None)
+    cands = []
+    for c in db.scalars(select(Transaction).where(
+            Transaction.user_id == user_id, Transaction.id != txn.id, Transaction.account_id != txn.account_id,
+            Transaction.direction == opposite, Transaction.intent == Intent.own_transfer,
+            Transaction.related_txn_id.is_(None))):
+        cw = c.occurred_at.replace(tzinfo=None) if c.occurred_at.tzinfo is None else \
+            c.occurred_at.astimezone(timezone.utc).replace(tzinfo=None)
+        if c.amount - (c.fee or 0) == principal and abs((cw - when).total_seconds()) <= TRANSFER_PAIR_WINDOW_S:
+            cands.append(c)
+    if len(cands) == 1:
+        txn.related_txn_id, cands[0].related_txn_id = cands[0].id, txn.id
 
 
 def flag_transfer_pots(db: Session, user_id: int, txn: Transaction) -> None:

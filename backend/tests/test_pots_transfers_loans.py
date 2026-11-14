@@ -67,6 +67,27 @@ def test_own_transfer_between_pot_accounts_asks_which_pots(db, setup):
     assert (sug.from_pot, sug.to_pot, sug.amount) == (setup["mess"].id, setup["food"].id, 300_000)
 
 
+def test_sorting_both_sides_by_hand_links_them_and_asks(db, setup):
+    s = setup
+    at = T0 + timedelta(hours=2)
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 150_000, Direction.debit, at)
+    inc, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 150_000, Direction.credit, at + timedelta(minutes=3))
+    ledger.assign_transaction(db, s["u"].id, out.id, Intent.own_transfer)
+    assert out.related_txn_id is None and out.pot_move_pending is False   # other side not sorted yet
+    ledger.assign_transaction(db, s["u"].id, inc.id, Intent.own_transfer)
+    db.refresh(out)
+    assert out.related_txn_id == inc.id and out.pot_move_pending is True
+
+
+def test_hand_sorted_sides_far_apart_are_not_linked(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 150_000, Direction.debit, T0)
+    inc, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 150_000, Direction.credit, T0 + timedelta(hours=5))
+    for t in (out, inc):
+        ledger.assign_transaction(db, s["u"].id, t.id, Intent.own_transfer)
+    assert out.related_txn_id is None and inc.related_txn_id is None
+
+
 def test_no_question_when_neither_account_holds_pots(db, user):
     a = ledger.create_account(db, user.id, "A", AccountKind.bank, 0)
     b = ledger.create_account(db, user.id, "B", AccountKind.wallet, 0)
