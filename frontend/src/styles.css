@@ -74,12 +74,20 @@ main.content { padding: 20px 16px calc(var(--tabbar) + 28px); max-width: 1180px;
   font-size: 10px; font-weight: 700; min-width: 16px; height: 16px; border-radius: 8px; display: grid; place-items: center; padding: 0 4px;
 }
 
+/* Tablets held upright keep the phone layout, but in a readable column instead of edge to edge. */
+@media (min-width: 640px) and (max-width: 959.98px) {
+  main.content { max-width: 820px; padding: 24px 24px calc(var(--tabbar) + 32px); }
+  .tabbar { grid-template-columns: repeat(6, minmax(0, 110px)); justify-content: center; }
+}
 @media (min-width: 960px) {
   .sidebar { display: flex; }
   .tabbar { display: none; }
-  main.content { margin-left: var(--sidebar); padding: 28px 36px 48px; max-width: none; }
-  .page { max-width: 1120px; }
+  main.content { margin-left: var(--sidebar); padding: 28px clamp(20px, 3vw, 48px) 48px; max-width: none; }
+  /* Centred in the space beside the sidebar, and wider on big monitors, so it never hugs the left edge. */
+  .page { max-width: 1120px; margin-inline: auto; }
 }
+@media (min-width: 1600px) { .page { max-width: 1320px; } }
+@media (min-width: 2200px) { .page { max-width: 1560px; } }
 
 /* ---------- page header ---------- */
 .page-head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -101,10 +109,15 @@ h3 { font-size: 15px; margin: 0; }
 .warn { background: var(--asoft); border-radius: var(--radius); padding: 14px 16px; }
 .grid { display: grid; gap: 12px; }
 @media (min-width: 640px) { .grid.cols-2 { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 960px) {
-  .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
-  .split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+/* As many columns as fit: two on a tablet, three on a laptop, four on a large monitor. */
+@media (min-width: 600px) { .grid.cols-3 { grid-template-columns: repeat(auto-fill, minmax(max(250px, 24%), 1fr)); } }
+/* A row of summary tiles always spans the full width. */
+@media (min-width: 600px) { .grid.cols-3.fill { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); } }
+/* The side column needs room: below this width (small laptops, tablets on their side) it drops under the main one. */
+@media (min-width: 1100px) {
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 400px); gap: 20px; align-items: start; }
 }
+@media (max-width: 1099.98px) { .split > * + * { margin-top: 12px; } }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .row { display: flex; align-items: center; gap: 12px; }
 .row.wrap { flex-wrap: wrap; }
@@ -251,8 +264,9 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .auth-box { width: 100%; max-width: 400px; }
 .auth .logo { width: 60px; height: 60px; border-radius: 16px; font-size: 30px; margin: 0 auto 12px; }
 
-.desktop-only, .desktop-block { display: none; }
-@media (min-width: 960px) { .desktop-only { display: initial; } .desktop-block { display: block; } .mobile-only { display: none !important; } .back.mobile-back { display: none; } }
+/* Hidden below the desktop layout; above it they keep whatever display their own class gives them. */
+@media (max-width: 959.98px) { .desktop-only, .desktop-block { display: none !important; } }
+@media (min-width: 960px) { .mobile-only { display: none !important; } .back.mobile-back { display: none; } }
 
 /* Guided tour (NFR-QUA-08): a dimmed page, one highlighted control, and a card explaining it. */
 .tour-block { position: fixed; inset: 0; z-index: 80; }
@@ -262,3 +276,9 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .tour-card h2 { margin: 2px 0 6px; font-size: 18px; }
 .tour-card p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }
+
+/* Quick cash entry (REQ-LED-13): one large button per pot. */
+.quick-pots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.quick-pot { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--line, #e3e5df); background: var(--surface, #fff); font: inherit; font-weight: 600; text-align: left; cursor: pointer; min-height: 48px; }
+.quick-pot:active { transform: scale(.98); }
+.quick-pot.armed { border-color: var(--accent); background: var(--asoft); }

@@ -143,7 +143,7 @@ export default function Pots() {
       <ErrorNote error={pots.error} />
       {!pots.data || !s.data ? <Skeleton h={120} n={2} /> : (
         <>
-          <div className="grid cols-3">
+          <div className="grid cols-3 fill">
             <div className="card pad row"><span className="tile-icon"><Layers size={18} /></span><span><span className="small muted">In your pots</span><div className="amt" style={{ fontSize: 20 }}>{pkr(fromPaisa(inPots))}</div></span></div>
             <div className="card pad row"><span className="tile-icon"><Plus size={18} /></span><span><span className="small muted">Ready to assign</span><div className="amt" style={{ fontSize: 20 }}>{pkr(unalloc?.balance ?? '0')}</div></span></div>
             <div className="card pad row"><span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><Lock size={18} /></span><span><span className="small muted">Protected</span><div className="amt" style={{ fontSize: 20 }}>{pkr(s.data.reserved)}</div></span></div>

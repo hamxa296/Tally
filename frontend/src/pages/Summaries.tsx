@@ -70,7 +70,7 @@ export default function Summaries() {
       <ErrorNote error={txns.error} />
       {!txns.data || !pots.data ? <Skeleton h={120} n={2} /> : (
         <div className="stack">
-          <div className="grid cols-3">
+          <div className="grid cols-3 fill">
             <div className="card pad"><span className="small muted">Spent</span><div className="big">{pkr(fp(stats.out))}</div></div>
             <div className="card pad"><span className="small muted">Came in</span><div className="big" style={{ color: 'var(--primary)' }}>{pkr(fp(stats.inn))}</div></div>
             <div className="card pad"><span className="small muted">Bank fees</span><div className="big">{pkr(fp(stats.fees))}</div></div>
