@@ -389,3 +389,50 @@ test('a new user is shown around every part of the app and can replay the tour (
   await tour.getByRole('button', { name: 'Skip tour' }).click();
   await expect(tour).toHaveCount(0);
 });
+
+test('cash spending takes an amount and one tap on a pot (REQ-LED-13)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  await apiAs(page, 'POST', '/accounts', { name: 'Cash', kind: 'cash', opening_balance: '2000' });
+  await apiAs(page, 'POST', '/pots', { name: 'Fun' });
+  await apiAs(page, 'POST', '/pots', { name: 'Fees', protected: true });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Add cash spending/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Cash spending' });
+  await sheet.getByPlaceholder('PKR 0').fill('150');
+  await sheet.getByRole('button', { name: /^Fun/ }).click();
+  await expect(page.getByText('PKR 150 cash from Fun')).toBeVisible();
+  // the sheet stays open for the next one; a protected pot needs a second tap
+  await sheet.getByPlaceholder('PKR 0').fill('200');
+  await sheet.getByRole('button', { name: /^Fees/ }).click();
+  await expect(sheet.getByRole('button', { name: /Tap again to confirm/ })).toBeVisible();
+  await sheet.getByRole('button', { name: /Tap again to confirm/ }).click();
+  await expect(page.getByText('PKR 200 cash from Fees')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Done (2 added)' }).click();
+  const txns = await apiAs(page, 'GET', '/transactions?status=assigned');
+  expect(txns.map((t: { amount: string; intent: string }) => `${t.amount} ${t.intent}`).sort()).toEqual(['150.00 purchase', '200.00 purchase']);
+  const accounts = await apiAs(page, 'GET', '/accounts');
+  expect(accounts.find((a: { name: string }) => a.name === 'Cash').balance).toBe('1650.00');
+});
+
+test('Home shows what is safe to spend per day until money arrives (REQ-AFF-05); sorting mode is a setting (REQ-SUG-09)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: /Set when your money arrives/ }).click();
+  await page.getByRole('dialog').getByLabel('Day of the month').selectOption('1');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  const daily = page.getByRole('button', { name: 'Daily amount' });
+  await expect(daily).toContainText(/PKR [\d,]+ a day/);
+  await expect(daily).toContainText(/until your money arrives on 1 /);
+
+  await page.goto('/settings');
+  await expect(page.getByLabel('Day of the month your money arrives')).toHaveValue('1');
+  const modes = page.getByRole('region', { name: 'How much Tally decides' });
+  await expect(modes.getByRole('radio', { name: /Always ask me/ })).toBeChecked();
+  await modes.getByRole('radio', { name: /Apply the suggestion/ }).click();
+  await expect(page.getByText('Saved')).toBeVisible();
+  await page.reload();
+  await expect(modes.getByRole('radio', { name: /Apply the suggestion/ })).toBeChecked();
+  expect((await apiAs(page, 'GET', '/auth/me')).sort_mode).toBe('auto');
+});
