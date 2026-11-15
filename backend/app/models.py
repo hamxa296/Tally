@@ -88,6 +88,11 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(200))
     full_name: Mapped[str | None] = mapped_column(String(120))  # used to recognise transfers to yourself
     llm_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
+    # How much Tally decides by itself (REQ-SUG-09): "ask" every time, "auto" = apply an unanswered
+    # suggestion after a day, "off" = no suggestions at all.
+    sort_mode: Mapped[str] = mapped_column(String(8), default="ask", server_default="ask")
+    # Day of the month the allowance or pay arrives (REQ-AFF-05); None = not set.
+    income_day: Mapped[int | None] = mapped_column(Integer)
     # Count only (never content) of emails discarded because they looked like OTP/password mails,
     # shown to the user so they can see the protection working.
     security_discards: Mapped[int] = mapped_column(Integer, default=0)
@@ -151,6 +156,8 @@ class Transaction(Base):
     # Set on the outgoing leg of an own transfer whose accounts hold pots: the user still has to say
     # which pot the money left and which pot it went to (REQ-CPY-06).
     pot_move_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Sorted by Tally from an unanswered suggestion, not by the user or a rule (REQ-SUG-09).
+    auto_sorted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

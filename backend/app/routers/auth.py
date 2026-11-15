@@ -45,7 +45,8 @@ def refresh(user: User = Depends(current_user)):
 
 def _user_out(u: User) -> UserOut:
     return UserOut(id=u.id, email=u.email, full_name=u.full_name, llm_opt_in=u.llm_opt_in,
-                   security_discards=u.security_discards or 0)
+                   security_discards=u.security_discards or 0, sort_mode=u.sort_mode or "ask",
+                   income_day=u.income_day)
 
 
 @router.get("/me", response_model=UserOut)
@@ -60,6 +61,10 @@ def update_me(body: UserPatch, user: User = Depends(current_user), db: Session =
             user.full_name = body.full_name.strip() or None
         if body.llm_opt_in is not None:
             user.llm_opt_in = body.llm_opt_in
+        if body.sort_mode is not None:
+            user.sort_mode = body.sort_mode
+        if body.income_day is not None:
+            user.income_day = body.income_day or None
     return _user_out(user)
 
 

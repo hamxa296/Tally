@@ -59,6 +59,8 @@ class RegisterIn(Credentials):
 class UserPatch(BaseModel):
     full_name: str | None = Field(default=None, max_length=120)
     llm_opt_in: bool | None = None
+    sort_mode: Literal["ask", "auto", "off"] | None = None
+    income_day: int | None = Field(default=None, ge=0, le=31, description="Day of the month money arrives; 0 clears it")
 
 
 class TokenOut(BaseModel):
@@ -72,6 +74,8 @@ class UserOut(BaseModel):
     full_name: str | None
     llm_opt_in: bool
     security_discards: int
+    sort_mode: str = "ask"
+    income_day: int | None = None
 
 
 class DeleteAccountIn(BaseModel):
@@ -186,6 +190,7 @@ class TransactionOut(BaseModel):
     related_txn_id: int | None
     rule_id: int | None = None
     pot_move_pending: bool = False
+    auto_sorted: bool = False
 
 
 class TransactionCreated(BaseModel):
