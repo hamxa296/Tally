@@ -87,6 +87,7 @@ children.push(
     ['1.2', '13 November 2026', 'Added SC-05 (alerts received in a shared Gmail inbox instead of a Cloudflare Email Worker; backend on Vercel). Updates the hosting in SC-02 and the inbound handler in SC-03, and removes the domain cost.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.3', '14 November 2026', 'Added SC-06 (pots kept in a home account, pot moves on own transfers, registered loans) and SC-07 (near-instant alerts through Gmail push notifications), both raised from the team\'s first live use of the deployed app.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.4', '15 November 2026', 'Revised SC-06: a transfer between own accounts must have both sides before it is accepted, after live use showed a one-sided transfer leaving an account short.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.5', '15 November 2026', 'Added SC-08 (how suggestions are used, daily safe-to-spend amount, quick cash entry) from interviews INT-01 to INT-05.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
   ]),
 );
 
@@ -130,6 +131,7 @@ children.push(
     ['SC-05', 'Shared Gmail inbox for alerts; backend on Vercel', 'SC-02 (backend host); SC-03 (inbound handler, cost)', '13 Nov 2026', 'Proposed'],
     ['SC-06', 'Pots kept in accounts; pot moves on own transfers; registered loans', 'Scope 4.2 (F1, F10); SRS REQ-LED-06, 4.12', '14 Nov 2026', 'Proposed'],
     ['SC-07', 'Near-instant alerts through Gmail push notifications', 'SC-05 (5-minute polling); SRS NFR-PRF-02', '14 Nov 2026', 'Proposed'],
+    ['SC-08', 'Suggestion modes, daily safe-to-spend amount, quick cash entry', 'Scope 4.2 (F1, F3, F7); SRS 4.2, 4.5, 4.9', '15 Nov 2026', 'Proposed'],
   ]),
 );
 
@@ -257,12 +259,30 @@ children.push(
   ]),
 );
 
+// SC-08
+children.push(
+  h2('SC-08: Suggestion Modes, Daily Safe-to-Spend Amount, Quick Cash Entry'),
+  crTable([
+    ['Requested by', 'Team, from interviews INT-01 to INT-05 (synthesis report received 15 November 2026)'],
+    ['Date', '15 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Description', '• How suggestions are used becomes a user setting: always ask (default), apply an unanswered suggestion after 24 hours, or no suggestions (SRS REQ-SUG-09).\n• The user can record the day of the month their money arrives; Home then shows what is free to spend divided over the days until then (REQ-AFF-05).\n• Cash spending can be entered with an amount and one tap on a pot (REQ-LED-13).'],
+    ['Rationale', '• The five interviewees wanted different amounts of automation: INT-01 wants to be asked first, INT-04 wants it fully automatic, INT-05 wants a prompt with the guess applied if ignored, INT-03 wants none. One fixed behaviour cannot serve all four.\n• INT-05 already divides the remaining money by the days until the next allowance by hand; INT-02 runs out mid-month; INT-04 asks how much can be allocated.\n• INT-01 and INT-03 spend mostly in cash, in many small amounts, and found entry in existing apps too slow.'],
+    ['Safeguards', '• The default is unchanged: nothing is sorted without the user unless they choose the automatic mode.\n• In the automatic mode the system never decides a loan, a protected pot, a transfer or a first-time counterparty (REQ-SUG-05 still holds), marks what it sorted, and every such assignment can be undone (REQ-REV-04).\n• The daily amount is calculated by application code and moves no money.\n• Quick cash entry asks twice before spending from a protected pot.'],
+    ['Not included', 'Push notifications and support for further banks and SMS-only wallets (Easypaisa, HBL, SadaPay, JazzCash) were also raised. They are held until the remaining interviews and the questionnaire show how common they are.'],
+    ['Evidence note', 'Based on a synthesis report of five interviews. Raw notes and consent records are to be filed with the elicitation documents; further interviews and the questionnaire are pending (SRS TBD-5).'],
+    ['Effort impact', 'About 6 to 8 person-hours; implemented with 4 backend tests, 5 unit tests and 2 end-to-end tests.'],
+    ['Cost impact', 'PKR 0.'],
+    ['Risks', '• A wrong automatic assignment could go unnoticed. Mitigation: opt-in only, limited to ordinary purchases and income with history behind them, marked and undoable.\n• Five interviews are a small sample. Mitigation: all three changes are optional for the user and do not alter the default behaviour.'],
+  ]),
+);
+
 // ---------- 4. Cumulative impact ----------
 children.push(
   h1('4. Cumulative Impact Assessment'),
   table([2600, 2200, 2200, W - 7000], [
     ['Resource', 'Baseline', 'Proposed Changes', 'Position'],
-    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5', '45 to 61 hours against a 20-hour contingency'],
+    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8', '51 to 69 hours against a 20-hour contingency'],
     ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; SC-07 uses free tiers; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
     ['Feature freeze', 'End of Week 4', 'No change', 'Unchanged'],
   ]),

@@ -39,6 +39,7 @@ module.exports.features = [
       ['All monetary amounts shall be stored as integer paisa (1 PKR = 100 paisa); floating-point arithmetic shall not be used for money.', 'BRN-01'],
       ['Amounts entered or received shall be plain decimal numbers with at most 2 decimal places and at most 13 digits before the point; exponents, NaN, Infinity and other forms shall be rejected.', 'BRN-02; FSR R3'],
       ['The user shall be able to mark a spending pot as kept in one of their active accounts (its home account), change it or clear it; system pots have no home account. The Pots page shall group pots by home account and show, per account, money that no pot claims.', 'SCL SC-06'],
+      ['The system shall offer a quick entry for cash spending that needs only an amount and one choice of pot: it records the transaction on the cash account and assigns it in one step, and stays open for the next entry. Spending from a protected pot shall need a second confirmation.', 'INT-01, INT-03; SCL SC-08'],
     ],
   },
   {
@@ -103,6 +104,7 @@ module.exports.features = [
       ['A hosted LLM shall be used only after the user opts in; prompts shall exclude full account numbers, passwords and unrelated message content.', 'SCP 7; FSR 4.3'],
       ['Before integration, both candidates shall be evaluated on a chronological split of at least 150 labelled records against a payee-only baseline, reporting intent/category accuracy, coverage, corrections per 100 records, latency and cost; the better candidate shall be integrated and the results documented.', 'SCP O3, F3, 6; SCL SC-01'],
       ['Spending on hosted model calls shall stop automatically when the configured cost cap is reached.', 'SCP 7; FSR 4.2, R9'],
+      ['The user shall choose how suggestions are used: always ask (the default), apply an unanswered suggestion after 24 hours, or no suggestions. In the second mode the system shall apply only a purchase or income suggestion into an unprotected pot that REQ-SUG-05 would not hold back, shall mark the transaction as sorted by the system, and shall let the user undo it. In the third mode no suggestion shall be produced or shown.', 'INT-01, INT-03, INT-04, INT-05; SCL SC-08'],
     ],
   },
   {
@@ -161,6 +163,7 @@ module.exports.features = [
       ['The affordability preview shall be read-only: database balances before and after a preview shall be identical.', 'SCP F7, O4, 6'],
       ['The system shall show spending summaries by pot and by period (day, week, month), and reserved versus available funds.', 'SCP F7; SCP 2.1'],
       ['All figures in previews and summaries shall be calculated by application code; any generated text shall only restate those figures.', 'SCP F7, X5'],
+      ['The user may record the day of the month their allowance or pay arrives. The system shall then show the amount free to spend divided by the days remaining until that day, in whole rupees, calculated by application code.', 'INT-02, INT-04, INT-05; SCL SC-08'],
     ],
   },
   {

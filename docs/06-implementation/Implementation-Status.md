@@ -1,13 +1,14 @@
 # Tally: Implementation Status
 
-As of 15 November 2026. Maps every SRS v1.6 feature (Section 4) to what is built and the automated tests that verify it.
+As of 15 November 2026. Maps every SRS v1.7 feature (Section 4) to what is built and the automated tests that verify it.
 SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
 
 **Tests:**
-- 467 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
-- 3 frontend unit tests.
-- 13 end-to-end browser flows, each run on a phone and a desktop viewport (26 runs).
+- 471 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
+- 8 frontend unit tests.
+- 15 end-to-end browser flows, each run on a phone and a desktop viewport (30 runs).
 - Guided tour for new users (NFR-QUA-08): `frontend/src/components/Tour.tsx`, 20 stops across every screen, shown once and replayable from Settings; e2e: tour.
+- From interviews INT-01 to INT-05 (SC-08): suggestion modes with opt-in automatic sorting (REQ-SUG-09, `services/autosort.py`), daily safe-to-spend amount (REQ-AFF-05, `lib/allowance.ts`), quick cash entry (REQ-LED-13, `components/QuickCash.tsx`).
 - CI also checks that the database migrations match the models.
 
 | SRS | Feature | Priority | Status | Where | Verified by |

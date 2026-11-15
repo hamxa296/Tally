@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 1.6', { align: AlignmentType.CENTER }),
+  p('Version 1.7', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -95,6 +95,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '13 November 2026', 'Applied SC-05: alerts arrive in a shared Gmail inbox read over IMAP instead of a Cloudflare Email Worker; backend hosted on Vercel with PostgreSQL on Neon or Supabase. Updated 2.1, 2.4 to 2.7, 3.3, 3.4, 4.3 (REQ-ING-03 to -06, new REQ-ING-12), NFR-PRF-02, NFR-SEC-04, 6.1, UC-05, UC-06, SD-01 and AD-01. Closed TBD-1 and TBD-6; narrowed TBD-3.', '1.4'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '14 November 2026', 'Applied SC-06 and SC-07, raised by a team member from the first live use of the app (not from interviews, which are still pending under TBD-5). SC-06: pots can be kept in a home account (new REQ-LED-12); a transfer between own accounts asks which pots moved (REQ-LED-06 superseded; new REQ-CPY-06 to -08); a loan register for money borrowed and lent with repayments and the amount owed shown on its pot; sorting a transaction as a loan asks for its details and records it on the register; repayments are suggested from open loans (4.12 raised to Should; new REQ-LON-04 to -10). SC-07: alerts arrive within seconds through Gmail push, with the scheduler as fallback (new REQ-ING-13; NFR-PRF-02 updated). Traceability matrix brought up to date with the built system. Closed TBD-3 for Meezan Bank and NayaPay.', '1.5'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Revised SC-06 after a transfer was sorted with one side only because the receiving wallet sent no alert, leaving that account short: an own transfer now always has both sides (REQ-CPY-08 reworded; new REQ-CPY-09 and -10). Raised from a team member\'s live use, not from interviews. Added NFR-QUA-08 (guided tour of the app for new users) in support of the usability objective O5.', '1.6'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Applied SC-08 from the first five interviews (INT-01 to INT-05): a setting for how suggestions are used (REQ-SUG-09), a daily safe-to-spend amount (REQ-AFF-05) and quick cash entry (REQ-LED-13). The interviews confirmed the ledger, protected pots, limits and loans as specified. Further interviews and the questionnaire remain open under TBD-5.', '1.7'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -129,7 +130,7 @@ C.push(
     ['Source code', 'Meaning'],
     ['SCP <sec>', 'Project Scope Document v1.0, section, feature (F), objective (O) or exclusion (X) cited'],
     ['FSR <sec>', 'Feasibility Report v1.2, section or risk (R) cited'],
-    ['SCL SC-xx', 'Scope Change Log v1.4, change request cited'],
+    ['SCL SC-xx', 'Scope Change Log v1.5, change request cited'],
     ['CMP-01..03', 'Competitor analysis: Goodbudget, Actual Budget, Splitwise documentation'],
     ['DOC-01..03', 'Document analysis of redacted Meezan Bank, NayaPay and Askari Bank alert emails (Appendix F)'],
     ['INT-xx', 'Interviews with target student users'],
@@ -472,7 +473,7 @@ C.push(
     ['TBD-2', 'Choose LLM provider and model; review data-retention terms and pricing.', 'AI and import lead / Week 3'],
     ['TBD-3', 'Closed for Meezan Bank and NayaPay 14 Nov 2026: real alerts forwarded through Gmail kept a passing DKIM signature and were posted (AS-2 holds for both). Askari Bank: still to confirm with its first live alert.', 'AI and import lead / Week 3'],
     ['TBD-4', 'Closed 12 Nov 2026: alerts analysed (DOC-01 to DOC-03); required fields confirmed (AS-1).', 'Done'],
-    ['TBD-5', 'Conduct interviews (INT) and questionnaire (QST-01); update Source column where they confirm or change requirements.', 'QA and product lead / Week 2'],
+    ['TBD-5', 'Five interviews (INT-01 to INT-05) are done and applied through SC-08. Still to do: five to seven further interviews, the questionnaire (QST-01), and filing the raw notes and consent records; update the Source column where they confirm or change requirements.', 'QA and product lead / Week 3'],
     ['TBD-6', 'Closed 13 Nov 2026: no domain; a Gmail inbox with plus-addressing replaces the Cloudflare Email Worker (SCL SC-05).', 'Done'],
     ['TBD-7', 'Closed 12 Nov 2026: CSV header date,amount,direction,account,counterparty,reference; times without a timezone are Pakistan time (backend/README.md).', 'Done'],
   ]),
@@ -516,14 +517,14 @@ C.push(
     ['Code', 'Technique', 'Description', 'Status'],
     ['SCP', 'Document analysis', 'Project Scope Document v1.0 [2]', 'Complete'],
     ['FSR', 'Document analysis', 'Feasibility Report v1.2 [1]', 'Complete'],
-    ['SCL', 'Change control', 'Scope Change Log v1.4 [3] (SC-01 to SC-07). SC-06 and SC-07 come from a team member\'s live use of the deployed app on 13 to 15 Nov 2026.', 'SC-01 approved; SC-02 to SC-07 proposed'],
+    ['SCL', 'Change control', 'Scope Change Log v1.5 [3] (SC-01 to SC-07). SC-06 and SC-07 come from a team member\'s live use of the deployed app on 13 to 15 Nov 2026.', 'SC-01 approved; SC-02 to SC-07 proposed'],
     ['CMP-01', 'Competitor analysis', 'Goodbudget accounts and envelopes [4]', 'Complete'],
     ['CMP-02', 'Competitor analysis', 'Actual Budget transaction rules [5]', 'Complete'],
     ['CMP-03', 'Competitor analysis', 'Splitwise shared expenses and settlement [6]', 'Complete'],
     ['DOC-01', 'Document analysis', 'Meezan Bank alert emails: about 200 analysed, 6 formats (Appendix F)', 'Complete, 12 Nov 2026'],
     ['DOC-02', 'Document analysis', 'NayaPay alert emails: about 90 analysed, 14 formats (Appendix F)', 'Complete, 12 Nov 2026'],
     ['DOC-03', 'Document analysis', 'Askari Bank alert emails: about 27 analysed, 4 sender addresses (Appendix F)', 'Complete, 12 Nov 2026'],
-    ['INT-01..05', 'Interviews', '15-minute semi-structured interviews with student users', 'Planned, Week 2 (TBD-5)'],
+    ['INT-01..05', 'Interviews', '15-minute semi-structured interviews with student users', 'Conducted November 2026; synthesis report received 15 Nov 2026 (TBD-5 for the remainder)'],
     ['QST-01', 'Questionnaire', 'Online survey of 20 to 30 students on accounts, tracking habits and needed features', 'Planned, Week 2 (TBD-5)'],
     ['BRN-01', 'Workshop', 'Team requirements workshop on hosting, ingestion, security and data model decisions', 'Complete, 12 Nov 2026'],
     ['BRN-02', 'Security review', 'OTP / credential exposure threat review after DOC-01 to DOC-03 showed OTPs share the transaction sender', 'Complete, 12 Nov 2026'],
@@ -606,5 +607,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v1.6.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v1.7.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
