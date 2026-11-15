@@ -94,7 +94,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Redrew all analysis models in UML following the course conventions, as editable draw.io sources: use case diagram with include and extend relationships, class diagram (replaces the ER diagram), three sequence diagrams, two communication diagrams, a state diagram and two activity diagrams with swimlanes. Rewrote Appendix G as fully dressed use cases (UC-01 to UC-14) matching the use case diagram. Updated the state model in B.2 to match the state diagram. Added wireframes of six main screens to 3.1 (Figures 3.1 and 3.2).', '1.3'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '13 November 2026', 'Applied SC-05: alerts arrive in a shared Gmail inbox read over IMAP instead of a Cloudflare Email Worker; backend hosted on Vercel with PostgreSQL on Neon or Supabase. Updated 2.1, 2.4 to 2.7, 3.3, 3.4, 4.3 (REQ-ING-03 to -06, new REQ-ING-12), NFR-PRF-02, NFR-SEC-04, 6.1, UC-05, UC-06, SD-01 and AD-01. Closed TBD-1 and TBD-6; narrowed TBD-3.', '1.4'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '14 November 2026', 'Applied SC-06 and SC-07, raised by a team member from the first live use of the app (not from interviews, which are still pending under TBD-5). SC-06: pots can be kept in a home account (new REQ-LED-12); a transfer between own accounts asks which pots moved (REQ-LED-06 superseded; new REQ-CPY-06 to -08); a loan register for money borrowed and lent with repayments and the amount owed shown on its pot; sorting a transaction as a loan asks for its details and records it on the register; repayments are suggested from open loans (4.12 raised to Should; new REQ-LON-04 to -10). SC-07: alerts arrive within seconds through Gmail push, with the scheduler as fallback (new REQ-ING-13; NFR-PRF-02 updated). Traceability matrix brought up to date with the built system. Closed TBD-3 for Meezan Bank and NayaPay.', '1.5'],
-    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Revised SC-06 after a transfer was sorted with one side only because the receiving wallet sent no alert, leaving that account short: an own transfer now always has both sides (REQ-CPY-08 reworded; new REQ-CPY-09 and -10). Raised from a team member\'s live use, not from interviews.', '1.6'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Revised SC-06 after a transfer was sorted with one side only because the receiving wallet sent no alert, leaving that account short: an own transfer now always has both sides (REQ-CPY-08 reworded; new REQ-CPY-09 and -10). Raised from a team member\'s live use, not from interviews. Added NFR-QUA-08 (guided tour of the app for new users) in support of the usability objective O5.', '1.6'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -222,7 +222,7 @@ C.push(
   ].map(t => bullet(t)),
   h2('2.6 User Documentation'),
   ...[
-    'In-app onboarding: a short guided setup for accounts, pots and email forwarding.',
+    'In-app onboarding: a short guided setup for accounts, pots and email forwarding, and a guided tour of every screen (NFR-QUA-08).',
     'Email forwarding setup guide for Gmail, with screenshots using synthetic data.',
     'Help page explaining accounts versus pots, Pending, protected pots and the review inbox.',
     'Developer README and automatically generated API documentation (OpenAPI) in the repository.',
@@ -353,6 +353,7 @@ C.push(
     ['NFR-QUA-05 Maintainability', 'Each alert source shall be implemented as a separate parser module behind a common interface, so a new bank can be added without changing ledger code.', 'BRN-01; FSR R1'],
     ['NFR-QUA-06 Availability', 'Best effort on free tiers; no formal uptime commitment for release 1.0. Ingestion shall not lose an email that arrives while the API is asleep (the handler retries).', 'SCL SC-02, SC-03'],
     ['NFR-QUA-07 Portability', 'The client shall work on the browsers listed in 2.4 at widths from 360 px.', 'BRN-01'],
+    ['NFR-QUA-08 Guided tour', 'On a user\'s first sign-in the app shall offer a guided tour that highlights each main screen and control in turn and explains it in one short card. The tour shall be skippable at any step, shown once per device, and replayable from Settings. Supports NFR-QUA-04.', 'SCP O5'],
   ]),
   h2('5.5 Business Rules'),
   table([1000, W - 1000], [

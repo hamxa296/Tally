@@ -6,7 +6,8 @@ SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v
 **Tests:**
 - 467 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
 - 3 frontend unit tests.
-- 12 end-to-end browser flows, each run on a phone and a desktop viewport (24 runs).
+- 13 end-to-end browser flows, each run on a phone and a desktop viewport (26 runs).
+- Guided tour for new users (NFR-QUA-08): `frontend/src/components/Tour.tsx`, 20 stops across every screen, shown once and replayable from Settings; e2e: tour.
 - CI also checks that the database migrations match the models.
 
 | SRS | Feature | Priority | Status | Where | Verified by |

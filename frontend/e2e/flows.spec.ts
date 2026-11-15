@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Synthetic data only. Each test registers a fresh user. */
-async function register(page: Page) {
+async function register(page: Page, tour = false) {
+  // The guided tour opens for every new user; the other flows switch it off.
+  if (!tour) await page.addInitScript(() => localStorage.setItem('tally.tour.off', '1'));
   const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
   await page.goto('/register');
   await page.getByPlaceholder('you@giki.edu.pk').fill(email);
@@ -360,4 +362,30 @@ test('a transfer with no alert from the other account adds that side (REQ-CPY-09
   await page.goto('/accounts');
   await expect(page.getByText('PKR 3,000').first()).toBeVisible();   // NayaPay now holds the money
   await expect(page.getByText('PKR 17,000').first()).toBeVisible();  // and Meezan is down by it
+});
+
+test('a new user is shown around every part of the app and can replay the tour (NFR-QUA-08)', async ({ page }) => {
+  await register(page, true);
+  const tour = page.getByRole('dialog', { name: /^Tour, step/ });
+  await expect(tour.getByRole('heading', { name: 'Welcome to Tally' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Show me around' }).click();
+  const seen = ['Welcome to Tally'];
+  for (let n = 0; n < 40; n++) {
+    seen.push(await tour.getByRole('heading').innerText());
+    await expect(tour.locator('.tour-card')).toBeInViewport({ ratio: 1 });
+    const next = tour.getByRole('button', { name: 'Next' });
+    if (!(await next.count())) break;
+    await next.click();
+  }
+  for (const t of ['Free to spend', 'Review', 'Sorting a transaction', 'Pots', 'Accounts', 'Transactions', 'Loans', 'Bills and limits', 'Rules', 'Summaries', 'Can I afford it?', 'Email forwarding', 'Settings and privacy', 'That’s everything']) expect(seen).toContain(t);
+  await tour.getByRole('button', { name: 'Start using Tally' }).click();
+  await expect(tour).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+  await expect(tour).toHaveCount(0);   // shown once
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Replay the tour' }).click();
+  await expect(tour.getByRole('heading', { name: 'Welcome to Tally' })).toBeVisible();
+  await tour.getByRole('button', { name: 'Skip tour' }).click();
+  await expect(tour).toHaveCount(0);
 });
