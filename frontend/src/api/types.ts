@@ -4,7 +4,7 @@ export type Direction = 'debit' | 'credit';
 export type Intent = 'purchase' | 'own_transfer' | 'reversal' | 'income' | 'loan_given' | 'loan_repayment' | 'other';
 export type Institution = 'meezan' | 'nayapay' | 'askari' | 'other';
 
-export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number }
+export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'auto' | 'off'; income_day: number | null }
 export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string }
 export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string; account_id: number | null; owed: string; free: string }
 export interface Summary { combined_balance: string; reserved: string; available: string; pending: string; review_items: number }
@@ -12,7 +12,7 @@ export interface Transaction {
   id: number; account_id: number; amount: string; direction: Direction; occurred_at: string;
   counterparty: string | null; source: string; status: 'pending' | 'assigned'; intent: Intent | null;
   pot_id: number | null; fee: string; category: string | null; counterparty_id: number | null; related_txn_id: number | null;
-  rule_id?: number | null; pot_move_pending?: boolean;
+  rule_id?: number | null; pot_move_pending?: boolean; auto_sorted?: boolean;
 }
 export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string }
 export type LimitPeriod = 'day' | 'month';

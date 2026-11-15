@@ -68,7 +68,7 @@ export const api = {
     request<{ access_token: string }>('POST', '/auth/register', { email, password, full_name: full_name || null }),
   login: (email: string, password: string) => request<{ access_token: string }>('POST', '/auth/login', { email, password }),
   me: () => request<User>('GET', '/auth/me'),
-  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in'>>) => request<User>('PATCH', '/auth/me', patch),
+  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day'>>) => request<User>('PATCH', '/auth/me', patch),
   deleteMe: () => request<void>('DELETE', '/auth/me', { confirm: 'DELETE' }),
 
   summary: () => request<Summary>('GET', '/summary'),
