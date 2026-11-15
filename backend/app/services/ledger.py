@@ -666,6 +666,7 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
     """Undo an assignment with a reversing entry; the transaction returns to Pending (REQ-REV-04)."""
     with atomic(db):
         txn = _owned(db, Transaction, transaction_id, user_id)
+        txn.auto_sorted = False
         if txn.status != TxnStatus.assigned:
             raise InvalidOperation("Transaction is not assigned")
         if txn.intent in (Intent.loan_given, Intent.loan_repayment):

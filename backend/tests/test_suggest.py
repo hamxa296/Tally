@@ -172,3 +172,41 @@ def test_default_combines_baseline_then_classifier(db, w):
     similar = txn(db, w, who="Daewoo Express Lahore", day=21, amount=12_345)
     got = {s.transaction_id: s.provider for s in suggest.suggest_pending(db, w.u.id)}
     assert got == {exact.id: "payee_baseline", similar.id: "naive_bayes"}
+
+
+# ---------------------------------------------------------------- how much Tally decides (REQ-SUG-09)
+from app.services import autosort  # noqa: E402
+
+LATER = datetime.now(timezone.utc) + timedelta(hours=25)   # a day after Tally first saw the transactions
+
+
+def test_nothing_is_sorted_automatically_unless_the_user_asked(db, w):
+    sorted_(db, w, w.mess, day=1); sorted_(db, w, w.mess, day=2, amount=30_000)
+    new = txn(db, w, day=4, amount=50_000)
+    assert autosort.apply_due(db, w.u, LATER) == [] and new.status == TxnStatus.pending   # default is "ask"
+
+
+def test_auto_mode_applies_an_unanswered_suggestion_after_a_day_and_marks_it(db, w):
+    sorted_(db, w, w.mess, day=1); sorted_(db, w, w.mess, day=2, amount=30_000)
+    new = txn(db, w, day=4, amount=50_000)
+    w.u.sort_mode = "auto"; db.commit()
+    assert autosort.apply_due(db, w.u) == [] and new.status == TxnStatus.pending       # the user still has time
+    assert [t.id for t in autosort.apply_due(db, w.u, LATER)] == [new.id]
+    db.refresh(new)
+    assert (new.status, new.intent, new.pot_id, new.auto_sorted) == (TxnStatus.assigned, Intent.purchase, w.mess.id, True)
+    b = ledger.balances(db, w.u.id)
+    assert b.total_accounts == b.total_pots
+    ledger.unassign_transaction(db, w.u.id, new.id)                                     # undo puts it back in Review
+    db.refresh(new)
+    assert new.status == TxnStatus.pending and new.auto_sorted is False
+
+
+def test_auto_mode_never_decides_protected_pots_loans_or_thin_history(db, w):
+    sorted_(db, w, w.savings, who="Fee Office", day=1); sorted_(db, w, w.savings, who="Fee Office", day=2, amount=30_000)
+    sorted_(db, w, w.mess, intent=Intent.loan_given, who="Bilal", day=1); sorted_(db, w, w.mess, intent=Intent.loan_given, who="Bilal", day=2, amount=20_000)
+    sorted_(db, w, w.treats, who="Cafe", day=1)
+    waiting = [txn(db, w, who="Fee Office", day=5, amount=70_000), txn(db, w, who="Bilal", day=5, amount=10_000),
+               txn(db, w, who="Cafe", day=5, amount=9_000), txn(db, w, who="Never Seen", day=5, amount=8_000)]
+    w.u.sort_mode = "auto"; db.commit()
+    assert autosort.apply_due(db, w.u, LATER) == []
+    assert all(t.status == TxnStatus.pending for t in waiting)

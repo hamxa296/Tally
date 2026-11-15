@@ -16,7 +16,7 @@ from app.schemas import (
     AssignIn, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
-from app.services import counterparties, imports, ingest, ledger, loans, rules, suggest
+from app.services import autosort, counterparties, imports, ingest, ledger, loans, rules, suggest
 
 router = APIRouter(tags=["transactions"])
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
@@ -27,12 +27,14 @@ def txn_out(t: Transaction) -> TransactionOut:
                           occurred_at=t.occurred_at, counterparty=t.counterparty, source=t.source,
                           status=t.status, intent=t.intent, pot_id=t.pot_id, fee=to_pkr(t.fee or 0),
                           category=t.category, counterparty_id=t.counterparty_id, related_txn_id=t.related_txn_id,
-                          rule_id=t.rule_id, pot_move_pending=t.pot_move_pending)
+                          rule_id=t.rule_id, pot_move_pending=t.pot_move_pending,
+                          auto_sorted=bool(t.auto_sorted))
 
 
 @router.get("/transactions", response_model=list[TransactionOut])
 def list_transactions(status_: TxnStatus | None = Query(None, alias="status"), limit: int = Query(100, le=500),
                       offset: int = 0, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    autosort.apply_due(db, user)  # no background worker: unanswered suggestions are applied when the list is read
     q = select(Transaction).where(Transaction.user_id == user.id)
     if status_:
         q = q.where(Transaction.status == status_)
@@ -204,6 +206,8 @@ def forwarding_filters(user: User = Depends(current_user), db: Session = Depends
 def suggestions(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """A suggested intent and pot for each Pending transaction, with the earlier transactions it is based on.
     Read-only: apply one with POST /transactions/{id}/assign (REQ-SUG-04)."""
+    if (user.sort_mode or "ask") == "off":  # REQ-SUG-09: the user sorts everything by hand
+        return []
     return [SuggestionOut(**vars(s)) for s in suggest.suggest_pending(db, user.id)]
 
 

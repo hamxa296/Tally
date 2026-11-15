@@ -180,3 +180,25 @@ def test_delete_account(client):
     assert client.request("DELETE", "/auth/me", json={"confirm": "nope"}, headers=h).status_code == 400
     assert client.request("DELETE", "/auth/me", json={"confirm": "DELETE"}, headers=h).status_code == 204
     assert client.get("/auth/me", headers=h).status_code == 401
+
+
+# REQ-SUG-09, REQ-AFF-05
+def test_api_sort_mode_and_income_day(client):
+    h = signup(client)
+    me = client.get("/auth/me", headers=h).json()
+    assert me["sort_mode"] == "ask" and me["income_day"] is None
+    me = client.patch("/auth/me", json={"sort_mode": "off", "income_day": 5}, headers=h).json()
+    assert me["sort_mode"] == "off" and me["income_day"] == 5
+    a = client.post("/accounts", json={"name": "Cash", "kind": "cash", "opening_balance": "5000"}, headers=h).json()
+    p = client.post("/pots", json={"name": "Food"}, headers=h).json()
+    for d in ("01", "02", "03"):
+        t = client.post("/transactions", json={"account_id": a["id"], "amount": "100", "direction": "debit",
+                                               "occurred_at": f"2026-11-{d}T10:00:00Z", "counterparty": "Canteen"}, headers=h).json()["transaction"]
+        if d != "03":
+            client.post(f"/transactions/{t['id']}/assign", json={"intent": "purchase", "pot_id": p["id"]}, headers=h)
+    assert client.get("/suggestions", headers=h).json() == []                     # off: no suggestions at all
+    client.patch("/auth/me", json={"sort_mode": "ask", "income_day": 0}, headers=h)
+    assert client.get("/auth/me", headers=h).json()["income_day"] is None        # 0 clears the day
+    assert len(client.get("/suggestions", headers=h).json()) == 1
+    assert client.patch("/auth/me", json={"sort_mode": "always"}, headers=h).status_code == 422
+    assert client.patch("/auth/me", json={"income_day": 32}, headers=h).status_code == 422
