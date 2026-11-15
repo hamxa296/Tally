@@ -115,11 +115,15 @@ export default function Pots() {
         )}
         {(() => {
           const lim = limits.data?.find((l) => l.pot_id === p.id && l.period === 'month');
-          return lim ? <LimitBar l={lim} /> : <div className="bar"><div style={{ width: `${p.kind === 'user' ? 100 - used : 100}%`, background: potColor(p, pots.data) }} /></div>;
+          if (lim) return <LimitBar l={lim} />;
+          // The bar is how much of this month's money is still left; with nothing spent there is nothing to show.
+          return p.kind === 'user' && e?.out
+            ? <div className="bar" role="img" aria-label={`${100 - used}% left`}><div style={{ width: `${100 - used}%`, background: potColor(p, pots.data) }} /></div>
+            : null;
         })()}
         <div className="small muted">
           {p.kind === 'pending' ? 'Clears when you review them'
-            : e?.out ? `Spent ${pkr(fromPaisa(e.out))} this month`
+            : e?.out ? `Spent ${pkr(fromPaisa(e.out))} this month · ${bal > 0 ? `${pkr(p.balance)} left` : 'nothing left'}`
               : e?.inn ? `Added ${pkr(fromPaisa(e.inn))} this month` : 'Nothing spent this month'}
         </div>
         {p.kind !== 'pending' && (
@@ -147,10 +151,14 @@ export default function Pots() {
 
           {groups.map((g) => (
             <section key={g.key}>
-              <h2 className="row" style={{ gap: 8 }}>
-                <span className="grow">{g.title}</span>
-                {g.account && <span className="small muted" style={{ fontWeight: 400 }}>{pkr(g.account.balance)} in account{g.unclaimed !== 0 && ` · ${pkr(fromPaisa(g.unclaimed))} not in a pot`}</span>}
-              </h2>
+              <h2 style={{ marginBottom: g.account ? 2 : undefined }}>{g.title}</h2>
+              {g.account && (
+                <p className="small muted" style={{ margin: '0 0 10px' }}>
+                  <b>{pkr(g.account.balance)}</b> in this account: {pkr(fromPaisa(toPaisa(g.account.balance) - g.unclaimed))} in its pots
+                  {g.unclaimed > 0 && <> + <b>{pkr(fromPaisa(g.unclaimed))}</b> not set aside for any pot</>}
+                  {g.unclaimed < 0 && <>. <span style={{ color: 'var(--danger)' }}>Its pots hold {pkr(fromPaisa(-g.unclaimed))} more than the account has</span></>}
+                </p>
+              )}
               <div className="grid cols-3">
                 {g.pots.map(card)}
                 {g.key !== 'system' && (
