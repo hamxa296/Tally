@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
 import { Avatar, ErrorNote, PageHead, Sheet, Switch, useToast } from '../components/ui';
+import { startTour } from '../components/Tour';
 
 function DeleteSheet({ onClose }: { onClose: () => void }) {
   const { signOut } = useSession();
@@ -92,6 +93,10 @@ export default function Settings() {
               <span className="grow" />
               <button className="btn sm" onClick={signOut}><LogOut size={15} /> Log out</button>
             </div>
+          </section>
+          <section className="card pad row" data-tour="replay">
+            <span className="grow"><b>Tour of the app</b><div className="small muted">See what every part of Tally does.</div></span>
+            <button className="btn sm" onClick={startTour}>Replay the tour</button>
           </section>
           <a className="small muted" href="/privacy.html" target="_blank" rel="noopener" style={{ padding: '0 4px' }}>Privacy policy</a>
         </aside>

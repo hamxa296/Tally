@@ -253,3 +253,12 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 
 .desktop-only, .desktop-block { display: none; }
 @media (min-width: 960px) { .desktop-only { display: initial; } .desktop-block { display: block; } .mobile-only { display: none !important; } .back.mobile-back { display: none; } }
+
+/* Guided tour (NFR-QUA-08): a dimmed page, one highlighted control, and a card explaining it. */
+.tour-block { position: fixed; inset: 0; z-index: 80; }
+.tour-block.dim { background: rgba(22, 32, 28, .55); }
+.tour-spot { position: fixed; z-index: 81; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(22, 32, 28, .55), 0 0 0 2px var(--primary); transition: top .18s, left .18s, width .18s, height .18s; }
+.tour-card { position: fixed; z-index: 82; background: var(--card, #fff); border-radius: 16px; padding: 16px 18px; box-shadow: 0 12px 40px rgba(0, 0, 0, .25); max-height: calc(100vh - 24px); overflow: auto; }
+.tour-card h2 { margin: 2px 0 6px; font-size: 18px; }
+.tour-card p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }

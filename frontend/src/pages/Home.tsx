@@ -57,7 +57,7 @@ export default function Home() {
       {!loaded ? <Skeleton h={130} n={2} /> : (
         <div className="split">
           <div className="stack">
-            <section className="card pad">
+            <section className="card pad" data-tour="home-balance">
               <p className="muted small" style={{ margin: 0 }}>Free to spend</p>
               <div className="big" style={{ fontSize: 34 }}>{pkr(s.data!.available)}</div>
               <p className="muted small" style={{ margin: '2px 0 14px' }}>of {pkr(s.data!.combined_balance)} across {accounts.data!.length} account{accounts.data!.length === 1 ? '' : 's'}</p>
@@ -67,7 +67,7 @@ export default function Home() {
               </div>
             </section>
 
-            <Link to="/loans" className="card pad" aria-label="Loans" style={{ display: 'block' }}>
+            <Link to="/loans" className="card pad" aria-label="Loans" data-tour="home-loans" style={{ display: 'block' }}>
               <div className="row" style={{ marginBottom: 10 }}>
                 <span className="tile-icon"><HandCoins size={18} /></span>
                 <b className="grow">Loans</b>
@@ -132,7 +132,7 @@ export default function Home() {
               </section>
             )}
 
-            <section>
+            <section data-tour="home-pots">
               <div className="row" style={{ margin: '14px 0 10px' }}>
                 <h2 className="grow" style={{ margin: 0 }}>Your pots</h2>
                 <Link to="/pots" className="small" style={{ color: 'var(--primary)', fontWeight: 600 }}>See all</Link>
@@ -159,7 +159,7 @@ export default function Home() {
 
           <aside className="stack">
             <h2 className="mobile-only" style={{ marginBottom: 0 }}>Quick actions</h2>
-            <div className="card list">
+            <div className="card list" data-tour="home-quick">
               <Link to="/afford" className="item"><span className="tile-icon"><CircleHelp size={19} /></span><span className="grow"><b>Can I afford it?</b><div className="sub">Check before you spend</div></span><ChevronRight size={18} className="muted" /></Link>
               <button className="item" onClick={() => setSheet('move')}><span className="tile-icon"><Layers size={19} /></span><span className="grow"><b>Move money</b><div className="sub">Between pots</div></span><ChevronRight size={18} className="muted" /></button>
               <button className="item" onClick={() => setSheet('txn')}><span className="tile-icon"><Plus size={19} /></span><span className="grow"><b>Add cash spending</b><div className="sub">Or anything the bank didn't email</div></span><ChevronRight size={18} className="muted" /></button>

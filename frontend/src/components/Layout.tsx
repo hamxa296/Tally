@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
 import { Avatar } from './ui';
+import Tour from './Tour';
 
 const SIDE = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -67,6 +68,7 @@ export default function Layout() {
           </NavLink>
         ))}
       </nav>
+      <Tour />
     </div>
   );
 }
