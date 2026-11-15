@@ -26,6 +26,8 @@ def engine():
             c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
         Base.metadata.create_all(eng)
         yield eng
+        with eng.begin() as c:  # leave the database empty, so the CI migration check starts from nothing
+            c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
         eng.dispose()
         return
     eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
