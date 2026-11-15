@@ -59,6 +59,32 @@ export default function Settings() {
             <Switch checked={user.llm_opt_in} label="AI suggestions" onChange={(v) => patch({ llm_opt_in: v }, v ? 'AI suggestions on' : 'AI suggestions off')} />
           </section>
 
+          <section className="card pad stack" aria-label="How much Tally decides">
+            <b>How much Tally decides</b>
+            <p className="small muted" style={{ margin: 0 }}>Your own rules always apply. This is about Tally's suggestions for everything else.</p>
+            {([
+              ['ask', 'Always ask me', 'Tally suggests a pot and waits for you to confirm.'],
+              ['auto', 'Apply the suggestion if I don\u2019t answer', 'After a day, Tally sorts it the way you usually do and marks it so you can undo. Protected pots, loans and transfers always wait for you.'],
+              ['off', 'No suggestions', 'You sort everything by hand. Nothing is guessed.'],
+            ] as const).map(([v, label, sub]) => (
+              <label key={v} className="row" style={{ alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                <input type="radio" name="sort_mode" checked={user.sort_mode === v} style={{ marginTop: 3 }}
+                  onChange={() => patch({ sort_mode: v }, 'Saved')} />
+                <span><b style={{ fontWeight: 600 }}>{label}</b><div className="small muted">{sub}</div></span>
+              </label>
+            ))}
+          </section>
+
+          <section className="card pad row">
+            <span className="grow"><b>When your money arrives</b>
+              <div className="small muted">{user.income_day ? `Day ${user.income_day} of each month. Home shows what you can spend per day until then.` : 'Set the day your allowance or pay comes in to see a daily amount on Home.'}</div></span>
+            <select className="input" style={{ width: 'auto' }} aria-label="Day of the month your money arrives" value={user.income_day ?? 0}
+              onChange={(e) => patch({ income_day: +e.target.value }, 'Saved')}>
+              <option value={0}>Not set</option>
+              {Array.from({ length: 31 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </section>
+
           <section className="card pad stack">
             <b>Your name, as your bank shows it</b>
             <p className="small muted" style={{ margin: 0 }}>Used to recognise transfers between your own accounts.</p>

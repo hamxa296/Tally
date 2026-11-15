@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Sparkles, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
+import { useSession } from '../lib/session';
 import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel, time } from '../lib/dates';
@@ -156,6 +157,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
 }
 
 export default function Review() {
+  const { user } = useSession();
   const pending = useLoad(() => api.transactions('pending', 500));
   const items = useLoad(api.review);
   const pots = useLoad(api.pots);
@@ -179,6 +181,9 @@ export default function Review() {
       <ErrorNote error={pending.error || items.error} />
       {!ready ? <Skeleton h={220} /> : (
         <div className="stack">
+          {user?.sort_mode === 'auto' && (pending.data?.length ?? 0) > 0 && (
+            <div className="soft small">If you don’t answer within a day, Tally applies its suggestion and marks it “sorted by Tally”. Protected pots, loans and transfers always wait for you.</div>
+          )}
           {items.data!.map((it) => (
             <div key={it.id} className="card pad row" style={{ alignItems: 'flex-start' }}>
               <span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><AlertTriangle size={18} /></span>
@@ -219,7 +224,8 @@ export default function Review() {
                     <div key={t.id} className="item">
                       <Avatar name={t.counterparty} />
                       <span className="grow"><b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || 'Transaction'}</b>
-                        <span className="sub">{INTENT_LABEL[t.intent ?? 'other']}{p ? ` · ${p.name}` : ''}</span></span>
+                        <span className="sub">{INTENT_LABEL[t.intent ?? 'other']}{p ? ` · ${p.name}` : ''}{t.auto_sorted ? ' · sorted by Tally' : ''}</span></span>
+                      {t.auto_sorted && <button className="btn sm" aria-label={`Undo ${t.counterparty || 'transaction'}`} onClick={async () => { await api.unassign(t.id); refresh(); }}>Undo</button>}
                       <span className={`amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</span>
                     </div>
                   );

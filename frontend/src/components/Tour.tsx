@@ -13,7 +13,7 @@ export const TOUR: Step[] = [
     'This tour walks through every part of the app. It takes about two minutes, and you can skip it and replay it later from Settings.'] },
   { route: '/', target: '[data-tour="home-balance"]', title: 'Free to spend', body: [
     'The big number is what you can spend without touching money you have protected, such as rent or someone else’s funds.',
-    'Below it: the total across all your accounts, how much is protected, and how many transactions are waiting to be sorted.'] },
+    'Below it: the total across all your accounts, how much is protected, and how many transactions are waiting to be sorted. Tell Tally when your allowance arrives and it also shows what you can spend per day until then.'] },
   { route: '/', target: '[data-tour="home-loans"]', title: 'Loans at a glance', body: [
     'What you owe other people and what is to be returned to you. Tap it to open the full loans list.'] },
   { route: '/', target: '[data-tour="home-pots"]', title: 'Your pots', body: [
@@ -51,7 +51,7 @@ export const TOUR: Step[] = [
   { route: '/settings/forwarding', target: '.page-head', title: 'Email forwarding', body: [
     'Three guided steps connect your bank’s alert emails. Only transaction alerts are forwarded; codes and passwords are thrown away unread.'] },
   { route: '/settings', target: '[data-tour="replay"], .page-head', title: 'Settings and privacy', body: [
-    'Change your name, see what Tally keeps, delete all your data, or replay this tour.'] },
+    'Choose how much Tally decides by itself, set when your money arrives, see what Tally keeps, delete all your data, or replay this tour.'] },
   { route: '/', title: 'That’s everything', body: [
     'Start by adding your bank accounts and a couple of pots. Then set up email forwarding so new transactions arrive by themselves.'] },
 ];

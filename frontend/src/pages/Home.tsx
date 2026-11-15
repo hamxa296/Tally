@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeftRight, CalendarClock, Check, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Landmark, Layers, Mail, Plus, Scale } from 'lucide-react';
 import { api } from '../api/client';
+import { QuickCashSheet } from '../components/QuickCash';
+import { nextIncome, perDay, shortDate } from '../lib/allowance';
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
 import { potColor, potSubtitle } from '../lib/pots';
 import { useSession } from '../lib/session';
-import { ErrorNote, Skeleton } from '../components/ui';
+import { ErrorNote, Sheet, Skeleton } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
 import { AddAccountSheet, AddTransactionSheet, MoveMoneySheet, NewPotSheet } from '../components/forms';
 
@@ -17,8 +19,31 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
+/** REQ-AFF-05: the day of the month the allowance or pay arrives. */
+export function IncomeDaySheet({ day, onClose, onSave }: { day: number | null; onClose: () => void; onSave: (d: number) => Promise<void> }) {
+  const [d, setD] = useState(day ?? 1);
+  const [error, setError] = useState<unknown>();
+  return (
+    <Sheet title="When does your money arrive?" onClose={onClose}>
+      <div className="stack">
+        <p className="muted small" style={{ margin: 0 }}>The day your allowance or pay usually comes in. Tally spreads what is free to spend over the days until then.</p>
+        <label className="field">Day of the month
+          <select className="input" value={d} onChange={(e) => setD(+e.target.value)}>
+            {Array.from({ length: 31 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <ErrorNote error={error} />
+        <div className="row">
+          {day != null && <button className="btn" onClick={() => onSave(0).catch(setError)}>Stop showing it</button>}
+          <button className="btn primary grow" onClick={() => onSave(d).catch(setError)}>Save</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 export default function Home() {
-  const { user } = useSession();
+  const { user, setUser } = useSession();
   const s = useLoad(api.summary);
   const pots = useLoad(api.pots);
   const accounts = useLoad(api.accounts);
@@ -27,7 +52,7 @@ export default function Home() {
   const limits = useLoad(api.limits);
   const bills = useLoad(() => api.commitments());
   const loans = useLoad(api.loans);
-  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn'>(null);
+  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income'>(null);
 
   const first = user?.full_name?.split(' ')[0];
   const userPots = (pots.data ?? []).filter((p) => p.kind === 'user' && !p.archived);
@@ -61,6 +86,18 @@ export default function Home() {
               <p className="muted small" style={{ margin: 0 }}>Free to spend</p>
               <div className="big" style={{ fontSize: 34 }}>{pkr(s.data!.available)}</div>
               <p className="muted small" style={{ margin: '2px 0 14px' }}>of {pkr(s.data!.combined_balance)} across {accounts.data!.length} account{accounts.data!.length === 1 ? '' : 's'}</p>
+              {(() => {
+                // REQ-AFF-05: what that is per day until money next arrives.
+                if (!user?.income_day) return <button className="small" style={{ all: 'unset', cursor: 'pointer', color: 'var(--primary)', fontSize: 13, display: 'block', marginBottom: 14, textDecoration: 'underline' }} onClick={() => setSheet('income')}>Set when your money arrives to see what you can spend per day</button>;
+                const n = nextIncome(user.income_day);
+                return (
+                  <button aria-label="Daily amount" onClick={() => setSheet('income')} style={{ all: 'unset', cursor: 'pointer', display: 'block', boxSizing: 'border-box', width: '100%', marginBottom: 10, padding: '14px 16px', borderRadius: 'var(--radius)', background: 'var(--psoft)' }}>
+                    <span className="small muted">Safe to spend each day</span>
+                    <div className="amt">{pkr(perDay(toPaisa(s.data!.available), n.days))} a day</div>
+                    <span className="tiny muted">for {n.days} day{n.days === 1 ? '' : 's'}, until your money arrives on {shortDate(n.date)}</span>
+                  </button>
+                );
+              })()}
               <div className="grid cols-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
                 <div className="soft"><span className="small muted">Protected</span><div className="amt">{pkr(s.data!.reserved)}</div></div>
                 <Link to="/review" className="warn"><span className="small muted">Waiting for a pot</span><div className="amt">{pending.data?.length ?? 0} transaction{pending.data?.length === 1 ? '' : 's'}</div></Link>
@@ -162,7 +199,7 @@ export default function Home() {
             <div className="card list" data-tour="home-quick">
               <Link to="/afford" className="item"><span className="tile-icon"><CircleHelp size={19} /></span><span className="grow"><b>Can I afford it?</b><div className="sub">Check before you spend</div></span><ChevronRight size={18} className="muted" /></Link>
               <button className="item" onClick={() => setSheet('move')}><span className="tile-icon"><Layers size={19} /></span><span className="grow"><b>Move money</b><div className="sub">Between pots</div></span><ChevronRight size={18} className="muted" /></button>
-              <button className="item" onClick={() => setSheet('txn')}><span className="tile-icon"><Plus size={19} /></span><span className="grow"><b>Add cash spending</b><div className="sub">Or anything the bank didn't email</div></span><ChevronRight size={18} className="muted" /></button>
+              <button className="item" onClick={() => setSheet('cash')}><span className="tile-icon"><Plus size={19} /></span><span className="grow"><b>Add cash spending</b><div className="sub">Amount, then tap a pot</div></span><ChevronRight size={18} className="muted" /></button>
               <Link to="/check-balance" className="item"><span className="tile-icon"><Scale size={19} /></span><span className="grow"><b>Check a balance</b><div className="sub">Make Tally match your bank app</div></span><ChevronRight size={18} className="muted" /></Link>
               {fwd.data?.status !== 'active' && (
                 <Link to="/settings/forwarding" className="item"><span className="tile-icon"><Mail size={19} /></span><span className="grow"><b>Email forwarding</b><div className="sub">Record bank alerts automatically</div></span><ChevronRight size={18} className="muted" /></Link>
@@ -179,6 +216,8 @@ export default function Home() {
       {sheet === 'pot' && <NewPotSheet onClose={() => setSheet(null)} />}
       {sheet === 'move' && pots.data && <MoveMoneySheet pots={pots.data} onClose={() => setSheet(null)} />}
       {sheet === 'txn' && accounts.data && <AddTransactionSheet accounts={accounts.data} onClose={() => setSheet(null)} />}
+      {sheet === 'cash' && accounts.data && pots.data && <QuickCashSheet accounts={accounts.data} pots={pots.data} onClose={() => setSheet(null)} onMore={() => setSheet('txn')} />}
+      {sheet === 'income' && user && <IncomeDaySheet day={user.income_day} onClose={() => setSheet(null)} onSave={async (d) => { setUser(await api.updateMe({ income_day: d })); setSheet(null); }} />}
     </div>
   );
 }
