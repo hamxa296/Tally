@@ -81,7 +81,7 @@ def _money_error(_: Request, exc: MoneyError):
     return JSONResponse(status_code=422, content={"error": "invalid_amount", "detail": str(exc)})
 
 
-@app.get("/health", tags=["meta"])
+@app.api_route("/health", methods=["GET", "HEAD"], tags=["meta"])  # HEAD: uptime checks and CI wait-on
 def health():
     return {"status": "ok"}
 
