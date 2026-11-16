@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 1.7', { align: AlignmentType.CENTER }),
+  p('Version 1.8', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -96,6 +96,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '14 November 2026', 'Applied SC-06 and SC-07, raised by a team member from the first live use of the app (not from interviews, which are still pending under TBD-5). SC-06: pots can be kept in a home account (new REQ-LED-12); a transfer between own accounts asks which pots moved (REQ-LED-06 superseded; new REQ-CPY-06 to -08); a loan register for money borrowed and lent with repayments and the amount owed shown on its pot; sorting a transaction as a loan asks for its details and records it on the register; repayments are suggested from open loans (4.12 raised to Should; new REQ-LON-04 to -10). SC-07: alerts arrive within seconds through Gmail push, with the scheduler as fallback (new REQ-ING-13; NFR-PRF-02 updated). Traceability matrix brought up to date with the built system. Closed TBD-3 for Meezan Bank and NayaPay.', '1.5'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Revised SC-06 after a transfer was sorted with one side only because the receiving wallet sent no alert, leaving that account short: an own transfer now always has both sides (REQ-CPY-08 reworded; new REQ-CPY-09 and -10). Raised from a team member\'s live use, not from interviews. Added NFR-QUA-08 (guided tour of the app for new users) in support of the usability objective O5.', '1.6'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Applied SC-08 from the first five interviews (INT-01 to INT-05): a setting for how suggestions are used (REQ-SUG-09), a daily safe-to-spend amount (REQ-AFF-05) and quick cash entry (REQ-LED-13). The interviews confirmed the ledger, protected pots, limits and loans as specified. Further interviews and the questionnaire remain open under TBD-5.', '1.7'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '16 November 2026', 'Applied SC-09: one payment can be split into parts, each with its own pot or loan, so a repayment can cover several loans (REQ-REV-06 to REQ-REV-08).', '1.8'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -607,5 +608,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v1.7.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v1.8.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });

@@ -121,6 +121,9 @@ module.exports.features = [
       ['Every change to balances shall be written to an append-only journal recording the operation, affected accounts and pots, amounts, time, and whether it came from the user, a rule or a confirmed suggestion.', 'SCP F4, O4; FSR R3'],
       ['Any assignment or correction shall be reversible by a compensating journal entry; existing journal entries shall never be edited or deleted (except when the user deletes their whole account).', 'SCP F4, O4'],
       ['After any correction the ledger invariant in REQ-LED-04 shall still hold.', 'SCP O4'],
+      ['The user shall be able to divide one payment, when sorting it or afterwards, into two or more parts (at most twelve). Each part shall have an amount, what it was (spending, income, loan repayment or other) and a pot. The parts shall add up exactly to the payment; otherwise nothing shall be saved. All pot changes of a split shall be written as one journal entry, so the ledger invariant in REQ-LED-04 holds. A payment that is an own transfer or a reversal shall not be split.', 'INT-03; SCL SC-09'],
+      ['A part of a split that repays a loan shall name the loan, so that one payment can repay several loans. The repayment shall go in the right direction for each loan, and the parts for one loan shall not together exceed what is still owed on it.', 'REQ-LON; SCL SC-09'],
+      ['Undoing a split on the payment shall reverse its journal entry, remove its parts and any loan repayments they recorded, and return the payment to Pending. A single part shall not be undone on its own, and the parts shall not be listed as separate transactions or used as history for suggestions.', 'REQ-REV-04; SCL SC-09'],
     ],
   },
   {

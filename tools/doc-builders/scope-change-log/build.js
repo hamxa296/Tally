@@ -88,6 +88,7 @@ children.push(
     ['1.3', '14 November 2026', 'Added SC-06 (pots kept in a home account, pot moves on own transfers, registered loans) and SC-07 (near-instant alerts through Gmail push notifications), both raised from the team\'s first live use of the deployed app.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.4', '15 November 2026', 'Revised SC-06: a transfer between own accounts must have both sides before it is accepted, after live use showed a one-sided transfer leaving an account short.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.5', '15 November 2026', 'Added SC-08 (how suggestions are used, daily safe-to-spend amount, quick cash entry) from interviews INT-01 to INT-05.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.6', '16 November 2026', 'Added SC-09 (splitting one payment into parts, each with its own pot or loan).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
   ]),
 );
 
@@ -132,6 +133,7 @@ children.push(
     ['SC-06', 'Pots kept in accounts; pot moves on own transfers; registered loans', 'Scope 4.2 (F1, F10); SRS REQ-LED-06, 4.12', '14 Nov 2026', 'Proposed'],
     ['SC-07', 'Near-instant alerts through Gmail push notifications', 'SC-05 (5-minute polling); SRS NFR-PRF-02', '14 Nov 2026', 'Proposed'],
     ['SC-08', 'Suggestion modes, daily safe-to-spend amount, quick cash entry', 'Scope 4.2 (F1, F3, F7); SRS 4.2, 4.5, 4.9', '15 Nov 2026', 'Proposed'],
+    ['SC-09', 'Split one payment into parts; one repayment for several loans', 'Scope 4.2 (F1, F4, F10); SRS 4.6', '16 Nov 2026', 'Proposed'],
   ]),
 );
 
@@ -277,12 +279,30 @@ children.push(
   ]),
 );
 
+
+// SC-09
+children.push(
+  h2('SC-09: Splitting One Payment into Parts'),
+  crTable([
+    ['Requested by', 'Team, from use of the live system and interviews INT-01 to INT-05'],
+    ['Date', '16 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Description', '• A payment can be divided, when it is sorted or afterwards, into two to twelve parts. Each part has an amount, what it was, and a pot (SRS REQ-REV-06).\n• A part that repays a loan names the loan, so one payment can repay several loans at once (REQ-REV-07).\n• Undoing the split returns the payment to Pending in one step (REQ-REV-08).'],
+    ['Rationale', 'A single payment often covers several things: one repayment settles more than one loan, or one transfer is part rent and part spending. Until now the whole amount went into one pot and the user had to move the rest by hand afterwards, which was slow and left the ledger harder to follow.'],
+    ['Safeguards', '• The parts must add up exactly to the payment; otherwise nothing is saved.\n• All pot changes are one journal entry, so the ledger invariant holds and undo is one reversal.\n• Loan parts are checked for direction and for the amount still owed.\n• Own transfers and reversals cannot be split.'],
+    ['Not included', 'Splitting a payment across accounts, and creating a new loan from a part, are not part of this change.'],
+    ['Effort impact', 'About 5 to 7 person-hours; implemented with 9 backend tests and 1 end-to-end test.'],
+    ['Cost impact', 'PKR 0.'],
+    ['Risks', 'A split is more to understand than one pot. Mitigation: the single-pot path is unchanged and splitting is an optional button.'],
+  ]),
+);
+
 // ---------- 4. Cumulative impact ----------
 children.push(
   h1('4. Cumulative Impact Assessment'),
   table([2600, 2200, 2200, W - 7000], [
     ['Resource', 'Baseline', 'Proposed Changes', 'Position'],
-    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8', '51 to 69 hours against a 20-hour contingency'],
+    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7', '56 to 76 hours against a 20-hour contingency'],
     ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; SC-07 uses free tiers; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
     ['Feature freeze', 'End of Week 4', 'No change', 'Unchanged'],
   ]),
