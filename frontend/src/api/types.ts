@@ -39,7 +39,7 @@ export interface Loan { name: string; counterparty_id: number | null; lent: stri
 export interface PotMove { from_pot: number; to_pot: number; amount: string }
 export interface TransferPending { transaction_id: number; amount: string; occurred_at: string; from_account_id: number; to_account_id: number; suggestion: PotMove | null }
 export type LoanDirection = 'borrowed' | 'lent';
-export interface LoanPayment { id: number; amount: string; paid_at: string; transaction_id: number | null; note?: string | null; review?: LoanReview | null; proposed_amount?: string | null }
+export interface LoanPayment { id: number; amount: string; paid_at: string; transaction_id: number | null; note?: string | null; review?: LoanReview | null; proposed_amount?: string | null; settlement_group?: string | null; settlement_cash?: string | null }
 export interface Person { id: number; name: string; loans: number; i_owe: string; owed_to_me: string; net: string; linked?: boolean }
 export interface AccountMove { id: number; from_account_id: number; from_account: string; to_account_id: number; to_account: string; amount: string; created_at: string }
 export interface RegisteredLoan {

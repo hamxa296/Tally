@@ -396,8 +396,10 @@ test('cash spending takes an amount and one tap on a pot (REQ-LED-13)', async ({
   await setUp(page); // Meezan 20,000; Mess 5,000
   const [bank] = await apiAs(page, 'GET', '/accounts');
   await apiAs(page, 'POST', '/accounts', { name: 'Cash', kind: 'cash', opening_balance: '2000' });
-  await apiAs(page, 'POST', '/pots', { name: 'Fun', account_id: bank.id });
-  await apiAs(page, 'POST', '/pots', { name: 'Fees', protected: true, account_id: bank.id });
+  const fun = await apiAs(page, 'POST', '/pots', { name: 'Fun', account_id: bank.id });
+  const fees = await apiAs(page, 'POST', '/pots', { name: 'Fees', protected: true, account_id: bank.id });
+  const un = (await apiAs(page, 'GET', '/pots')).find((p: { kind: string }) => p.kind === 'unallocated');
+  for (const p of [fun, fees]) await apiAs(page, 'POST', '/reallocations', { from_pot: un.id, to_pot: p.id, amount: '1000' });
   await page.goto('/');
   await page.getByRole('button', { name: /Add cash spending/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Cash spending' });
@@ -639,4 +641,48 @@ test('paying the overall difference settles up with the person (REQ-LON-14)', as
   await expect(page.getByText('Settled up with Hassan Raza')).toBeVisible();
   await page.goto('/loans');
   await expect(page.getByTestId('person-card').getByText('All settled')).toBeVisible();
+});
+
+test('a linked friend sees a settle-up as one item with the money that moved (REQ-LON-14, REQ-P2P-03)', async ({ page, browser }) => {
+  await register(page);
+  await setUp(page);
+  const [acct] = await apiAs(page, 'GET', '/accounts');
+  const owe = await apiAs(page, 'POST', '/loans', { direction: 'borrowed', person: 'Hassan Raza', amount: '170', note: 'biryani' });
+  await apiAs(page, 'POST', '/loans', { direction: 'lent', person: 'Hassan Raza', amount: '70' });
+  const { token } = await apiAs(page, 'POST', `/people/${owe.person_id}/invite`);
+  const ctx = await browser.newContext();
+  const other = await ctx.newPage();
+  await register(other);
+  await apiAs(other, 'POST', `/pair/${token}`, {});
+  for (const l of (await apiAs(other, 'GET', '/loans')).loans) await apiAs(other, 'POST', `/loans/${l.id}/review`, { action: 'confirm' });
+  const t = await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount: '100', direction: 'debit', occurred_at: new Date().toISOString(), counterparty: 'Hassan Raza' });
+  const [mess] = (await apiAs(page, 'GET', '/pots')).filter((p: { name: string }) => p.name === 'Mess');
+  await apiAs(page, 'POST', `/transactions/${t.transaction.id}/loan`, { action: 'settle', pot_id: mess.id, person_id: owe.person_id });
+
+  await other.goto('/loans');
+  const review = other.getByLabel('To review');
+  await expect(review.getByTestId('review-item')).toHaveCount(1);
+  await expect(review.getByText(/settled up · 2 loans cleared/)).toBeVisible();
+  await expect(review.getByText(/paid you PKR 100; the rest was balanced/)).toBeVisible();
+  await review.getByRole('button', { name: 'Show loans' }).click();
+  await expect(review.getByText(/owed you PKR 170 · biryani · cleared/)).toBeVisible();
+  await expect(review.getByText(/You owed .* PKR 70 · cleared/)).toBeVisible();
+  await review.getByRole('button', { name: 'That’s right' }).click();
+  await expect(other.getByLabel('To review')).toHaveCount(0);
+  await ctx.close();
+});
+
+test('an empty pot can’t pay for anything (REQ-LED-17)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Mess 5,000
+  const [acct] = await apiAs(page, 'GET', '/accounts');
+  await apiAs(page, 'POST', '/pots', { name: 'Empty', account_id: acct.id });
+  await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount: '140', direction: 'debit', occurred_at: new Date().toISOString(), counterparty: 'Tuck Shop' });
+  await page.goto('/review');
+  const card = page.getByRole('article', { name: 'Tuck Shop PKR 140' });
+  await expect(card.getByRole('button', { name: /^Empty/ })).toBeDisabled();
+  await expect(card.getByText(/Greyed-out pots don’t have PKR 140/)).toBeVisible();
+  await card.getByRole('button', { name: 'Mess', exact: true }).click();
+  await card.getByRole('button', { name: 'Apply once' }).click();
+  await expect(page.getByRole('article', { name: 'Tuck Shop PKR 140' })).toHaveCount(0);
 });

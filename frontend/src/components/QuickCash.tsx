@@ -3,7 +3,7 @@ import { Lock } from 'lucide-react';
 import { api } from '../api/client';
 import type { Account, Pot } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
-import { parseAmount, pkr } from '../lib/money';
+import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
 import { ErrorNote, Sheet, useToast } from './ui';
 
@@ -42,6 +42,7 @@ export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: 
   const a = parseAmount(amount);
   const spend = async (p: Pot) => {
     if (!a) { setError(new Error('Type the amount first.')); return; }
+    if (toPaisa(p.balance) < toPaisa(a)) { setError(new Error(`${p.name} only has ${pkr(p.balance)}. Pick a pot that has enough.`)); return; }  // REQ-LED-17
     if (p.protected && armed !== p.id) { setArmed(p.id); return; }
     setBusy(true); setError(undefined);
     try {
@@ -72,7 +73,8 @@ export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: 
           {order.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Create a pot first.</p> : (
             <div className="quick-pots">
               {order.map((p) => (
-                <button key={p.id} type="button" className={`quick-pot${armed === p.id ? ' armed' : ''}`} disabled={busy} onClick={() => spend(p)}>
+                <button key={p.id} type="button" className={`quick-pot${armed === p.id ? ' armed' : ''}`} onClick={() => spend(p)}
+                  disabled={busy || (!!a && toPaisa(p.balance) < toPaisa(a))} style={a && toPaisa(p.balance) < toPaisa(a) ? { opacity: 0.45 } : undefined}>
                   <span className="swatch" style={{ background: potColor(p, pots) }} />
                   <span className="grow" style={{ minWidth: 0 }}>
                     <span className="ellipsis" style={{ display: 'block' }}>{armed === p.id ? 'Tap again to confirm' : p.name}</span>

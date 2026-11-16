@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronRight, HandCoins, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, HandCoins, Plus, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client';
 import type { LoanDirection, LoanPayment, Person, ReviewAction, Pot, RegisteredLoan, Transaction } from '../api/types';
@@ -105,15 +105,60 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
 }
 
 /** REQ-P2P-04: what a linked person added or changed, for this side to confirm, correct or remove. */
-interface ReviewItem { key: string; loan: RegisteredLoan; pay?: LoanPayment }
+interface ReviewItem { key: string; loan: RegisteredLoan; pay?: LoanPayment; settled?: { loan: RegisteredLoan; pay: LoanPayment }[] }
 
 function reviewItems(all: RegisteredLoan[]): ReviewItem[] {
   const out: ReviewItem[] = [];
+  const groups = new Map<string, ReviewItem>();
   for (const l of all) {
     if (l.review) out.push({ key: `l${l.id}`, loan: l });
-    for (const p of l.payments) if (p.review) out.push({ key: `p${p.id}`, loan: l, pay: p });
+    for (const p of l.payments) {
+      if (!p.review) continue;
+      if (p.review === 'confirm' && p.settlement_group) {   // one settle-up, shown once (REQ-LON-14)
+        const g = groups.get(p.settlement_group);
+        if (g) g.settled!.push({ loan: l, pay: p });
+        else { const it = { key: `g${p.settlement_group}`, loan: l, settled: [{ loan: l, pay: p }] }; groups.set(p.settlement_group, it); out.push(it); }
+      } else out.push({ key: `p${p.id}`, loan: l, pay: p });
+    }
   }
   return out;
+}
+
+/** A linked person settled everything up with one payment: one card, the money that moved, and the loans it cleared. */
+function SettleCard({ it }: { it: ReviewItem }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const parts = it.settled!;
+  const who = it.loan.person;
+  const cash = toPaisa(parts[0].pay.settlement_cash ?? '0');
+  const go = async (action: ReviewAction) => {
+    setBusy(true); setError(undefined);
+    try { for (const x of parts) await api.reviewLoan(x.loan.id, action, undefined, x.pay.id); refresh(); toast(action === 'confirm' ? 'Confirmed' : `Told ${who}`); }
+    catch (e) { setError(e); setBusy(false); }
+  };
+  return (
+    <div className="item stack" style={{ display: 'block' }} data-testid="review-item">
+      <div className="small"><b>{who} settled up · {parts.length} {parts.length === 1 ? 'loan' : 'loans'} cleared</b></div>
+      <div className="sub">{cash > 0 ? `${who} paid you ${pkr(fromPaisa(cash))}` : cash < 0 ? `You paid ${who} ${pkr(fromPaisa(-cash))}` : 'No money changed hands'}{parts.length > 1 ? '; the rest was balanced against each other' : ''}</div>
+      <button type="button" className="btn sm soft" style={{ marginTop: 6 }} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {open ? 'Hide loans' : 'Show loans'}
+      </button>
+      {open && (
+        <ul className="small" style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+          {parts.map((x) => (
+            <li key={x.pay.id}>{x.loan.direction === 'borrowed' ? `You owed ${who}` : `${who} owed you`} {pkr(x.pay.amount)}{x.loan.note ? ` · ${x.loan.note}` : ''} · cleared</li>
+          ))}
+        </ul>
+      )}
+      <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+        <button className="btn sm primary" disabled={busy} onClick={() => go('confirm')}>That’s right</button>
+        <button className="btn sm soft" disabled={busy} onClick={() => go('remove')}>Didn’t happen</button>
+      </div>
+      <ErrorNote error={error} />
+    </div>
+  );
 }
 
 function ReviewCard({ it }: { it: ReviewItem }) {
@@ -388,7 +433,7 @@ export default function Loans() {
   const [editing, setEditing] = useState<Group | null>(null);
   const people = useLoad(api.people);
   const toReview = reviewItems(all);
-  const toAnswer = toReview.filter((it) => (it.pay ? it.pay.review : it.loan.review) !== 'waiting').length;
+  const toAnswer = toReview.filter((it) => it.settled || (it.pay ? it.pay.review : it.loan.review) !== 'waiting').length;
   const linked = useMemo(() => new Set((people.data ?? []).filter((x) => x.linked).map((x) => `p${x.id}`)), [people.data]);
   const groups = useMemo(() => groupByPerson(all).map((g) => ({ ...g, linked: linked.has(g.key) })), [all, linked]);
 
@@ -399,7 +444,7 @@ export default function Loans() {
       {toReview.length > 0 && (
         <section className="card" aria-label="To review">
           <div className="item"><b>To review{toAnswer ? ` · ${toAnswer}` : ''}</b></div>
-          <div className="list">{toReview.map((it) => <ReviewCard key={it.key} it={it} />)}</div>
+          <div className="list">{toReview.map((it) => it.settled ? <SettleCard key={it.key} it={it} /> : <ReviewCard key={it.key} it={it} />)}</div>
         </section>
       )}
       <ErrorNote error={loans.error} />

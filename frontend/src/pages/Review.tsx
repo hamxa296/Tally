@@ -6,7 +6,7 @@ import { useSession } from '../lib/session';
 import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel, time } from '../lib/dates';
-import { pkr } from '../lib/money';
+import { pkr, toPaisa } from '../lib/money';
 import { INTENT_LABEL, potColor, sourceLabel, potLabel } from '../lib/pots';
 import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
@@ -49,6 +49,10 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   const [otherAcct, setOtherAcct] = useState<number | null>(null);
 
   const chosen = choices.find((p) => p.id === pot);
+  // REQ-LED-17: money out has to come from a pot that holds it
+  const short = (p: Pot) => out && toPaisa(p.balance) < toPaisa(t.amount);
+  const anyShort = choices.some(short);
+  useEffect(() => { if (chosen && short(chosen)) setPot(null); }, [chosen?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const unalloc = pots.find((p) => p.kind === 'unallocated');
   const liveAccounts = accounts.filter((a) => !a.archived);
   // REQ-REV-10: leave it in an account and in no pot; if that is not the account it arrived in, it becomes a move to do.
@@ -143,11 +147,15 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           <div className="small muted" style={{ marginBottom: 6 }}>{out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
           <div className="chips">
             {choices.map((p) => (
-              <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
+              <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}`} disabled={short(p)}
+                title={short(p) ? `${potLabel(p)} has ${pkr(p.balance)}` : undefined} onClick={() => setPot(p.id)}
+                style={short(p) ? { opacity: 0.45 } : undefined}>
                 <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
+                {short(p) && <span className="tiny" style={{ marginLeft: 4 }}>{pkr(p.balance)}</span>}
               </button>
             ))}
           </div>
+          {anyShort && <div className="tiny muted" style={{ marginTop: 6 }}>Greyed-out pots don’t have {pkr(t.amount)}. Move money into one first, or split the payment across pots.</div>}
           {!out && !isLoan && unalloc && (
             <div style={{ marginTop: 10 }}>
               <div className="small muted" style={{ marginBottom: 6 }}>Not ready to sort it?</div>
