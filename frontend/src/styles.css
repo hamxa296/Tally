@@ -282,3 +282,13 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .quick-pot { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--line, #e3e5df); background: var(--surface, #fff); font: inherit; font-weight: 600; text-align: left; cursor: pointer; min-height: 48px; }
 .quick-pot:active { transform: scale(.98); }
 .quick-pot.armed { border-color: var(--accent); background: var(--asoft); }
+
+/* Home: one column, phone first */
+.home-col { max-width: 640px; }
+.quick-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.quick-grid > * { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 12px 4px; border-radius: var(--radius); background: var(--card, #fff); border: 1px solid var(--line, #e7e3dc); font-size: 13px; font-weight: 600; text-align: center; }
+.quick-grid > *:active { transform: scale(.97); }
+.pot-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pot-sum > span { display: flex; flex-direction: column; gap: 2px; }
+.pot-row { text-align: left; }

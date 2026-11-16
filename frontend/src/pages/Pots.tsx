@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, Layers, Lock, MoreHorizontal, Plus } from 'lucide-react';
+import { ArrowLeftRight, Lock, Plus } from 'lucide-react';
 import { api } from '../api/client';
 import type { Account, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { monthKey, thisMonth } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
 import { MovesBanner } from '../components/Moves';
-import { potColor, potSubtitle, potLabel } from '../lib/pots';
+import { potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 import { HomeAccountField, MoveMoneySheet, NewPotSheet } from '../components/forms';
 import { LimitBar, LimitSheet } from './Plan';
@@ -102,35 +102,23 @@ export default function Pots() {
     const owed = toPaisa(p.owed ?? '0');
     const used = e && e.out + Math.max(bal, 0) > 0 ? Math.min(100, Math.round((e.out / (e.out + Math.max(bal, 0))) * 100)) : 0;
     return (
-      <article key={p.id} className="card pot-card">
-        <div className="head">
-          <span className="pot-dot" style={{ background: potColor(p, pots.data) }} />
-          <div className="grow"><b>{potLabel(p)}</b> {p.protected && <Lock size={13} style={{ color: 'var(--accent)' }} />}<div className="small muted">{potSubtitle(p)}</div></div>
-          <button className="icon-btn" style={{ border: 0 }} aria-label={`${p.name} options`} onClick={() => setSheet({ edit: p })}><MoreHorizontal size={18} /></button>
-        </div>
-        {p.kind === 'pending'
-          ? <div className="big">{pendingTx.data?.length ?? 0} <span className="small muted" style={{ fontWeight: 400 }}>to review</span></div>
-          : <div className="big" style={bal < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</div>}
-        {owed > 0 && (
-          <div className="small"><span style={{ color: 'var(--warn, #B5651D)' }}>{pkr(p.owed)} owed</span> · <b>{pkr(p.free)}</b> yours</div>
-        )}
-        {(() => {
-          const lim = limits.data?.find((l) => l.pot_id === p.id && l.period === 'month');
-          if (lim) return <LimitBar l={lim} />;
-          // The bar is how much of this month's money is still left; with nothing spent there is nothing to show.
-          return p.kind === 'user' && e?.out
-            ? <div className="bar" role="img" aria-label={`${100 - used}% left`}><div style={{ width: `${100 - used}%`, background: potColor(p, pots.data) }} /></div>
-            : null;
-        })()}
-        <div className="small muted">
-          {p.kind === 'pending' ? 'Clears when you review them'
-            : e?.out ? `Spent ${pkr(fromPaisa(e.out))} this month · ${bal > 0 ? `${pkr(p.balance)} left` : 'nothing left'}`
-              : e?.inn ? `Added ${pkr(fromPaisa(e.inn))} this month` : 'Nothing spent this month'}
-        </div>
-        {p.kind !== 'pending' && (
-          <button className="btn sm soft" onClick={() => setSheet({ move: p.id })}><ArrowLeftRight size={15} /> Move money</button>
-        )}
-      </article>
+      <button key={p.id} type="button" className="item pot-row" aria-label={`${p.name} options`} onClick={() => setSheet({ edit: p })}>
+        <span className="pot-dot" style={{ background: potColor(p, pots.data), width: 28, height: 28 }} />
+        <span className="grow" style={{ minWidth: 0 }}>
+          <b>{potLabel(p)}</b> {p.protected && <Lock size={12} style={{ color: 'var(--accent)' }} />}
+          {(owed > 0 || e?.out) ? (
+            <div className="tiny muted">{owed > 0 ? `${pkr(p.owed)} owed` : `${pkr(fromPaisa(e!.out))} spent this month`}</div>
+          ) : null}
+          {(() => {
+            const lim = limits.data?.find((l) => l.pot_id === p.id && l.period === 'month');
+            if (lim) return <LimitBar l={lim} />;
+            return p.kind === 'user' && e?.out
+              ? <div className="bar" style={{ marginTop: 4 }} role="img" aria-label={`${100 - used}% left`}><div style={{ width: `${100 - used}%`, background: potColor(p, pots.data) }} /></div>
+              : null;
+          })()}
+        </span>
+        <span className="amt" style={bal < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</span>
+      </button>
     );
   };
 
@@ -145,33 +133,30 @@ export default function Pots() {
       <MovesBanner />
       {!pots.data || !s.data ? <Skeleton h={120} n={2} /> : (
         <>
-          <div className="grid cols-3 fill">
-            <div className="card pad row"><span className="tile-icon"><Layers size={18} /></span><span><span className="small muted">In your pots</span><div className="amt" style={{ fontSize: 20 }}>{pkr(fromPaisa(inPots))}</div></span></div>
-            <div className="card pad row"><span className="tile-icon"><Plus size={18} /></span><span><span className="small muted">Not in a pot yet</span><div className="amt" style={{ fontSize: 20 }}>{pkr(unalloc?.balance ?? '0')}</div></span></div>
-            <div className="card pad row"><span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><Lock size={18} /></span><span><span className="small muted">Protected</span><div className="amt" style={{ fontSize: 20 }}>{pkr(s.data.reserved)}</div></span></div>
+          <div className="card pad pot-sum">
+            <span><span className="tiny muted">In pots</span><b>{pkr(fromPaisa(inPots))}</b></span>
+            <span><span className="tiny muted">Not in a pot</span><b>{pkr(unalloc?.balance ?? '0')}</b></span>
+            {toPaisa(s.data.reserved) > 0 && <span><span className="tiny muted">Protected</span><b>{pkr(s.data.reserved)}</b></span>}
           </div>
 
-          {groups.map((g) => (
+          {groups.filter((g) => g.key !== 'system').map((g) => (
             <section key={g.key}>
-              <h2 style={{ marginBottom: g.account ? 2 : undefined }}>{g.title}</h2>
+              <div className="row" style={{ margin: '14px 0 6px', alignItems: 'baseline' }}>
+                <h2 className="grow" style={{ margin: 0 }}>{g.title}</h2>
+                {g.account && <span className="small muted">{pkr(g.account.balance)}</span>}
+              </div>
               {g.key === 'none' && g.pots.length > 0 && (accounts.data ?? []).filter((a) => !a.archived).length > 1 && (
-                <p className="small muted" style={{ margin: '0 0 10px' }}>Open each pot (the ⋯ button) and choose the account it is kept in, so Tally can tell you when money is in the wrong one.</p>
+                <p className="tiny muted" style={{ margin: '0 0 6px' }}>Tap a pot to choose its account.</p>
               )}
-              {g.account && (
-                <p className="small muted" style={{ margin: '0 0 10px' }}>
-                  <b>{pkr(g.account.balance)}</b> in this account: {pkr(fromPaisa(toPaisa(g.account.balance) - g.unclaimed))} in its pots
-                  {g.unclaimed > 0 && <> + <b>{pkr(fromPaisa(g.unclaimed))}</b> not in a pot yet{' '}
-                    <button type="button" className="btn sm soft" style={{ marginLeft: 6 }} onClick={() => setSheet({ move: unalloc?.id ?? 0 })}>Sort it</button></>}
-                  {g.unclaimed < 0 && <>. <span style={{ color: 'var(--danger)' }}>Its pots hold {pkr(fromPaisa(-g.unclaimed))} more than the account has</span></>}
-                </p>
+              {g.account && g.unclaimed > 0 && (
+                <button type="button" className="chip" style={{ marginBottom: 6 }} onClick={() => setSheet({ move: unalloc?.id ?? 0 })}>{pkr(fromPaisa(g.unclaimed))} not in a pot · Sort it</button>
               )}
-              <div className="grid cols-3">
+              {g.account && g.unclaimed < 0 && <p className="tiny" style={{ color: 'var(--danger)', margin: '0 0 6px' }}>Pots hold {pkr(fromPaisa(-g.unclaimed))} more than this account has</p>}
+              <div className="card list">
                 {g.pots.map(card)}
-                {g.key !== 'system' && (
-                  <button className="pot-new" onClick={() => setSheet({ new: g.account?.id ?? null })}>
-                    <span className="icon-btn"><Plus size={18} /></span><b>New pot</b><span className="small muted">{g.account ? `Kept in ${g.account.name}` : 'Books, Eid, trip home…'}</span>
-                  </button>
-                )}
+                <button className="item" onClick={() => setSheet({ new: g.account?.id ?? null })}>
+                  <span className="tile-icon" style={{ width: 28, height: 28 }}><Plus size={16} /></span><span className="grow muted">New pot</span>
+                </button>
               </div>
             </section>
           ))}

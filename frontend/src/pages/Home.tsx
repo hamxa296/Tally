@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Check, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Landmark, Layers, Mail, Plus, Scale } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Layers, Plus, Scale } from 'lucide-react';
 import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
 import { MovesBanner } from '../components/Moves';
 import { nextIncome, perDay, shortDate } from '../lib/allowance';
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
-import { potColor, potSubtitle, potLabel } from '../lib/pots';
+import { potColor, potLabel } from '../lib/pots';
 import { useSession } from '../lib/session';
 import { ErrorNote, Sheet, Skeleton } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
@@ -59,9 +59,9 @@ export default function Home() {
   const userPots = (pots.data ?? []).filter((p) => p.kind === 'user' && !p.archived);
   const toReview = (pending.data?.length ?? 0) + (s.data?.review_items ?? 0);
   const setup = [
-    { done: (accounts.data?.length ?? 0) > 0, label: 'Add your bank accounts and cash', act: () => setSheet('account') },
-    { done: userPots.length > 0, label: 'Create pots like Mess, Transport, Savings', act: () => setSheet('pot') },
-    { done: fwd.data?.status === 'active', label: 'Forward bank alert emails to Tally', to: '/settings/forwarding' },
+    { done: (accounts.data?.length ?? 0) > 0, label: 'Add an account', act: () => setSheet('account') },
+    { done: userPots.length > 0, label: 'Create a pot', act: () => setSheet('pot') },
+    { done: fwd.data?.status === 'active', label: 'Turn on email forwarding', to: '/settings/forwarding' },
   ];
   const setupLeft = setup.filter((x) => !x.done).length;
   const loaded = s.data && pots.data && accounts.data;
@@ -82,49 +82,51 @@ export default function Home() {
       <ErrorNote error={s.error} />
       <MovesBanner />
       {!loaded ? <Skeleton h={130} n={2} /> : (
-        <div className="split">
+        <div className="home-col">
           <div className="stack">
             <section className="card pad" data-tour="home-balance">
               <p className="muted small" style={{ margin: 0 }}>Free to spend</p>
               <div className="big" style={{ fontSize: 34 }}>{pkr(s.data!.available)}</div>
-              <p className="muted small" style={{ margin: '2px 0 14px' }}>of {pkr(s.data!.combined_balance)} across {accounts.data!.length} account{accounts.data!.length === 1 ? '' : 's'}</p>
+              <p className="muted small" style={{ margin: '2px 0 10px' }}>of {pkr(s.data!.combined_balance)}{toPaisa(s.data!.reserved) > 0 ? ` · ${pkr(s.data!.reserved)} protected` : ''}</p>
               {(() => {
                 // REQ-AFF-05: what that is per day until money next arrives.
-                if (!user?.income_day) return <button className="small" style={{ all: 'unset', cursor: 'pointer', color: 'var(--primary)', fontSize: 13, display: 'block', marginBottom: 14, textDecoration: 'underline' }} onClick={() => setSheet('income')}>Set when your money arrives to see what you can spend per day</button>;
+                if (!user?.income_day) return <button className="chip" onClick={() => setSheet('income')} aria-label="Set when your money arrives">Set payday for a daily amount</button>;
                 const n = nextIncome(user.income_day);
                 return (
-                  <button aria-label="Daily amount" onClick={() => setSheet('income')} style={{ all: 'unset', cursor: 'pointer', display: 'block', boxSizing: 'border-box', width: '100%', marginBottom: 10, padding: '14px 16px', borderRadius: 'var(--radius)', background: 'var(--psoft)' }}>
-                    <span className="small muted">Safe to spend each day</span>
+                  <button aria-label="Daily amount" onClick={() => setSheet('income')} style={{ all: 'unset', cursor: 'pointer', display: 'block', boxSizing: 'border-box', width: '100%', padding: '12px 14px', borderRadius: 'var(--radius)', background: 'var(--psoft)' }}>
                     <div className="amt">{pkr(perDay(toPaisa(s.data!.available), n.days))} a day</div>
-                    <span className="tiny muted">for {n.days} day{n.days === 1 ? '' : 's'}, until your money arrives on {shortDate(n.date)}</span>
+                    <span className="tiny muted">{n.days} day{n.days === 1 ? '' : 's'} to payday ({shortDate(n.date)})</span>
                   </button>
                 );
               })()}
-              <div className="grid cols-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                <div className="soft"><span className="small muted">Protected</span><div className="amt">{pkr(s.data!.reserved)}</div></div>
-                <Link to="/review" className="warn"><span className="small muted">Waiting for a pot</span><div className="amt">{pending.data?.length ?? 0} transaction{pending.data?.length === 1 ? '' : 's'}</div></Link>
-              </div>
             </section>
 
-            <Link to="/loans" className="card pad" aria-label="Loans" data-tour="home-loans" style={{ display: 'block' }}>
-              <div className="row" style={{ marginBottom: 10 }}>
-                <span className="tile-icon"><HandCoins size={18} /></span>
-                <b className="grow">Loans</b>
-                <ChevronRight size={18} className="muted" />
-              </div>
-              <div className="grid cols-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                <div className="soft"><span className="small muted">You owe</span><div className="amt">{pkr(loans.data?.i_owe ?? '0')}</div></div>
-                <div className="soft"><span className="small muted">To be returned to you</span><div className="amt in">{pkr(loans.data?.owed_to_me ?? '0')}</div></div>
-              </div>
-            </Link>
+            <div className="quick-grid" data-tour="home-quick">
+              <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="tile-icon"><Plus size={19} /></span>Cash</button>
+              <button onClick={() => setSheet('move')} aria-label="Move money"><span className="tile-icon"><Layers size={19} /></span>Move</button>
+              <Link to="/afford" aria-label="Can I afford it?"><span className="tile-icon"><CircleHelp size={19} /></span>Afford?</Link>
+              <Link to="/check-balance" aria-label="Check a balance"><span className="tile-icon"><Scale size={19} /></span>Balance</Link>
+            </div>
 
             {toReview > 0 && (
               <Link to="/review" className="card item" style={{ borderColor: 'var(--accent)' }}>
                 <span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><Inbox size={19} /></span>
-                <span className="grow"><b>{toReview} to review</b><div className="sub">Tell Tally which pot each one belongs to</div></span>
+                <b className="grow">{toReview} to review</b>
                 <ChevronRight size={18} className="muted" />
               </Link>
             )}
+
+            {(() => {
+              const net = toPaisa(loans.data?.owed_to_me ?? '0') - toPaisa(loans.data?.i_owe ?? '0');
+              return (
+                <Link to="/loans" className="card item" aria-label="Loans" data-tour="home-loans">
+                  <span className="tile-icon"><HandCoins size={18} /></span>
+                  <b className="grow">Loans</b>
+                  <span className={`amt${net > 0 ? ' in' : ''}`}>{net === 0 ? 'Settled' : net > 0 ? `Owed ${pkr((net / 100).toFixed(2))}` : `You owe ${pkr((-net / 100).toFixed(2))}`}</span>
+                  <ChevronRight size={18} className="muted" />
+                </Link>
+              );
+            })()}
 
             {(limits.data ?? []).filter((l) => l.level !== 'ok').map((l) => {
               const pot = pots.data?.find((p) => p.id === l.pot_id);
@@ -133,7 +135,7 @@ export default function Home() {
                 <Link key={l.id} to="/plan" className="card item" style={{ borderColor: over ? 'var(--danger)' : '#E8A33D' }}>
                   <span className="tile-icon" style={{ background: over ? 'var(--dsoft)' : 'var(--asoft)', color: over ? 'var(--danger)' : 'var(--accent)' }}><Gauge size={19} /></span>
                   <span className="grow"><b>{over ? 'Over' : `${Math.round(l.ratio * 100)}% of`} your {l.period === 'day' ? 'daily' : 'monthly'} {pot ? `${pot.name} ` : ''}limit</b>
-                    <div className="sub">{pkr(l.spent)} of {pkr(l.limit)} {l.period === 'day' ? 'today' : 'this month'}</div></span>
+                    <div className="sub">{pkr(l.spent)} of {pkr(l.limit)}</div></span>
                   <ChevronRight size={18} className="muted" />
                 </Link>
               );
@@ -156,61 +158,39 @@ export default function Home() {
 
             {setupLeft > 0 && (
               <section className="card">
-                <div className="group-label">Get started · {3 - setupLeft} of 3 done</div>
+                <div className="group-label">Finish setting up</div>
                 <div className="list">
-                  {setup.map((x) => {
-                    const inner = (<>
-                      <span className={`step-num${x.done ? ' done' : ''}`}>{x.done ? <Check size={15} /> : null}</span>
-                      <span className="grow" style={x.done ? { textDecoration: 'line-through', color: 'var(--muted)' } : undefined}>{x.label}</span>
-                      {!x.done && <ChevronRight size={18} className="muted" />}
-                    </>);
+                  {setup.filter((x) => !x.done).map((x) => {
+                    const inner = (<><span className="grow">{x.label}</span><ChevronRight size={18} className="muted" /></>);
                     return x.to ? <Link key={x.label} to={x.to} className="item">{inner}</Link>
-                      : <button key={x.label} className="item" onClick={x.act} disabled={x.done}>{inner}</button>;
+                      : <button key={x.label} className="item" onClick={x.act}>{inner}</button>;
                   })}
                 </div>
               </section>
             )}
 
             <section data-tour="home-pots">
-              <div className="row" style={{ margin: '14px 0 10px' }}>
-                <h2 className="grow" style={{ margin: 0 }}>Your pots</h2>
+              <div className="row" style={{ margin: '6px 0 8px' }}>
+                <h2 className="grow" style={{ margin: 0 }}>Pots</h2>
                 <Link to="/pots" className="small" style={{ color: 'var(--primary)', fontWeight: 600 }}>See all</Link>
               </div>
               <div className="card list">
-                {(pots.data ?? []).filter((p) => !p.archived && (p.kind !== 'pending' || (pending.data?.length ?? 0) > 0)).map((p) => (
-                  <Link key={p.id} to={p.kind === 'pending' ? '/review' : '/pots'} className="item">
-                    <span className="pot-dot" style={{ background: potColor(p, pots.data), width: 34, height: 34 }} />
-                    <span className="grow"><b>{potLabel(p)}</b><div className="sub">{potSubtitle(p)}</div></span>
-                    {p.kind === 'pending'
-                      ? <span className="pill warn">{pending.data?.length ?? 0} to review</span>
-                      : <span className="amt" style={toPaisa(p.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</span>}
+                {(pots.data ?? []).filter((p) => !p.archived && p.kind !== 'pending').map((p) => (
+                  <Link key={p.id} to="/pots" className="item">
+                    <span className="pot-dot" style={{ background: potColor(p, pots.data), width: 28, height: 28 }} />
+                    <b className="grow">{potLabel(p)}</b>
+                    <span className="amt" style={toPaisa(p.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</span>
                   </Link>
                 ))}
                 {userPots.length === 0 && (
                   <button className="item" onClick={() => setSheet('pot')}>
                     <span className="tile-icon"><Plus size={18} /></span>
-                    <span className="grow"><b>Create your first pot</b><div className="sub">Mess, Transport, Savings…</div></span>
+                    <b className="grow">Create your first pot</b>
                   </button>
                 )}
               </div>
             </section>
           </div>
-
-          <aside className="stack">
-            <h2 className="mobile-only" style={{ marginBottom: 0 }}>Quick actions</h2>
-            <div className="card list" data-tour="home-quick">
-              <Link to="/afford" className="item"><span className="tile-icon"><CircleHelp size={19} /></span><span className="grow"><b>Can I afford it?</b><div className="sub">Check before you spend</div></span><ChevronRight size={18} className="muted" /></Link>
-              <button className="item" onClick={() => setSheet('move')}><span className="tile-icon"><Layers size={19} /></span><span className="grow"><b>Move money</b><div className="sub">Between pots</div></span><ChevronRight size={18} className="muted" /></button>
-              <button className="item" onClick={() => setSheet('cash')}><span className="tile-icon"><Plus size={19} /></span><span className="grow"><b>Add cash spending</b><div className="sub">Amount, then tap a pot</div></span><ChevronRight size={18} className="muted" /></button>
-              <Link to="/check-balance" className="item"><span className="tile-icon"><Scale size={19} /></span><span className="grow"><b>Check a balance</b><div className="sub">Make Tally match your bank app</div></span><ChevronRight size={18} className="muted" /></Link>
-              {fwd.data?.status !== 'active' && (
-                <Link to="/settings/forwarding" className="item"><span className="tile-icon"><Mail size={19} /></span><span className="grow"><b>Email forwarding</b><div className="sub">Record bank alerts automatically</div></span><ChevronRight size={18} className="muted" /></Link>
-              )}
-              {accounts.data?.length === 0 && (
-                <button className="item" onClick={() => setSheet('account')}><span className="tile-icon"><Landmark size={19} /></span><span className="grow"><b>Add an account</b></span><ChevronRight size={18} className="muted" /></button>
-              )}
-            </div>
-          </aside>
         </div>
       )}
 
