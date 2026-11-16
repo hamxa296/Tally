@@ -202,3 +202,23 @@ def test_api_sort_mode_and_income_day(client):
     assert len(client.get("/suggestions", headers=h).json()) == 1
     assert client.patch("/auth/me", json={"sort_mode": "always"}, headers=h).status_code == 422
     assert client.patch("/auth/me", json={"income_day": 32}, headers=h).status_code == 422
+
+
+def test_api_split_payment(client):
+    h = signup(client)
+    a, n, savings, everyday = setup_workspace(client, h)
+    t = client.post("/transactions", json={"account_id": a["id"], "amount": "1000", "direction": "credit",
+                                           "occurred_at": "2026-11-16T10:00:00", "counterparty": "Ali"}, headers=h).json()["transaction"]
+    parts = [{"amount": "600", "intent": "income", "pot_id": savings["id"]},
+             {"amount": "400", "intent": "income", "pot_id": everyday["id"]}]
+    assert client.post(f"/transactions/{t['id']}/split", json={"parts": parts[:1] + [{**parts[1], "amount": "300"}]},
+                       headers=h).status_code == 400
+    r = client.post(f"/transactions/{t['id']}/split", json={"parts": parts}, headers=h)
+    assert r.status_code == 200, r.text
+    assert [p["amount"] for p in r.json()["parts"]] == ["600.00", "400.00"]
+    rows = client.get("/transactions", headers=h).json()
+    assert [x["id"] for x in rows].count(t["id"]) == 1 and len(rows) == 1  # parts are not listed on their own
+    assert len(rows[0]["parts"]) == 2
+    assert client.post(f"/transactions/{rows[0]['parts'][0]['id']}/unassign", headers=h).status_code == 400
+    assert client.post(f"/transactions/{t['id']}/unassign", headers=h).status_code == 200
+    assert client.get("/transactions", headers=h).json()[0]["parts"] == []
