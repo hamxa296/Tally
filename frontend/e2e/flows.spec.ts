@@ -436,3 +436,41 @@ test('Home shows what is safe to spend per day until money arrives (REQ-AFF-05);
   await expect(modes.getByRole('radio', { name: /Apply the suggestion/ })).toBeChecked();
   expect((await apiAs(page, 'GET', '/auth/me')).sort_mode).toBe('auto');
 });
+
+test('one payment can be split between pots in Review (REQ-REV-06)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await page.goto('/transactions');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByPlaceholder('PKR 0').fill('450');
+  await page.getByPlaceholder('Chai and samosa').fill('Ali Store');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('Added. Give it a pot in Review.')).toBeVisible();
+
+  await page.goto('/review');
+  await page.getByRole('button', { name: /Split between pots or loans/ }).click();
+  const dialog = page.getByRole('dialog');
+  const rows = dialog.getByTestId('split-row');
+  await rows.nth(0).getByLabel('Part 1 amount').fill('200');
+  await rows.nth(0).getByRole('button', { name: 'Mess', exact: true }).click();
+  await expect(dialog.getByText('PKR 250 still to place')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Save split' })).toBeDisabled();
+  await rows.nth(1).getByRole('button', { name: 'Rest' }).click();
+  await rows.nth(1).getByRole('button', { name: 'Unallocated', exact: true }).click();
+  await expect(dialog.getByText('All of it is placed.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save split' }).click();
+  await expect(page.getByText('Split saved')).toBeVisible();
+  await expect(page.getByText('All caught up')).toBeVisible();
+
+  await page.goto('/pots');
+  await expect(page.getByText('PKR 4,800').first()).toBeVisible();
+  await expect(page.getByText('PKR 14,750').first()).toBeVisible();
+
+  await page.goto('/transactions');
+  await expect(page.getByText('Split in 2').filter({ visible: true }).first()).toBeVisible();
+  await page.getByText('Ali Store').filter({ visible: true }).first().click();
+  await page.getByRole('button', { name: 'Send back to Review' }).click();
+  await expect(page.getByText('Moved back to Review')).toBeVisible();
+  await page.goto('/pots');
+  await expect(page.getByText('PKR 5,000').first()).toBeVisible();
+});
