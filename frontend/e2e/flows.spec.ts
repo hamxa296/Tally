@@ -117,7 +117,7 @@ test('protected pots ask before money leaves', async ({ page }) => {
   await page.getByRole('button', { name: 'Move money' }).first().click();
   await d.getByPlaceholder('PKR 0').fill('500');
   await pick(d.getByLabel('From'), 'Savings');
-  await pick(d.getByLabel('To'), 'Unallocated');
+  await pick(d.getByLabel('To'), 'Not in a pot yet');
   await d.getByRole('button', { name: 'Move money' }).click();
   await expect(d.getByText('Savings is protected')).toBeVisible();
   await d.getByRole('button', { name: 'Yes, move it' }).click();
@@ -310,7 +310,8 @@ test('loans: register what you borrowed and see it owed out of the pot (REQ-LON-
   await expect(mess.getByText('PKR 2,000')).toBeVisible();
 
   await page.goto('/loans');
-  await page.getByRole('button', { name: /Ali/ }).click();
+  await page.getByRole('button', { name: /^Ali/ }).click();                 // the person opens to show their loans
+  await page.getByRole('button', { name: /You borrowed PKR 3,000/ }).click();
   await d.getByLabel('Amount', { exact: true }).fill('1000');
   await d.getByRole('button', { name: 'Record repayment' }).click();
   await expect(page.getByText('Repayment recorded')).toBeVisible();
@@ -393,9 +394,10 @@ test('a new user is shown around every part of the app and can replay the tour (
 test('cash spending takes an amount and one tap on a pot (REQ-LED-13)', async ({ page }) => {
   await register(page);
   await setUp(page); // Meezan 20,000; Mess 5,000
+  const [bank] = await apiAs(page, 'GET', '/accounts');
   await apiAs(page, 'POST', '/accounts', { name: 'Cash', kind: 'cash', opening_balance: '2000' });
-  await apiAs(page, 'POST', '/pots', { name: 'Fun' });
-  await apiAs(page, 'POST', '/pots', { name: 'Fees', protected: true });
+  await apiAs(page, 'POST', '/pots', { name: 'Fun', account_id: bank.id });
+  await apiAs(page, 'POST', '/pots', { name: 'Fees', protected: true, account_id: bank.id });
   await page.goto('/');
   await page.getByRole('button', { name: /Add cash spending/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Cash spending' });
@@ -456,7 +458,7 @@ test('one payment can be split between pots in Review (REQ-REV-06)', async ({ pa
   await expect(dialog.getByText('PKR 250 still to place')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Save split' })).toBeDisabled();
   await rows.nth(1).getByRole('button', { name: 'Rest' }).click();
-  await rows.nth(1).getByRole('button', { name: 'Unallocated', exact: true }).click();
+  await rows.nth(1).getByRole('button', { name: 'Not in a pot yet', exact: true }).click();
   await expect(dialog.getByText('All of it is placed.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Save split' }).click();
   await expect(page.getByText('Split saved')).toBeVisible();
@@ -473,4 +475,92 @@ test('one payment can be split between pots in Review (REQ-REV-06)', async ({ pa
   await expect(page.getByText('Moved back to Review')).toBeVisible();
   await page.goto('/pots');
   await expect(page.getByText('PKR 5,000').first()).toBeVisible();
+});
+
+
+test('loans stack under one person with a net figure, and the same name is the same person (REQ-LON-11..13)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  const add = async (direction: string, who: string, amount: string, note: string) => {
+    await page.goto('/loans');
+    await page.getByRole('button', { name: 'New loan' }).click();
+    const d = page.getByRole('dialog');
+    await d.getByRole('radio', { name: direction }).click();
+    await d.getByLabel(/Borrowed from|Lent to/).fill(who);
+    await d.getByLabel('Amount (PKR)').fill(amount);
+    await d.getByLabel(/Note/).fill(note);
+    await d.getByRole('button', { name: 'Add loan' }).click();
+    await expect(page.getByText(/Recorded:/)).toBeVisible();
+  };
+  await add('I lent', 'Hassan', '5000', 'burger at Tuck');
+  await page.goto('/loans');
+  await page.getByRole('button', { name: 'New loan' }).click();
+  await page.getByRole('dialog').getByLabel(/Borrowed from|Lent to/).fill('hass');
+  await page.getByRole('dialog').getByRole('button', { name: 'Hassan', exact: true }).click();   // suggested, not retyped
+  await page.getByRole('dialog').getByRole('radio', { name: 'I borrowed' }).click();
+  await expect(page.getByRole('dialog').getByText('the Hassan you already have')).toBeVisible();
+  await page.getByRole('dialog').getByLabel('Amount (PKR)').fill('1000');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add loan' }).click();
+  await expect(page.getByText(/Recorded:/)).toBeVisible();
+
+  await page.goto('/loans');
+  const cards = page.getByTestId('person-card');
+  await expect(cards).toHaveCount(1);                                         // one Hassan, not two
+  await expect(cards.first().getByText('Owes you PKR 4,000')).toBeVisible();  // 5,000 lent less 1,000 borrowed
+  await cards.first().getByRole('button', { name: /Hassan/ }).first().click();
+  await expect(cards.first().getByText(/burger at Tuck/)).toBeVisible();
+});
+
+test('money sorted into a pot in another account becomes a move to do (REQ-LED-14, -15, REQ-REV-10)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000 kept in Meezan (the only account)
+  const [meezan] = await apiAs(page, 'GET', '/accounts');
+  const naya = await apiAs(page, 'POST', '/accounts', { name: 'NayaPay', kind: 'wallet' });
+
+  // with two accounts a new pot must say where it is kept
+  await page.goto('/pots');
+  await page.getByRole('button', { name: 'New pot' }).first().click();
+  const d = page.getByRole('dialog');
+  await d.getByPlaceholder('Mess, Transport, Eid…').fill('Wallet');
+  await expect(d.getByRole('button', { name: 'Create pot' })).toBeDisabled();
+  await pick(d.getByLabel(/Kept in/), 'NayaPay');
+  await d.getByRole('button', { name: 'Create pot' }).click();
+  await expect(page.getByText('Pot "Wallet" created')).toBeVisible();
+
+  await apiAs(page, 'POST', '/transactions', { account_id: meezan.id, amount: '1000', direction: 'credit', occurred_at: new Date().toISOString(), counterparty: 'Ali' });
+  await page.goto('/review');
+  const card = page.getByRole('article', { name: 'Ali PKR 1,000' });
+  await expect(card.getByRole('button', { name: 'Reversal' })).toHaveCount(0);   // no original to cancel
+  await card.getByRole('button', { name: 'Wallet', exact: true }).click();
+  await card.getByRole('button', { name: 'Apply once' }).click();
+
+  await page.goto('/');
+  const moves = page.getByLabel('Money to move');
+  await expect(moves.getByText(/PKR 1,000 is still in Meezan Bank but belongs in NayaPay/)).toBeVisible();
+  await moves.getByRole('button', { name: /I’ve moved it/ }).click();
+  await expect(page.getByText(/Noted: PKR 1,000 moved to NayaPay/)).toBeVisible();
+  await expect(page.getByLabel('Money to move')).toHaveCount(0);
+  await page.goto('/accounts');
+  await expect(page.getByText('PKR 1,000').first()).toBeVisible();            // NayaPay now holds it
+
+  // "Keep in <account> for now" parks money in an account and in no pot
+  await apiAs(page, 'POST', '/transactions', { account_id: meezan.id, amount: '700', direction: 'credit', occurred_at: new Date().toISOString(), counterparty: 'Bilal' });
+  await page.goto('/review');
+  await page.getByRole('article', { name: 'Bilal PKR 700' }).getByRole('button', { name: 'Keep in NayaPay for now' }).click();
+  await page.goto('/');
+  await expect(page.getByLabel('Money to move').getByText(/PKR 700 is still in Meezan Bank/)).toBeVisible();
+  void naya;
+});
+
+test('moving pot money cannot go beyond what the pot holds (REQ-LED-16)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Mess 5,000
+  await page.goto('/pots');
+  await page.getByRole('button', { name: 'Move money' }).first().click();
+  const d = page.getByRole('dialog');
+  await pick(d.getByLabel('From'), 'Mess');
+  await pick(d.getByLabel('To'), 'Not in a pot yet');
+  await d.getByPlaceholder('PKR 0').fill('9000');
+  await expect(d.getByText(/only has PKR 5,000, so you can move up to that/)).toBeVisible();
+  await expect(d.getByRole('button', { name: 'Move money' })).toBeDisabled();
 });
