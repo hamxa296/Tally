@@ -564,3 +564,60 @@ test('moving pot money cannot go beyond what the pot holds (REQ-LED-16)', async 
   await expect(d.getByText(/only has PKR 5,000, so you can move up to that/)).toBeVisible();
   await expect(d.getByRole('button', { name: 'Move money' })).toBeDisabled();
 });
+
+test('pair once with a friend, then loans and repayments reach them to confirm (REQ-P2P-01..04)', async ({ page, browser }) => {
+  await register(page);
+  await page.goto('/loans');
+  await page.getByRole('button', { name: 'New loan' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByRole('radio', { name: 'I lent' }).click();
+  await d.getByLabel(/Borrowed from|Lent to/).fill('Hassan');
+  await d.getByLabel('Amount (PKR)').fill('5000');
+  await d.getByRole('button', { name: 'Add loan' }).click();
+  await expect(page.getByText(/Recorded:/)).toBeVisible();
+  await page.getByRole('button', { name: /^Hassan/ }).click();
+  await page.getByRole('button', { name: /Rename, merge or link Hassan/ }).click();
+  await d.getByRole('button', { name: 'Get link and QR code' }).click();
+  const url = await d.getByLabel('Link for them').inputValue();
+  expect(url).toContain('/pair/');
+
+  // Hassan opens the link once and links
+  const ctx = await browser.newContext();
+  const other = await ctx.newPage();
+  await register(other);
+  await other.goto(new URL(url).pathname);
+  await expect(other.getByTestId('pair-title')).toContainText('wants to keep your loans in step');
+  await other.getByRole('button', { name: 'Link', exact: true }).click();
+  // Hamza's loan is already on his Loans page, to confirm; he says the amount is wrong
+  const review = other.getByLabel('To review');
+  await expect(review.getByText(/added this loan · you owe them PKR 5,000/)).toBeVisible();
+  await review.getByRole('button', { name: 'Wrong amount' }).click();
+  await review.getByLabel('Right amount').fill('4000');
+  await review.getByRole('button', { name: /Send to/ }).click();
+  await expect(other.getByText(/You said PKR 4,000. Waiting for/)).toBeVisible();
+
+  await page.goto('/loans');
+  const mine = page.getByLabel('To review');
+  await expect(mine.getByText(/says it was PKR 4,000, not PKR 5,000/)).toBeVisible();
+  await mine.getByRole('button', { name: 'Accept PKR 4,000' }).click();
+  await expect(page.getByLabel('To review')).toHaveCount(0);
+  await other.reload();
+  await expect(other.getByLabel('To review')).toHaveCount(0);   // agreed on both sides
+  await expect(page.getByText('Owes you PKR 4,000')).toBeVisible();
+  await expect(page.getByTestId('person-card').getByText('Linked')).toBeVisible();
+
+  // no pairing again: Hassan just records paying 1,000 back, and Hamza is asked to confirm it
+  await other.goto('/loans');
+  await other.getByTestId('person-card').getByRole('button').first().click();
+  await other.getByRole('button', { name: /You borrowed PKR 4,000/ }).click();
+  await other.getByRole('dialog').getByLabel('Amount', { exact: true }).fill('1000');
+  await other.getByRole('dialog').getByRole('button', { name: 'Record repayment' }).click();
+  await expect(other.getByText('Repayment recorded')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel('To review').getByText(/says they paid you back PKR 1,000/)).toBeVisible();
+  await page.getByLabel('To review').getByRole('button', { name: 'That’s right' }).click();
+  await expect(page.getByLabel('To review')).toHaveCount(0);
+  await expect(page.getByText('Owes you PKR 3,000')).toBeVisible();
+  await ctx.close();
+});

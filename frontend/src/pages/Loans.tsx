@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronRight, HandCoins, Plus, Trash2 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client';
-import type { LoanDirection, Person, Pot, RegisteredLoan, Transaction } from '../api/types';
+import type { LoanDirection, LoanPayment, Person, ReviewAction, Pot, RegisteredLoan, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel } from '../lib/dates';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
@@ -103,6 +104,68 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
   );
 }
 
+/** REQ-P2P-04: what a linked person added or changed, for this side to confirm, correct or remove. */
+interface ReviewItem { key: string; loan: RegisteredLoan; pay?: LoanPayment }
+
+function reviewItems(all: RegisteredLoan[]): ReviewItem[] {
+  const out: ReviewItem[] = [];
+  for (const l of all) {
+    if (l.review) out.push({ key: `l${l.id}`, loan: l });
+    for (const p of l.payments) if (p.review) out.push({ key: `p${p.id}`, loan: l, pay: p });
+  }
+  return out;
+}
+
+function ReviewCard({ it }: { it: ReviewItem }) {
+  const toast = useToast();
+  const { loan: l, pay } = it;
+  const [amount, setAmount] = useState('');
+  const [fixing, setFixing] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const state = pay ? pay.review : l.review;
+  const go = async (action: ReviewAction, amt?: string) => {
+    setBusy(true); setError(undefined);
+    try { await api.reviewLoan(l.id, action, amt, pay?.id); refresh(); toast(action === 'propose' ? `Sent to ${l.person}` : 'Done'); }
+    catch (e) { setError(e); setBusy(false); }
+  };
+  const side = l.direction === 'borrowed' ? `You owe ${l.person}` : `${l.person} owes you`;
+  let title: string;
+  if (state === 'waiting') {
+    title = `You said ${pkr((pay ? pay.proposed_amount : l.proposed_amount) ?? '0')}${pay ? ' for a repayment' : ''}. Waiting for ${l.person}`;
+  } else if (pay) {
+    title = state === 'proposal'
+      ? `${l.person} says the repayment was ${pkr(pay.proposed_amount ?? '0')}, not ${pkr(pay.amount)}`
+      : l.direction === 'borrowed' ? `${l.person} says you paid back ${pkr(pay.amount)}` : `${l.person} says they paid you back ${pkr(pay.amount)}`;
+  } else {
+    title = state === 'notice' || state === 'proposal' ? (l.review_note ?? '') : `${l.review_note ?? `${l.person} added this loan`} · ${l.direction === 'borrowed' ? 'you owe them' : 'they owe you'} ${pkr(l.amount)}`;
+  }
+  return (
+    <div className="item stack" style={{ display: 'block' }} data-testid="review-item">
+      <div className="small"><b>{title}</b>{pay?.note ? ` · ${pay.note}` : !pay && l.note ? ` · ${l.note}` : ''}</div>
+      {!pay && state !== 'confirm' && <div className="sub">{side} {pkr(l.amount)}</div>}
+      <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+        {state === 'confirm' && !fixing && <>
+          <button className="btn sm primary" disabled={busy} onClick={() => go('confirm')}>That’s right</button>
+          {l.linked && <button className="btn sm" disabled={busy} onClick={() => setFixing(true)}>Wrong amount</button>}
+          <button className="btn sm soft" disabled={busy} onClick={() => go('remove')}>{pay ? 'Didn’t happen' : 'Not mine'}</button>
+        </>}
+        {state === 'confirm' && fixing && <>
+          <input className="input" style={{ maxWidth: 140 }} inputMode="decimal" placeholder="PKR 0" aria-label="Right amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <button className="btn sm primary" disabled={busy || !parseAmount(amount)} onClick={() => go('propose', parseAmount(amount) ?? undefined)}>Send to {l.person}</button>
+          <button className="btn sm soft" onClick={() => setFixing(false)}>Cancel</button>
+        </>}
+        {state === 'proposal' && <>
+          <button className="btn sm primary" disabled={busy} onClick={() => go('accept')}>Accept {pkr((pay ? pay.proposed_amount : l.proposed_amount) ?? '0')}</button>
+          <button className="btn sm" disabled={busy} onClick={() => go('keep')}>Keep {pkr(pay ? pay.amount : l.amount)}</button>
+        </>}
+        {state === 'notice' && <button className="btn sm" disabled={busy} onClick={() => go('ok')}>OK</button>}
+      </div>
+      <ErrorNote error={error} />
+    </div>
+  );
+}
+
 function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[]; onClose: () => void }) {
   const toast = useToast();
   const w = WORDS[loan.direction];
@@ -194,6 +257,8 @@ function LoanRow({ l, pots, onOpen }: { l: RegisteredLoan; pots: Pot[]; onOpen: 
             {pot && <><span className="swatch" style={{ background: potColor(pot, pots) }} />{pot.name} · </>}
             {l.note ? `${l.note} · ` : ''}{dayLabel(l.started_at)} · {l.settled ? WORDS[l.direction].settled : `${pkr(l.paid)} of ${pkr(l.amount)} back`}
             {!l.settled && due && <span style={due.includes('overdue') ? { color: 'var(--danger)', fontWeight: 600 } : undefined}> · {due}</span>}
+            {l.review === 'waiting' && <span> · you said {pkr(l.proposed_amount ?? '0')}, waiting for {l.person}</span>}
+            {l.payments.some((p) => p.review === 'waiting') && <span> · repayment waiting for {l.person}</span>}
           </div>
         </span>
         {l.settled ? <span className="pill ok">Settled</span> : <span className="amt">{pkr(l.outstanding)}</span>}
@@ -203,7 +268,7 @@ function LoanRow({ l, pots, onOpen }: { l: RegisteredLoan; pots: Pot[]; onOpen: 
   );
 }
 
-interface Group { key: string; name: string; loans: RegisteredLoan[]; owe: number; owed: number; net: number; open: boolean }
+interface Group { key: string; name: string; loans: RegisteredLoan[]; owe: number; owed: number; net: number; open: boolean; linked?: boolean }
 
 /** REQ-LON-12: loans stacked under the person, with one net figure. Same person means the same person_id. */
 function groupByPerson(all: RegisteredLoan[]): Group[] {
@@ -250,9 +315,45 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
             <button className="btn block" disabled={busy || into === ''} onClick={() => act(() => api.mergePerson(me.id, into as number), 'Merged')}>Merge</button>
           </div>
         )}
+        <LinkBox me={me} />
         <ErrorNote error={error} />
       </div>
     </Sheet>
+  );
+}
+
+/** REQ-P2P-01: pair once with this person's own Tally. */
+function LinkBox({ me }: { me: Person }) {
+  const toast = useToast();
+  const [token, setToken] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>();
+  const url = token ? `${window.location.origin}/pair/${token}` : '';
+  if (me.linked) {
+    return (
+      <div className="card pad stack">
+        <b>Linked with {me.name}’s Tally</b>
+        <span className="small muted">Loans and repayments with {me.name} show up on both sides for the other to confirm.</span>
+        <button className="btn soft" onClick={async () => {
+          if (!window.confirm(`Unlink from ${me.name}? You each keep your own copy.`)) return;
+          try { await api.unpairPerson(me.id); refresh(); toast('Unlinked'); } catch (e) { setError(e); }
+        }}>Unlink</button>
+        <ErrorNote error={error} />
+      </div>
+    );
+  }
+  return (
+    <div className="card pad stack" data-testid="link-box">
+      <b>Does {me.name} use Tally?</b>
+      <span className="small muted">Link once. After that, every loan and repayment either of you records shows up for the other to confirm.</span>
+      {!token ? <button className="btn" onClick={async () => { try { setToken((await api.invitePerson(me.id)).token); } catch (e) { setError(e); } }}>Get link and QR code</button> : (
+        <>
+          <div style={{ background: '#fff', padding: 10, borderRadius: 8, alignSelf: 'center' }}><QRCodeSVG value={url} size={150} /></div>
+          <input className="input" readOnly value={url} aria-label="Link for them" onFocus={(e) => e.currentTarget.select()} />
+          <button className="btn" onClick={async () => { try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast('Select the link and copy it'); } }}>Copy link</button>
+        </>
+      )}
+      <ErrorNote error={error} />
+    </div>
   );
 }
 
@@ -264,14 +365,14 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots:
       <button type="button" className="item" style={{ width: '100%', textAlign: 'left' }} aria-expanded={open} onClick={toggle}>
         <div className="row" style={{ width: '100%' }}>
           <Avatar name={g.name} />
-          <span className="grow"><b>{g.name}</b>
+          <span className="grow"><b>{g.name}</b>{g.linked && <span className="pill ok" style={{ marginLeft: 6 }}>Linked</span>}
             <div className="sub">{g.loans.length} loan{g.loans.length === 1 ? '' : 's'}{both ? ` · they owe ${pkr(fromPaisa(g.owed))}, you owe ${pkr(fromPaisa(g.owe))}` : ''}</div>
           </span>
           <span className={`amt${g.net > 0 ? ' in' : ''}`} style={{ textAlign: 'right' }}>{headline}</span>
           {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
         </div>
       </button>
-      {open && <div className="list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}<div className="item"><button type="button" className="btn sm soft" onClick={onEdit}>Rename or merge {g.name}</button></div></div>}
+      {open && <div className="list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}<div className="item"><button type="button" className="btn sm soft" onClick={onEdit}>{g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}</button></div></div>}
     </div>
   );
 }
@@ -286,12 +387,21 @@ export default function Loans() {
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Group | null>(null);
   const people = useLoad(api.people);
-  const groups = useMemo(() => groupByPerson(all), [all]);
+  const toReview = reviewItems(all);
+  const toAnswer = toReview.filter((it) => (it.pay ? it.pay.review : it.loan.review) !== 'waiting').length;
+  const linked = useMemo(() => new Set((people.data ?? []).filter((x) => x.linked).map((x) => `p${x.id}`)), [people.data]);
+  const groups = useMemo(() => groupByPerson(all).map((g) => ({ ...g, linked: linked.has(g.key) })), [all, linked]);
 
   return (
     <div className="page" style={{ maxWidth: 820 }}>
       <PageHead back="/more" eyebrow="Who owes who" title="Loans"
         actions={<button className="btn primary" onClick={() => setSheet('new')}><Plus size={17} /> New loan</button>} />
+      {toReview.length > 0 && (
+        <section className="card" aria-label="To review">
+          <div className="item"><b>To review{toAnswer ? ` · ${toAnswer}` : ''}</b></div>
+          <div className="list">{toReview.map((it) => <ReviewCard key={it.key} it={it} />)}</div>
+        </section>
+      )}
       <ErrorNote error={loans.error} />
       {!loans.data || !pots.data ? <Skeleton h={120} n={2} /> : (
         <div className="stack">
