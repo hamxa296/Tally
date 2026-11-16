@@ -142,6 +142,8 @@ def merge_people(db: Session, user_id: int, from_id: int, into_id: int) -> Perso
         raise InvalidOperation("Choose two different people")
     with atomic(db):
         src, dst = _owned(db, Person, from_id, user_id), _owned(db, Person, into_id, user_id)
+        if src.peer_person_id is not None:
+            raise InvalidOperation(f"{src.name} is linked with their own Tally. Unlink first, or merge the other way")
         for loan in db.scalars(select(Loan).where(Loan.person_id == src.id)):
             loan.person, loan.person_id = dst.name, dst.id
         db.flush()
@@ -175,9 +177,12 @@ def update_loan(db: Session, user_id: int, loan_id: int, *, person: str | None =
                 principal: int | None = None, due_at=_KEEP, pot_id=_KEEP, note=_KEEP) -> LoanView:
     with atomic(db):
         loan = _owned(db, Loan, loan_id, user_id)
+        old_principal = loan.principal
         if person is not None:
             if not person.strip():
                 raise InvalidOperation("Who is the loan with?")
+            if loan.peer_loan_id is not None and person_key(person) != person_key(loan.person):
+                raise InvalidOperation(f"This loan is shared with {loan.person}. Unlink them before moving it")
             _set_person(db, user_id, loan, person)
         if principal is not None:
             paid = sum(p.amount for p in loan.payments)
@@ -190,12 +195,17 @@ def update_loan(db: Session, user_id: int, loan_id: int, *, person: str | None =
             loan.pot_id = _check_pot(db, user_id, pot_id)
         if note is not _KEEP:
             loan.note = (note or "").strip() or None
+        from app.services import peers
+        peers.loan_edited(db, loan, old_principal)
     return _view(db, loan)
 
 
 def delete_loan(db: Session, user_id: int, loan_id: int) -> None:
+    from app.services import peers
     with atomic(db):
-        db.delete(_owned(db, Loan, loan_id, user_id))
+        loan = _owned(db, Loan, loan_id, user_id)
+        peers.loan_removed(db, loan)
+        db.delete(loan)
 
 
 def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None = None,
@@ -235,6 +245,8 @@ def delete_payment(db: Session, user_id: int, loan_id: int, payment_id: int) -> 
         pay = db.get(LoanPayment, payment_id)
         if pay is None or pay.loan_id != loan.id:
             raise NotFound("Payment not found")
+        from app.services import peers
+        peers.payment_removed(db, pay)
         db.delete(pay)
         db.flush()
     db.refresh(loan)

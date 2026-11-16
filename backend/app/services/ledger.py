@@ -206,6 +206,8 @@ def delete_user(db: Session, user_id: int) -> None:
         db.execute(delete(Forwarding).where(Forwarding.user_id == user_id))
         db.execute(delete(Commitment).where(Commitment.user_id == user_id))
         db.execute(delete(SpendingLimit).where(SpendingLimit.user_id == user_id))
+        from app.services import peers
+        peers.detach_user(db, user_id)
         loan_ids = select(Loan.id).where(Loan.user_id == user_id)
         db.execute(delete(LoanPayment).where(LoanPayment.loan_id.in_(loan_ids)))
         db.execute(delete(Loan).where(Loan.user_id == user_id))
@@ -660,13 +662,16 @@ def suggest_transfer_pots(db: Session, user_id: int, transaction_id: int) -> Pot
 def _unlink_loan(db: Session, txn: Transaction) -> None:
     """Un-sorting a loan transaction undoes what sorting it recorded (REQ-LON-09): its repayment is
     removed, and a loan it started is deleted, unless repayments were recorded against that loan."""
+    from app.services import peers
     pay = db.scalar(select(LoanPayment).where(LoanPayment.transaction_id == txn.id))
     if pay is not None:
+        peers.payment_removed(db, pay)
         db.delete(pay)
     loan = db.scalar(select(Loan).where(Loan.transaction_id == txn.id))
     if loan is not None:
         if loan.payments:
             raise InvalidOperation(f"The loan with {loan.person} already has repayments; remove them on the Loans page first")
+        peers.loan_removed(db, loan)
         db.delete(loan)
     db.flush()
 

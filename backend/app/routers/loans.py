@@ -9,8 +9,8 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import LoanDirection, Person, User
 from app.money import to_paisa, to_pkr
-from app.schemas import AdoptLoansOut, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, PersonMerge, PersonOut, PersonPatch, RegisteredLoanOut
-from app.services import loans
+from app.schemas import AdoptLoansOut, InviteOut, LoanReviewIn, PairIn, PairPerson, PairPreview, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, PersonMerge, PersonOut, PersonPatch, RegisteredLoanOut
+from app.services import loans, peers
 
 router = APIRouter(prefix="/loans", tags=["loans"])
 
@@ -27,12 +27,17 @@ def loan_out(v: loans.LoanView) -> RegisteredLoanOut:
         id=x.id, direction=x.direction, person=x.person, person_id=x.person_id, counterparty_id=x.counterparty_id,
         amount=to_pkr(x.principal), paid=to_pkr(v.paid), outstanding=to_pkr(max(v.outstanding, 0)),
         settled=v.settled, started_at=x.started_at, due_at=x.due_at, pot_id=x.pot_id, pot_name=v.pot_name,
-        note=x.note, transaction_id=x.transaction_id, payments=[LoanPaymentOut(id=p.id, amount=to_pkr(p.amount), paid_at=p.paid_at,
-                                              transaction_id=p.transaction_id, note=p.note) for p in x.payments])
+        note=x.note, transaction_id=x.transaction_id, linked=x.peer_loan_id is not None, review=x.review,
+        review_note=x.review_note, proposed_amount=to_pkr(x.proposed_amount) if x.proposed_amount else None,
+        payments=[LoanPaymentOut(id=p.id, amount=to_pkr(p.amount), paid_at=p.paid_at, transaction_id=p.transaction_id,
+                                 note=p.note, review=p.review,
+                                 proposed_amount=to_pkr(p.proposed_amount) if p.proposed_amount else None)
+                  for p in x.payments])
 
 
 @router.get("", response_model=LoanSummaryOut)
 def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    peers.push(db, user.id)  # catches loans recorded from Review or a split since the last look
     views = loans.list_registered(db, user.id)
     owe = sum(max(v.outstanding, 0) for v in views if v.loan.direction == LoanDirection.borrowed)
     owed = sum(max(v.outstanding, 0) for v in views if v.loan.direction == LoanDirection.lent)
@@ -43,15 +48,18 @@ def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)
 def adopt(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Turn loan transactions sorted before loans had details into registered loans (REQ-LON-09)."""
     c, r, left = loans.adopt_sorted_loans(db, user.id)
+    peers.push(db, user.id)
     return AdoptLoansOut(loans_created=c, repayments_linked=r, left_unlinked=left)
 
 
 @router.post("", response_model=RegisteredLoanOut, status_code=201)
 def create_loan(body: LoanIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return loan_out(loans.create_loan(
+    v = loans.create_loan(
         db, user.id, direction=body.direction, person=body.person, principal=to_paisa(body.amount),
         started_at=_utc(body.started_at) or datetime.now(timezone.utc), due_at=_utc(body.due_at),
-        pot_id=body.pot_id, note=body.note, counterparty_id=body.counterparty_id))
+        pot_id=body.pot_id, note=body.note, counterparty_id=body.counterparty_id)
+    peers.push(db, user.id)
+    return loan_out(v)
 
 
 @router.patch("/{loan_id}", response_model=RegisteredLoanOut)
@@ -71,9 +79,21 @@ def delete_loan(loan_id: int, user: User = Depends(current_user), db: Session = 
 
 @router.post("/{loan_id}/payments", response_model=RegisteredLoanOut, status_code=201)
 def add_payment(loan_id: int, body: LoanPaymentIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return loan_out(loans.add_payment(db, user.id, loan_id,
-                                      amount=to_paisa(body.amount) if body.amount else None,
-                                      paid_at=_utc(body.paid_at), transaction_id=body.transaction_id, note=body.note))
+    v = loans.add_payment(db, user.id, loan_id, amount=to_paisa(body.amount) if body.amount else None,
+                          paid_at=_utc(body.paid_at), transaction_id=body.transaction_id, note=body.note)
+    peers.push(db, user.id)
+    db.refresh(v.loan)
+    return loan_out(v)
+
+
+@router.post("/{loan_id}/review", response_model=RegisteredLoanOut | None)
+def review(loan_id: int, body: LoanReviewIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Answer what the other person changed: confirm, propose an amount, remove, accept, keep, or ok (REQ-P2P-04)."""
+    loan = peers.answer(db, user.id, loan_id, body.action, to_paisa(body.amount) if body.amount else None, body.payment_id)
+    if body.action == "remove" and body.payment_id is None:
+        return None
+    db.refresh(loan)
+    return next((loan_out(v) for v in loans.list_registered(db, user.id) if v.loan.id == loan.id), None)
 
 
 @router.delete("/{loan_id}/payments/{payment_id}", response_model=RegisteredLoanOut)
@@ -96,7 +116,7 @@ def _person_out(db: Session, user_id: int) -> list[PersonOut]:
         owe = sum(max(v.outstanding, 0) for v in views if v.loan.direction == LoanDirection.borrowed)
         owed = sum(max(v.outstanding, 0) for v in views if v.loan.direction == LoanDirection.lent)
         out.append(PersonOut(id=p.id, name=p.name, loans=len(views), i_owe=to_pkr(owe), owed_to_me=to_pkr(owed),
-                             net=to_pkr(owed - owe)))
+                             net=to_pkr(owed - owe), linked=peers._peer_person(db, p) is not None))
     return out
 
 
@@ -115,3 +135,31 @@ def rename_person(person_id: int, body: PersonPatch, user: User = Depends(curren
 def merge_person(person_id: int, body: PersonMerge, user: User = Depends(current_user), db: Session = Depends(get_db)):
     loans.merge_people(db, user.id, person_id, body.into_id)
     return next(p for p in _person_out(db, user.id) if p.id == body.into_id)
+
+
+@people.post("/{person_id}/invite", response_model=InviteOut)
+def invite(person_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A link and QR code that pairs this person with their own Tally, once (REQ-P2P-01)."""
+    return InviteOut(token=peers.invite(db, user.id, person_id))
+
+
+@people.post("/{person_id}/unpair", response_model=PersonOut)
+def unpair(person_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    peers.unpair(db, user.id, person_id)
+    return next(p for p in _person_out(db, user.id) if p.id == person_id)
+
+
+pair = APIRouter(prefix="/pair", tags=["loans"])
+
+
+@pair.get("/{token}", response_model=PairPreview)
+def open_pair(token: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    v = peers.preview(db, user, token)
+    return PairPreview(owner_name=v["owner_name"], own=v["own"], suggested_person_id=v["suggested_person_id"],
+                       people=[PairPerson(id=i, name=n) for i, n in v["people"]])
+
+
+@pair.post("/{token}", response_model=PersonOut)
+def accept_pair(token: str, body: PairIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = peers.accept(db, user, token, body.person_id)
+    return next(x for x in _person_out(db, user.id) if x.id == p.id)

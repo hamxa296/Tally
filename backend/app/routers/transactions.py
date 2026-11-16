@@ -71,6 +71,8 @@ def split(txn_id: int, body: SplitIn, user: User = Depends(current_user), db: Se
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter each amount as a number") from exc
     t = splits.split_transaction(db, user.id, txn_id, parts, operation_id=body.operation_id)
+    from app.services import peers
+    peers.push(db, user.id)  # a repayment part reaches a linked person's Tally (REQ-P2P-03)
     return txn_out(t, part_outs(db, [t.id]).get(t.id))
 
 
@@ -104,6 +106,9 @@ def sort_as_loan(txn_id: int, body: LoanSortIn, user: User = Depends(current_use
     v = loans.sort_as_loan(db, user.id, txn_id, action=loans.LoanAction(body.action), pot_id=body.pot_id,
                            loan_id=body.loan_id, person=body.person, due_at=due, note=body.note)
     from app.routers.loans import loan_out
+    from app.services import peers
+    peers.push(db, user.id)
+    db.refresh(v.loan)
     return LoanSortOut(transaction=txn_out(db.get(Transaction, txn_id)), loan=loan_out(v))
 
 
