@@ -667,6 +667,9 @@ def _unlink_loan(db: Session, txn: Transaction) -> None:
     if pay is not None:
         peers.payment_removed(db, pay)
         db.delete(pay)
+    for pay in db.scalars(select(LoanPayment).where(LoanPayment.settlement_txn_id == txn.id)).all():
+        peers.payment_removed(db, pay)
+        db.delete(pay)
     loan = db.scalar(select(Loan).where(Loan.transaction_id == txn.id))
     if loan is not None:
         if loan.payments:

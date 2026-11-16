@@ -440,6 +440,8 @@ class LoanPayment(Base):
     transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"),
                                                        unique=True)
     note: Mapped[str | None] = mapped_column(String(300))   # a label for this repayment (REQ-LON-13)
+    # One payment that settled everything with a person pays off several loans at once (REQ-LON-14).
+    settlement_txn_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"), index=True)
     peer_payment_id: Mapped[int | None] = mapped_column(ForeignKey("loan_payments.id", ondelete="SET NULL"))
     shared: Mapped[bool] = mapped_column(Boolean, default=False)
     review: Mapped[str | None] = mapped_column(String(12))        # confirm | waiting | proposal

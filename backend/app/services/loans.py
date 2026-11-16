@@ -273,11 +273,25 @@ class LoanAction(str, _enum.Enum):
     lend = "lend"        # money out: I lent it (new loan, they owe me)
     borrow = "borrow"    # money in: I borrowed it (new loan, I owe them)
     repay = "repay"      # a repayment on an existing loan, either way
+    settle = "settle"    # one payment that clears everything with a person, both ways (REQ-LON-14)
+
+
+def settle_plan(db: Session, user_id: int, person_id: int, out: bool) -> tuple[list[tuple[Loan, int]], int]:
+    """Every open loan with this person and what is left on each, plus the net the user would pay (out) or
+    receive (in). Positive net means money flows the way the transaction does."""
+    rows = []
+    net = 0
+    for loan in db.scalars(select(Loan).where(Loan.user_id == user_id, Loan.person_id == person_id).order_by(Loan.started_at, Loan.id)):
+        left = loan.principal - sum(p.amount for p in loan.payments)
+        if left > 0:
+            rows.append((loan, left))
+            net += left if (loan.direction == LoanDirection.borrowed) == out else -left
+    return rows, net
 
 
 def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: LoanAction, pot_id: int,
                  loan_id: int | None = None, person: str | None = None, due_at: datetime | None = None,
-                 note: str | None = None) -> LoanView:
+                 note: str | None = None, person_id: int | None = None) -> LoanView:
     """Sorting a transaction as a loan in Review records the real loan (REQ-LON-09).
 
     Money out is either a new loan you gave or a repayment of money you borrowed; money in is either
@@ -293,7 +307,19 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
         raise InvalidOperation("Money coming in can't be a loan you gave; choose borrowed or a repayment")
     if action == LoanAction.borrow and out:
         raise InvalidOperation("Money going out can't be money you borrowed; choose lent or a repayment")
-    if action == LoanAction.repay:
+    plan: list[tuple[Loan, int]] = []
+    if action == LoanAction.settle:
+        if person_id is None:
+            raise InvalidOperation("Choose who you are settling up with")
+        who = _owned(db, Person, person_id, user_id)
+        plan, net = settle_plan(db, user_id, who.id, out)
+        if not plan:
+            raise InvalidOperation(f"Nothing is open with {who.name}")
+        if net != principal:
+            if net <= 0:
+                raise InvalidOperation(f"Overall, money with {who.name} goes the other way, so this can't settle it")
+            raise InvalidOperation(f"Settling up with {who.name} needs exactly PKR {net / 100:,.0f}; this is PKR {principal / 100:,.0f}")
+    elif action == LoanAction.repay:
         if loan_id is None:
             raise InvalidOperation("Choose which loan this repays")
         target = _owned(db, Loan, loan_id, user_id)
@@ -311,7 +337,12 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
     _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
     try:
         with atomic(db):
-            if target is not None:
+            if plan:
+                for x, left in plan:
+                    x.payments.append(LoanPayment(amount=left, paid_at=txn.occurred_at, settlement_txn_id=txn.id,
+                                                  note="Settled up"))
+                loan = plan[0][0]
+            elif target is not None:
                 target.payments.append(LoanPayment(amount=principal, paid_at=txn.occurred_at,
                                                    transaction_id=txn.id))
                 loan = target
@@ -345,6 +376,8 @@ def adopt_sorted_loans(db: Session, user_id: int) -> tuple[int, int, int]:
     linked = set(db.scalars(select(Loan.transaction_id).where(Loan.user_id == user_id, Loan.transaction_id.is_not(None))))
     linked |= set(db.scalars(select(LoanPayment.transaction_id).join(Loan).where(
         Loan.user_id == user_id, LoanPayment.transaction_id.is_not(None))))
+    linked |= set(db.scalars(select(LoanPayment.settlement_txn_id).join(Loan).where(
+        Loan.user_id == user_id, LoanPayment.settlement_txn_id.is_not(None))))
     created = repaid = left = 0
     with atomic(db):
         for t in rows:

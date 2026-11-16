@@ -450,6 +450,8 @@ class SuggestionOut(BaseModel):
     flags: list[str]
     loan_id: int | None = None
     loan_action: str | None = None
+    person_id: int | None = None   # loan_action == "settle": who everything is settled with
+
 
 
 class LoanOut(BaseModel):
@@ -596,9 +598,11 @@ class LoanSummaryOut(BaseModel):
 
 class LoanSortIn(BaseModel):
     """Sorting a transaction as a loan in Review (REQ-LON-09)."""
-    action: str = Field(pattern="^(lend|borrow|repay)$", description="lend (money out), borrow (money in) or repay")
+    action: str = Field(pattern="^(lend|borrow|repay|settle)$",
+                        description="lend (money out), borrow (money in), repay, or settle (clear everything with a person)")
     pot_id: int
     loan_id: int | None = Field(default=None, description="The loan being repaid (action=repay)")
+    person_id: int | None = Field(default=None, description="Who everything is settled with (action=settle)")
     person: str | None = Field(default=None, max_length=120, description="New loans: who; defaults to the payee")
     due_at: datetime | None = None
     note: str | None = Field(default=None, max_length=300)
