@@ -172,6 +172,7 @@ def history_for(db: Session, user_id: int, limit: int = 2000) -> list[Transactio
     """The user's own confirmed transactions only (REQ-SUG-02); newest first."""
     return list(db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.status == TxnStatus.assigned, Transaction.intent.is_not(None),
+        Transaction.parent_id.is_(None),
     ).order_by(Transaction.occurred_at.desc()).limit(limit)))
 
 

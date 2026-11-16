@@ -194,7 +194,7 @@ def delete_user(db: Session, user_id: int) -> None:
         db.execute(delete(JournalEntry).where(JournalEntry.user_id == user_id))
         db.execute(
             Transaction.__table__.update().where(Transaction.user_id == user_id).values(
-                related_txn_id=None, counterparty_id=None)
+                related_txn_id=None, counterparty_id=None, parent_id=None)
         )
         db.execute(Transaction.__table__.update().where(Transaction.user_id == user_id).values(rule_id=None))
         db.execute(delete(Rule).where(Rule.user_id == user_id))
@@ -669,6 +669,13 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
         txn.auto_sorted = False
         if txn.status != TxnStatus.assigned:
             raise InvalidOperation("Transaction is not assigned")
+        if txn.parent_id is not None:
+            raise InvalidOperation("This is one part of a split payment; undo the split on the payment itself")
+        for part in db.scalars(select(Transaction).where(Transaction.parent_id == txn.id)):
+            if part.intent in (Intent.loan_given, Intent.loan_repayment):
+                _unlink_loan(db, part)  # a part's repayment goes with it (REQ-REV-08)
+            db.delete(part)
+        db.flush()
         if txn.intent in (Intent.loan_given, Intent.loan_repayment):
             _unlink_loan(db, txn)
         if txn.intent == Intent.own_transfer and (legs := _transfer_legs(db, txn)) is not None:

@@ -10,20 +10,37 @@ from app.db import get_db
 from app.deps import current_user
 from sqlalchemy import func
 
-from app.models import Counterparty, Intent, ReviewItem, Transaction, TxnStatus, User
+from app.models import Counterparty, Intent, Loan, LoanPayment, ReviewItem, Transaction, TxnStatus, User
 from app.money import to_paisa, to_pkr
 from app.schemas import (
-    AssignIn, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
+    AssignIn, SplitIn, SplitPartOut, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
-from app.services import autosort, counterparties, imports, ingest, ledger, loans, rules, suggest
+from app.services import autosort, counterparties, imports, ingest, ledger, loans, rules, splits, suggest
 
 router = APIRouter(tags=["transactions"])
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
 
 
-def txn_out(t: Transaction) -> TransactionOut:
-    return TransactionOut(id=t.id, account_id=t.account_id, amount=to_pkr(t.amount), direction=t.direction,
+def part_outs(db: Session, parent_ids: list[int]) -> dict[int, list[SplitPartOut]]:
+    """The parts of each split payment, with the loan a repayment part went to."""
+    if not parent_ids:
+        return {}
+    rows = list(db.scalars(select(Transaction).where(Transaction.parent_id.in_(parent_ids)).order_by(Transaction.id)))
+    pays = {p.transaction_id: p for p in db.scalars(select(LoanPayment).where(
+        LoanPayment.transaction_id.in_([r.id for r in rows]))) } if rows else {}
+    names = {l.id: l.person for l in db.scalars(select(Loan).where(Loan.id.in_([p.loan_id for p in pays.values()])))} if pays else {}
+    out: dict[int, list[SplitPartOut]] = {}
+    for r in rows:
+        pay = pays.get(r.id)
+        out.setdefault(r.parent_id, []).append(SplitPartOut(
+            id=r.id, amount=to_pkr(r.amount), intent=r.intent, pot_id=r.pot_id,
+            loan_id=pay.loan_id if pay else None, loan_person=names.get(pay.loan_id) if pay else None))
+    return out
+
+
+def txn_out(t: Transaction, parts: list[SplitPartOut] | None = None) -> TransactionOut:
+    return TransactionOut(parts=parts or [], id=t.id, account_id=t.account_id, amount=to_pkr(t.amount), direction=t.direction,
                           occurred_at=t.occurred_at, counterparty=t.counterparty, source=t.source,
                           status=t.status, intent=t.intent, pot_id=t.pot_id, fee=to_pkr(t.fee or 0),
                           category=t.category, counterparty_id=t.counterparty_id, related_txn_id=t.related_txn_id,
@@ -35,11 +52,25 @@ def txn_out(t: Transaction) -> TransactionOut:
 def list_transactions(status_: TxnStatus | None = Query(None, alias="status"), limit: int = Query(100, le=500),
                       offset: int = 0, user: User = Depends(current_user), db: Session = Depends(get_db)):
     autosort.apply_due(db, user)  # no background worker: unanswered suggestions are applied when the list is read
-    q = select(Transaction).where(Transaction.user_id == user.id)
+    q = select(Transaction).where(Transaction.user_id == user.id, Transaction.parent_id.is_(None))
     if status_:
         q = q.where(Transaction.status == status_)
     q = q.order_by(Transaction.occurred_at.desc(), Transaction.id.desc()).limit(limit).offset(offset)
-    return [txn_out(t) for t in db.scalars(q)]
+    rows = list(db.scalars(q))
+    parts = part_outs(db, [t.id for t in rows if t.status == TxnStatus.assigned])
+    return [txn_out(t, parts.get(t.id)) for t in rows]
+
+
+@router.post("/transactions/{txn_id}/split", response_model=TransactionOut, tags=["review"])
+def split(txn_id: int, body: SplitIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Sort one payment into several parts, each with its own pot (and loan, for a repayment)."""
+    try:
+        parts = [splits.Part(amount=to_paisa(p.amount), intent=p.intent, pot_id=p.pot_id, loan_id=p.loan_id)
+                 for p in body.parts]
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter each amount as a number") from exc
+    t = splits.split_transaction(db, user.id, txn_id, parts, operation_id=body.operation_id)
+    return txn_out(t, part_outs(db, [t.id]).get(t.id))
 
 
 @router.post("/transactions", response_model=TransactionCreated, status_code=201)
