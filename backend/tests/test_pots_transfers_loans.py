@@ -1,5 +1,6 @@
 """Pots with a home account, pot moves on own transfers, and registered loans (REQ-LED-12, REQ-CPY-06/07,
 REQ-LON-04..08). SCL SC-06, 14 Nov 2026."""
+from tests.conftest import first_account
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -271,7 +272,7 @@ def test_api_pots_home_accounts_and_loans(client):
     h = signup(client)
     acc = client.post("/accounts", json={"name": "Meezan", "kind": "bank", "opening_balance": "20000"},
                       headers=h).json()
-    pot = client.post("/pots", json={"name": "Mess", "account_id": acc["id"]}, headers=h).json()
+    pot = client.post("/pots", json={"account_id": first_account(client, h), "name": "Mess", "account_id": acc["id"]}, headers=h).json()
     assert pot["account_id"] == acc["id"]
     pots = {p["name"]: p for p in client.get("/pots", headers=h).json()}
     client.post("/reallocations", json={"from_pot": pots["Unallocated"]["id"], "to_pot": pot["id"], "amount": "8000"},
@@ -301,8 +302,8 @@ def test_api_transfer_pot_question(client, engine):
     a = client.post("/accounts", json={"name": "Meezan", "kind": "bank", "opening_balance": "10000"}, headers=h).json()
     b = client.post("/accounts", json={"name": "NayaPay", "kind": "wallet"}, headers=h).json()
     pots = {p["name"]: p for p in client.get("/pots", headers=h).json()}
-    mess = client.post("/pots", json={"name": "Mess", "account_id": a["id"]}, headers=h).json()
-    food = client.post("/pots", json={"name": "Food", "account_id": b["id"]}, headers=h).json()
+    mess = client.post("/pots", json={"account_id": first_account(client, h), "name": "Mess", "account_id": a["id"]}, headers=h).json()
+    food = client.post("/pots", json={"account_id": first_account(client, h), "name": "Food", "account_id": b["id"]}, headers=h).json()
     client.post("/reallocations", json={"from_pot": pots["Unallocated"]["id"], "to_pot": mess["id"],
                                         "amount": "10000"}, headers=h)
     when = "2026-11-14T15:00:00+05:00"
@@ -405,7 +406,7 @@ def test_resorting_a_spend_as_a_loan(db, setup):
 def test_api_loans_only_through_the_loan_route(client):
     h = signup(client)
     a = client.post("/accounts", json={"name": "NayaPay", "kind": "wallet", "opening_balance": "1000"}, headers=h).json()
-    pot = client.post("/pots", json={"name": "Food"}, headers=h).json()
+    pot = client.post("/pots", json={"account_id": first_account(client, h), "name": "Food"}, headers=h).json()
     t = client.post("/transactions", json={"account_id": a["id"], "amount": "500", "direction": "debit",
                                            "occurred_at": "2026-11-14T12:00:00+05:00", "counterparty": "Hassan"},
                     headers=h).json()["transaction"]

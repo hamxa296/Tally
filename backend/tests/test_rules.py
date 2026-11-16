@@ -1,4 +1,5 @@
 """Approved categorisation rules (SRS 4.7, REQ-RUL-01..05)."""
+from tests.conftest import first_account
 from datetime import datetime, timezone
 
 import pytest
@@ -186,7 +187,7 @@ def _signup(c, email):
 def test_rules_api_flow(client):
     h = _signup(client, "r@example.com")
     acct = client.post("/accounts", json={"name": "Cash", "kind": "cash", "opening_balance": "1000"}, headers=h).json()
-    mess = client.post("/pots", json={"name": "Mess"}, headers=h).json()
+    mess = client.post("/pots", json={"account_id": first_account(client, h), "name": "Mess"}, headers=h).json()
     t = client.post("/transactions", json={"account_id": acct["id"], "amount": "450", "direction": "debit",
                                            "occurred_at": "2026-11-10T13:00:00", "counterparty": "Ali Store"}, headers=h).json()
     assert t["transaction"]["status"] == "pending"
