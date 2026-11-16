@@ -5,7 +5,8 @@ import type { Account, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { monthKey, thisMonth } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
-import { potColor, potSubtitle } from '../lib/pots';
+import { MovesBanner } from '../components/Moves';
+import { potColor, potSubtitle, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 import { HomeAccountField, MoveMoneySheet, NewPotSheet } from '../components/forms';
 import { LimitBar, LimitSheet } from './Plan';
@@ -43,7 +44,7 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
     <Sheet title={sys ? pot.name : 'Edit pot'} onClose={onClose}>
       {sys ? <p className="muted">{pot.kind === 'pending'
         ? 'Pending holds transactions you haven’t sorted yet. It empties as you review them.'
-        : 'Unallocated is money that hasn’t been given a job yet. Move it into pots any time.'}</p> : (
+        : 'Money not in a pot yet hasn’t been given a job. Move it into pots any time.'}</p> : (
         <div className="stack">
           <label className="field">Name<input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></label>
           <HomeAccountField value={home} onChange={setHome} />
@@ -74,7 +75,7 @@ export function groupPots(pots: Pot[], accounts: Account[]): PotGroup[] {
     out.push({ key: `a${a.id}`, title: a.name, account: a, pots: mine, unclaimed: toPaisa(a.balance) - inPots });
   }
   const homeless = pots.filter((p) => p.kind === 'user' && (p.account_id == null || !out.some((g) => g.account?.id === p.account_id)));
-  if (homeless.length || !out.length) out.push({ key: 'none', title: out.length ? 'Other pots' : 'Your pots', account: null, pots: homeless, unclaimed: 0 });
+  if (homeless.length || !out.length) out.push({ key: 'none', title: out.length ? 'Pots with no account yet' : 'Your pots', account: null, pots: homeless, unclaimed: 0 });
   const sys = pots.filter((p) => p.kind !== 'user');
   if (sys.length) out.push({ key: 'system', title: 'Not in a pot yet', account: null, pots: sys, unclaimed: 0 });
   return out;
@@ -104,7 +105,7 @@ export default function Pots() {
       <article key={p.id} className="card pot-card">
         <div className="head">
           <span className="pot-dot" style={{ background: potColor(p, pots.data) }} />
-          <div className="grow"><b>{p.name}</b> {p.protected && <Lock size={13} style={{ color: 'var(--accent)' }} />}<div className="small muted">{potSubtitle(p)}</div></div>
+          <div className="grow"><b>{potLabel(p)}</b> {p.protected && <Lock size={13} style={{ color: 'var(--accent)' }} />}<div className="small muted">{potSubtitle(p)}</div></div>
           <button className="icon-btn" style={{ border: 0 }} aria-label={`${p.name} options`} onClick={() => setSheet({ edit: p })}><MoreHorizontal size={18} /></button>
         </div>
         {p.kind === 'pending'
@@ -141,21 +142,26 @@ export default function Pots() {
           <button className="btn primary" onClick={() => setSheet({ move: unalloc?.id ?? 0 })}><ArrowLeftRight size={17} /> Move money</button>
         </>} />
       <ErrorNote error={pots.error} />
+      <MovesBanner />
       {!pots.data || !s.data ? <Skeleton h={120} n={2} /> : (
         <>
           <div className="grid cols-3 fill">
             <div className="card pad row"><span className="tile-icon"><Layers size={18} /></span><span><span className="small muted">In your pots</span><div className="amt" style={{ fontSize: 20 }}>{pkr(fromPaisa(inPots))}</div></span></div>
-            <div className="card pad row"><span className="tile-icon"><Plus size={18} /></span><span><span className="small muted">Ready to assign</span><div className="amt" style={{ fontSize: 20 }}>{pkr(unalloc?.balance ?? '0')}</div></span></div>
+            <div className="card pad row"><span className="tile-icon"><Plus size={18} /></span><span><span className="small muted">Not in a pot yet</span><div className="amt" style={{ fontSize: 20 }}>{pkr(unalloc?.balance ?? '0')}</div></span></div>
             <div className="card pad row"><span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><Lock size={18} /></span><span><span className="small muted">Protected</span><div className="amt" style={{ fontSize: 20 }}>{pkr(s.data.reserved)}</div></span></div>
           </div>
 
           {groups.map((g) => (
             <section key={g.key}>
               <h2 style={{ marginBottom: g.account ? 2 : undefined }}>{g.title}</h2>
+              {g.key === 'none' && g.pots.length > 0 && (accounts.data ?? []).filter((a) => !a.archived).length > 1 && (
+                <p className="small muted" style={{ margin: '0 0 10px' }}>Open each pot (the ⋯ button) and choose the account it is kept in, so Tally can tell you when money is in the wrong one.</p>
+              )}
               {g.account && (
                 <p className="small muted" style={{ margin: '0 0 10px' }}>
                   <b>{pkr(g.account.balance)}</b> in this account: {pkr(fromPaisa(toPaisa(g.account.balance) - g.unclaimed))} in its pots
-                  {g.unclaimed > 0 && <> + <b>{pkr(fromPaisa(g.unclaimed))}</b> not set aside for any pot</>}
+                  {g.unclaimed > 0 && <> + <b>{pkr(fromPaisa(g.unclaimed))}</b> not in a pot yet{' '}
+                    <button type="button" className="btn sm soft" style={{ marginLeft: 6 }} onClick={() => setSheet({ move: unalloc?.id ?? 0 })}>Sort it</button></>}
                   {g.unclaimed < 0 && <>. <span style={{ color: 'var(--danger)' }}>Its pots hold {pkr(fromPaisa(-g.unclaimed))} more than the account has</span></>}
                 </p>
               )}

@@ -7,7 +7,7 @@ import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel, time } from '../lib/dates';
 import { pkr } from '../lib/money';
-import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
+import { INTENT_LABEL, potColor, sourceLabel, potLabel } from '../lib/pots';
 import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
@@ -49,6 +49,17 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   const [otherAcct, setOtherAcct] = useState<number | null>(null);
 
   const chosen = choices.find((p) => p.id === pot);
+  const unalloc = pots.find((p) => p.kind === 'unallocated');
+  const liveAccounts = accounts.filter((a) => !a.archived);
+  // REQ-REV-10: leave it in an account and in no pot; if that is not the account it arrived in, it becomes a move to do.
+  async function keepIn(accountId: number) {
+    setBusy(true); setError(undefined);
+    try {
+      await api.assign(t.id, intent === 'other' ? 'other' : 'income', unalloc!.id, accountId);
+      refresh(); toast(`Kept in ${accountName(accountId)} for now`);
+    } catch (e) { setError(e); setBusy(false); }
+  }
+  const accountName = (id: number) => accounts.find((a) => a.id === id)?.name ?? 'the account';
   // Rules can't assign loans or spend from protected pots (REQ-RUL-05), and need a name to match on.
   const canRule = !!t.counterparty && !intent.startsWith('loan') && !isTransfer && !(needsPot && chosen?.protected && out);
 
@@ -117,7 +128,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
       <div>
         <div className="small muted" style={{ marginBottom: 6 }}>What was this?</div>
         <div className="chips">
-          {(out ? OUT_INTENTS : IN_INTENTS).map((i) => (
+          {(out ? OUT_INTENTS : IN_INTENTS).filter((i) => i !== 'reversal' || t.related_txn_id != null).map((i) => (
             <button key={i} type="button" className={`chip${intent === i ? ' on' : ''}`} onClick={() => setIntent(i)}>
               {i === 'own_transfer' && <ArrowLeftRight size={14} />}{INTENT_LABEL[i]}
             </button>
@@ -133,10 +144,20 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           <div className="chips">
             {choices.map((p) => (
               <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
-                <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{p.name}
+                <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
               </button>
             ))}
           </div>
+          {!out && !isLoan && unalloc && (
+            <div style={{ marginTop: 10 }}>
+              <div className="small muted" style={{ marginBottom: 6 }}>Not ready to sort it?</div>
+              <div className="chips">
+                {liveAccounts.map((a) => (
+                  <button key={a.id} type="button" className="chip" disabled={busy} onClick={() => keepIn(a.id)}>Keep in {a.name} for now</button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         isTransfer ? <OtherAccountField t={t} accounts={accounts} value={otherAcct} onChange={setOtherAcct} />
@@ -232,7 +253,7 @@ export default function Review() {
                     <div key={t.id} className="item">
                       <Avatar name={t.counterparty} />
                       <span className="grow"><b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || 'Transaction'}</b>
-                        <span className="sub">{INTENT_LABEL[t.intent ?? 'other']}{p ? ` · ${p.name}` : ''}{t.auto_sorted ? ' · sorted by Tally' : ''}</span></span>
+                        <span className="sub">{INTENT_LABEL[t.intent ?? 'other']}{p ? ` · ${potLabel(p)}` : ''}{t.auto_sorted ? ' · sorted by Tally' : ''}</span></span>
                       {t.auto_sorted && <button className="btn sm" aria-label={`Undo ${t.counterparty || 'transaction'}`} onClick={async () => { await api.unassign(t.id); refresh(); }}>Undo</button>}
                       <span className={`amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</span>
                     </div>

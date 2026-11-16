@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import { ArrowLeftRight, CalendarClock, Check, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Landmark, Layers, Mail, Plus, Scale } from 'lucide-react';
 import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
+import { MovesBanner } from '../components/Moves';
 import { nextIncome, perDay, shortDate } from '../lib/allowance';
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
-import { potColor, potSubtitle } from '../lib/pots';
+import { potColor, potSubtitle, potLabel } from '../lib/pots';
 import { useSession } from '../lib/session';
 import { ErrorNote, Sheet, Skeleton } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
@@ -79,6 +80,7 @@ export default function Home() {
       </header>
 
       <ErrorNote error={s.error} />
+      <MovesBanner />
       {!loaded ? <Skeleton h={130} n={2} /> : (
         <div className="split">
           <div className="stack">
@@ -178,7 +180,7 @@ export default function Home() {
                 {(pots.data ?? []).filter((p) => !p.archived && (p.kind !== 'pending' || (pending.data?.length ?? 0) > 0)).map((p) => (
                   <Link key={p.id} to={p.kind === 'pending' ? '/review' : '/pots'} className="item">
                     <span className="pot-dot" style={{ background: potColor(p, pots.data), width: 34, height: 34 }} />
-                    <span className="grow"><b>{p.name}</b><div className="sub">{potSubtitle(p)}</div></span>
+                    <span className="grow"><b>{potLabel(p)}</b><div className="sub">{potSubtitle(p)}</div></span>
                     {p.kind === 'pending'
                       ? <span className="pill warn">{pending.data?.length ?? 0} to review</span>
                       : <span className="amt" style={toPaisa(p.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</span>}

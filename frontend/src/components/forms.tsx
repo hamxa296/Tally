@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, useEffect } from 'react';
+import { potLabel } from '../lib/pots';
 import { api, ApiError } from '../api/client';
 import type { Account, Pot } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
@@ -68,7 +69,7 @@ export function AddAccountSheet({ onClose }: { onClose: () => void }) {
           </label>
         )}
         <label className="field">Balance right now (PKR)<input className="input" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0" /></label>
-        <p className="small muted" style={{ margin: 0 }}>This money starts in <b>Unallocated</b>. Move it into pots to give it a job.</p>
+        <p className="small muted" style={{ margin: 0 }}>This money starts as <b>not in a pot yet</b>. Move it into pots to give it a job.</p>
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy}>Add account</button>
       </form>
@@ -79,13 +80,16 @@ export function AddAccountSheet({ onClose }: { onClose: () => void }) {
 export function HomeAccountField({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
   const accounts = useLoad(api.accounts);
   const list = (accounts.data ?? []).filter((a) => !a.archived);
+  // REQ-LED-14: with one account a pot is kept there; with several the user chooses.
+  useEffect(() => { if (value == null && list.length === 1) onChange(list[0].id); }, [value, list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (list.length <= 1) return null;
   return (
     <label className="field">Kept in
-      <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value ? +e.target.value : null)}>
-        <option value="">Any account</option>
+      <select className="input" required value={value ?? ''} onChange={(e) => onChange(e.target.value ? +e.target.value : null)}>
+        <option value="" disabled>Choose an account</option>
         {list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
-      <span className="tiny muted">The account this pot’s money sits in. Transfers out of that account ask which pot the money left.</span>
+      <span className="tiny muted">The account this pot’s money sits in. If money arrives in another account, Tally reminds you to move it.</span>
     </label>
   );
 }
@@ -106,7 +110,7 @@ export function NewPotSheet({ onClose, accountId = null }: { onClose: () => void
           <span>Protected<br /><span className="small muted">Tally asks you to confirm before money leaves it. Good for savings.</span></span>
         </label>
         <ErrorNote error={error} />
-        <button className="btn primary block" disabled={busy || !name.trim()}>Create pot</button>
+        <button className="btn primary block" disabled={busy || !name.trim() || home == null}>Create pot</button>
       </form>
     </Sheet>
   );
@@ -122,6 +126,10 @@ export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?
   const [confirm, setConfirm] = useState<string | null>(null);
   const { busy, error, setError, run } = useSubmit(() => { toast('Money moved'); onClose(); });
   const source = movable.find((p) => p.id === src);
+  const target = movable.find((p) => p.id === dst);
+  const accts = useLoad(api.accounts).data ?? [];
+  const acctName = (id: number) => accts.find((a) => a.id === id)?.name ?? 'another account';
+  const tooMuch = !!source && toPaisa(source.balance) < toPaisa(parseAmount(amount) ?? '0');
 
   const submit = (e: FormEvent, confirmed = false) => {
     e.preventDefault();
@@ -134,7 +142,7 @@ export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?
       } catch (err) {
         if (err instanceof ApiError && err.status === 409) {
           const left = (err.data as { balance_after_paisa?: number })?.balance_after_paisa;
-          setConfirm(`${source?.name} is protected.${left !== undefined ? ` It will have ${pkr((left / 100).toFixed(2))} left.` : ''}`);
+          setConfirm(`${potLabel(source)} is protected.${left !== undefined ? ` It will have ${pkr((left / 100).toFixed(2))} left.` : ''}`);
           throw new Error('Confirm to move money out of a protected pot.');
         }
         throw err;
@@ -150,19 +158,20 @@ export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?
         </label>
         <label className="field">From
           <select className="input" value={src} onChange={(e) => { setSrc(+e.target.value); setConfirm(null); }}>
-            {movable.map((p) => <option key={p.id} value={p.id}>{p.name} · {pkr(p.balance)}</option>)}
+            {movable.map((p) => <option key={p.id} value={p.id}>{potLabel(p)} · {pkr(p.balance)}</option>)}
           </select>
         </label>
         <label className="field">To
           <select className="input" value={dst} onChange={(e) => setDst(+e.target.value)}>
-            {movable.map((p) => <option key={p.id} value={p.id}>{p.name} · {pkr(p.balance)}</option>)}
+            {movable.map((p) => <option key={p.id} value={p.id}>{potLabel(p)} · {pkr(p.balance)}</option>)}
           </select>
         </label>
-        {source && toPaisa(source.balance) < toPaisa(parseAmount(amount) ?? '0') && (
-          <div className="alert info">{source.name} only has {pkr(source.balance)}. It will go negative.</div>
+        {tooMuch && <div className="alert info">{potLabel(source)} only has {pkr(source!.balance)}, so you can move up to that.</div>}
+        {!tooMuch && source && target && source.account_id != null && target.account_id != null && source.account_id !== target.account_id && (
+          <div className="alert info">{potLabel(source)} is kept in {acctName(source.account_id)} and {potLabel(target)} in {acctName(target.account_id)}. Tally will remind you to move the cash across.</div>
         )}
         {confirm ? <div className="warn small">{confirm}</div> : <ErrorNote error={error} />}
-        <button className="btn primary block" disabled={busy}>{confirm ? 'Yes, move it' : 'Move money'}</button>
+        <button className="btn primary block" disabled={busy || tooMuch}>{confirm ? 'Yes, move it' : 'Move money'}</button>
       </form>
     </Sheet>
   );
