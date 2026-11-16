@@ -12,9 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Direction, Intent, Loan, LoanDirection, LoanPayment, Pot, PotKind, Transaction, TxnStatus,
+    Account, Direction, Intent, Loan, LoanDirection, LoanPayment, Pot, PotKind, Transaction, TxnStatus,
 )
-from app.services import ledger
+from app.services import ledger, moves
 from app.services.ledger import EntryKind, InvalidOperation, atomic, new_operation_id, system_pot
 
 MIN_PARTS, MAX_PARTS = 2, 12
@@ -29,10 +29,29 @@ class Part:
     intent: Intent
     pot_id: int
     loan_id: int | None = None
+    account_id: int | None = None   # where the money belongs; worked out from the pot or the only account
 
 
 def parts_of(db: Session, txn: Transaction) -> list[Transaction]:
     return list(db.scalars(select(Transaction).where(Transaction.parent_id == txn.id).order_by(Transaction.id)))
+
+
+def _resolve_accounts(db: Session, user_id: int, parts: list[Part]) -> None:
+    """Every part belongs to an account (REQ-REV-09): its pot's home account, else the one the user chose,
+    else the user's only account. With several accounts and none of those, the user must choose."""
+    active = list(db.scalars(select(Account).where(Account.user_id == user_id, Account.archived.is_(False))))
+    for n, p in enumerate(parts, 1):
+        pot = ledger._owned(db, Pot, p.pot_id, user_id)
+        if pot.account_id is not None:
+            if p.account_id not in (None, pot.account_id):
+                raise InvalidOperation(f"Part {n}: that pot is kept in another account, so the part goes there")
+            p.account_id = pot.account_id
+        elif p.account_id is not None:
+            ledger._home_account(db, user_id, p.account_id)
+        elif len(active) == 1:
+            p.account_id = active[0].id
+        else:
+            raise InvalidOperation(f"Choose which account part {n} belongs in")
 
 
 def _validate(db: Session, user_id: int, txn: Transaction, parts: list[Part]) -> dict[int, Loan]:
@@ -78,6 +97,7 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
                       operation_id: str | None = None) -> Transaction:
     txn = ledger._owned(db, Transaction, transaction_id, user_id)
     loan_map = _validate(db, user_id, txn, parts)
+    _resolve_accounts(db, user_id, parts)
     if txn.status == TxnStatus.assigned:
         ledger.unassign_transaction(db, user_id, txn.id)  # re-splitting or re-sorting: undo the old sort first
         txn = ledger._owned(db, Transaction, transaction_id, user_id)
@@ -95,7 +115,7 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
         )
         for i, p in enumerate(parts):
             part = Transaction(
-                user_id=user_id, account_id=txn.account_id, amount=p.amount, direction=txn.direction,
+                user_id=user_id, account_id=p.account_id, amount=p.amount, direction=txn.direction,
                 occurred_at=txn.occurred_at, counterparty=txn.counterparty, counterparty_id=txn.counterparty_id,
                 fee=0, source="split", fingerprint=f"split:{txn.id}:{i}:{op}"[:64], status=TxnStatus.assigned,
                 intent=p.intent, pot_id=p.pot_id, parent_id=txn.id,
@@ -108,4 +128,5 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
         txn.intent, txn.pot_id, txn.status = None, None, TxnStatus.assigned
         txn.assignment_entry_id = entry.id
         txn.auto_sorted = False
+        moves.plan(db, user_id, txn, [(p.account_id, p.amount) for p in parts])
     return txn

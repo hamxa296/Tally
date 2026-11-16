@@ -34,7 +34,7 @@ def part_outs(db: Session, parent_ids: list[int]) -> dict[int, list[SplitPartOut
     for r in rows:
         pay = pays.get(r.id)
         out.setdefault(r.parent_id, []).append(SplitPartOut(
-            id=r.id, amount=to_pkr(r.amount), intent=r.intent, pot_id=r.pot_id,
+            id=r.id, amount=to_pkr(r.amount), intent=r.intent, pot_id=r.pot_id, account_id=r.account_id,
             loan_id=pay.loan_id if pay else None, loan_person=names.get(pay.loan_id) if pay else None))
     return out
 
@@ -65,7 +65,8 @@ def list_transactions(status_: TxnStatus | None = Query(None, alias="status"), l
 def split(txn_id: int, body: SplitIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Sort one payment into several parts, each with its own pot (and loan, for a repayment)."""
     try:
-        parts = [splits.Part(amount=to_paisa(p.amount), intent=p.intent, pot_id=p.pot_id, loan_id=p.loan_id)
+        parts = [splits.Part(amount=to_paisa(p.amount), intent=p.intent, pot_id=p.pot_id, loan_id=p.loan_id,
+                             account_id=p.account_id)
                  for p in body.parts]
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter each amount as a number") from exc
@@ -126,7 +127,7 @@ def assign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: 
     if body.intent == Intent.own_transfer:  # never one-sided: needs its other side (REQ-CPY-09)
         return txn_out(ledger.complete_transfer(db, user.id, txn_id))
     return txn_out(ledger.assign_transaction(db, user.id, txn_id, body.intent, body.pot_id,
-                                             operation_id=body.operation_id))
+                                             operation_id=body.operation_id, to_account_id=body.account_id))
 
 
 @router.post("/transactions/{txn_id}/unassign", response_model=TransactionOut)

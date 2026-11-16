@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Account, AccountKind, Actor, Counterparty, CounterpartyAlias, Direction, EntryKind, Intent, JournalEntry, Posting, Pot, PotKind,
     Reconciliation, ReviewItem, Transaction, TxnStatus, User, Forwarding, Rule, Commitment, SpendingLimit,
-    Loan, LoanPayment,
+    Loan, LoanPayment, Person,
 )
 
 
@@ -209,6 +209,7 @@ def delete_user(db: Session, user_id: int) -> None:
         loan_ids = select(Loan.id).where(Loan.user_id == user_id)
         db.execute(delete(LoanPayment).where(LoanPayment.loan_id.in_(loan_ids)))
         db.execute(delete(Loan).where(Loan.user_id == user_id))
+        db.execute(delete(Person).where(Person.user_id == user_id))
         db.execute(delete(Pot).where(Pot.user_id == user_id))
         db.execute(delete(Account).where(Account.user_id == user_id))
         db.execute(delete(User).where(User.id == user_id))
@@ -350,7 +351,7 @@ NO_POT_INTENTS = {Intent.own_transfer, Intent.reversal}
 
 def assign_transaction(
     db: Session, user_id: int, transaction_id: int, intent: Intent, pot_id: int | None = None, *,
-    actor: Actor = Actor.user, operation_id: str | None = None,
+    actor: Actor = Actor.user, operation_id: str | None = None, to_account_id: int | None = None,
 ) -> Transaction:
     """Move a Pending transaction into a pot (REQ-REV-02).
 
@@ -364,6 +365,8 @@ def assign_transaction(
             return txn  # idempotent replay
         if txn.status != TxnStatus.pending:
             raise InvalidOperation("Transaction is already assigned; use reassign")
+        if intent == Intent.reversal and txn.related_txn_id is None:
+            raise InvalidOperation("A reversal needs the payment it cancels. Sort this as a loan repayment, income or other instead")
         if intent in NO_POT_INTENTS:
             if pot_id is not None:
                 raise InvalidOperation(f"{intent.value} is not assigned to a pot")
@@ -385,6 +388,12 @@ def assign_transaction(
             actor=actor, transaction_id=txn.id, memo=f"{intent.value} -> {pot.name}",
         )
         txn.intent, txn.pot_id, txn.status, txn.assignment_entry_id = intent, pot.id, TxnStatus.assigned, entry.id
+        # Money that came in to one account but belongs in another is a reminder to move it (REQ-LED-15).
+        belongs = pot.account_id if pot.account_id is not None else (
+            _home_account(db, user_id, to_account_id) if to_account_id is not None else None)
+        if belongs is not None:
+            from app.services import moves
+            moves.plan(db, user_id, txn, [(belongs, txn.amount)])
     return txn
 
 
@@ -671,6 +680,8 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
             raise InvalidOperation("Transaction is not assigned")
         if txn.parent_id is not None:
             raise InvalidOperation("This is one part of a split payment; undo the split on the payment itself")
+        from app.services import moves
+        moves.cancel_for(db, txn.id)
         for part in db.scalars(select(Transaction).where(Transaction.parent_id == txn.id)):
             if part.intent in (Intent.loan_given, Intent.loan_repayment):
                 _unlink_loan(db, part)  # a part's repayment goes with it (REQ-REV-08)
@@ -728,11 +739,17 @@ def reallocate(db: Session, user_id: int, from_pot: int, to_pot: int, amount: in
             raise InvalidOperation("Pending changes only by assigning transactions")
         if dst.archived:
             raise InvalidOperation("Target pot is archived")
+        have = balances(db, user_id).pots.get(src.id, 0)
+        if amount > have:
+            raise InvalidOperation(f"{src.name} has only {have / 100:,.2f}; move no more than it holds")
         if src.protected and not confirm_protected:
-            after = balances(db, user_id).pots.get(src.id, 0) - amount
+            after = have - amount
             raise ProtectedPotError(src, amount, after)
-        return _post(db, user_id, op, EntryKind.reallocation, [], [(from_pot, -amount), (to_pot, amount)],
-                     memo=f"{src.name} -> {dst.name}")
+        entry = _post(db, user_id, op, EntryKind.reallocation, [], [(from_pot, -amount), (to_pot, amount)],
+                      memo=f"{src.name} -> {dst.name}")
+        from app.services import moves
+        moves.plan_between(db, user_id, src.account_id, dst.account_id, amount)
+        return entry
 
 
 # ---------------------------------------------------------------- reversal
