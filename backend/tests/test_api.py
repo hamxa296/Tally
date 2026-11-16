@@ -263,3 +263,4 @@ def test_api_moves_list_and_done(client):
     assert client.post(f"/moves/{m['id']}/done", headers=h).status_code == 200
     assert client.get("/moves", headers=h).json() == []
     assert client.post(f"/moves/{m['id']}/done", headers=h).status_code == 400
+
