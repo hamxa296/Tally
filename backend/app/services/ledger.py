@@ -351,6 +351,28 @@ def _signed(txn: Transaction) -> int:
 NO_POT_INTENTS = {Intent.own_transfer, Intent.reversal}
 
 
+def check_pots_cover(db: Session, user_id: int, out: dict[int, int], resorting: "Transaction | None" = None) -> None:
+    """Money going out must come from pots that hold it (REQ-LED-17): a pot at PKR 0 can't pay PKR 140.
+    `out` maps pot id to the paisa leaving it. When `resorting` is a transaction that is already sorted,
+    what it currently takes from its pots counts as available, since re-sorting gives that back first."""
+    have = dict(balances(db, user_id).pots)
+    if resorting is not None and resorting.status == TxnStatus.assigned and resorting.direction == Direction.debit:
+        kids = list(db.scalars(select(Transaction).where(Transaction.parent_id == resorting.id)))
+        for t in kids or [resorting]:
+            if t.pot_id is not None:
+                have[t.pot_id] = have.get(t.pot_id, 0) + t.amount
+    for pot_id, amount in out.items():
+        if amount <= 0:
+            continue
+        held = have.get(pot_id, 0)
+        if amount > held:
+            pot = db.get(Pot, pot_id)
+            name = "Not in a pot yet" if pot.kind == PotKind.unallocated else pot.name
+            raise InvalidOperation(
+                f"{name} only has PKR {max(held, 0) / 100:,.0f}, so it can't pay PKR {amount / 100:,.0f}. "
+                "Choose a pot that has enough, move money into it first, or split the payment across pots.")
+
+
 def assign_transaction(
     db: Session, user_id: int, transaction_id: int, intent: Intent, pot_id: int | None = None, *,
     actor: Actor = Actor.user, operation_id: str | None = None, to_account_id: int | None = None,
@@ -385,6 +407,8 @@ def assign_transaction(
             raise InvalidOperation("Choose an active pot other than Pending")
         pending = system_pot(db, user_id, PotKind.pending)
         s = _signed(txn)
+        if s < 0 and actor != Actor.system:
+            check_pots_cover(db, user_id, {pot.id: -s})
         entry = _post(
             db, user_id, op, EntryKind.assignment, [], [(pending.id, -s), (pot.id, s)],
             actor=actor, transaction_id=txn.id, memo=f"{intent.value} -> {pot.name}",
@@ -710,6 +734,10 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
 
 def reassign_transaction(db: Session, user_id: int, transaction_id: int, intent: Intent,
                          pot_id: int | None = None) -> Transaction:
+    txn = _owned(db, Transaction, transaction_id, user_id)
+    if (txn.direction == Direction.debit and pot_id is not None and pot_id != txn.pot_id
+            and intent not in NO_POT_INTENTS):
+        check_pots_cover(db, user_id, {pot_id: txn.amount}, resorting=txn)  # before undoing anything (REQ-LED-17)
     unassign_transaction(db, user_id, transaction_id)
     return assign_transaction(db, user_id, transaction_id, intent, pot_id)
 

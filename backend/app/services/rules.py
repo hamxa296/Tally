@@ -83,6 +83,8 @@ def apply(db: Session, user_id: int, txn: Transaction, rules: list[Rule] | None 
             # Re-check at apply time: the pot may have become protected or archived since.
             if pot is None or pot.archived or (pot.protected and txn.direction == Direction.debit):
                 return None  # leave it for the user (REQ-RUL-05)
+            if txn.direction == Direction.debit and ledger.balances(db, user_id).pots.get(pot.id, 0) < txn.amount:
+                return None  # the pot can't cover it (REQ-LED-17): leave it in Review
         ledger.assign_transaction(db, user_id, txn.id, rule.intent, rule.pot_id, actor=Actor.rule)
         with ledger.atomic(db):
             txn.rule_id = rule.id

@@ -5,6 +5,7 @@ A loan is recorded by sorting a transaction as `loan_given` (money out) and late
 repayment only counts once the user has sorted it as one: an incoming amount that happens to match
 is never assumed to be a repayment (REQ-LON-03).
 """
+import secrets
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -331,6 +332,8 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
             raise InvalidOperation(f"That is more than is still owed on this loan ({owed} paisa)")
     elif not (person or txn.counterparty or "").strip():
         raise InvalidOperation("Who is the loan with?")
+    if out:
+        _ledger.check_pots_cover(db, user_id, {pot_id: txn.amount}, resorting=txn)  # REQ-LED-17, before undoing
     if txn.status == _TxnStatus.assigned:
         _ledger.unassign_transaction(db, user_id, txn.id)  # re-sorting: undo the old sort first
     intent = _Intent.loan_given if out else _Intent.loan_repayment
@@ -338,9 +341,11 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
     try:
         with atomic(db):
             if plan:
+                group = f"s{txn.id}-{secrets.token_hex(6)}"
+                cash = -principal if out else principal
                 for x, left in plan:
                     x.payments.append(LoanPayment(amount=left, paid_at=txn.occurred_at, settlement_txn_id=txn.id,
-                                                  note="Settled up"))
+                                                  note="Settled up", settlement_group=group, settlement_cash=cash))
                 loan = plan[0][0]
             elif target is not None:
                 target.payments.append(LoanPayment(amount=principal, paid_at=txn.occurred_at,
