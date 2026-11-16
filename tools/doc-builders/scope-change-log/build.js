@@ -89,6 +89,7 @@ children.push(
     ['1.4', '15 November 2026', 'Revised SC-06: a transfer between own accounts must have both sides before it is accepted, after live use showed a one-sided transfer leaving an account short.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.5', '15 November 2026', 'Added SC-08 (how suggestions are used, daily safe-to-spend amount, quick cash entry) from interviews INT-01 to INT-05.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.6', '16 November 2026', 'Added SC-09 (splitting one payment into parts, each with its own pot or loan).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.7', '16 November 2026', 'Added SC-10 (people, accounts for parts, money to move, guards) and SC-11 (loans kept in step between linked users).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
   ]),
 );
 
@@ -134,6 +135,8 @@ children.push(
     ['SC-07', 'Near-instant alerts through Gmail push notifications', 'SC-05 (5-minute polling); SRS NFR-PRF-02', '14 Nov 2026', 'Proposed'],
     ['SC-08', 'Suggestion modes, daily safe-to-spend amount, quick cash entry', 'Scope 4.2 (F1, F3, F7); SRS 4.2, 4.5, 4.9', '15 Nov 2026', 'Proposed'],
     ['SC-09', 'Split one payment into parts; one repayment for several loans', 'Scope 4.2 (F1, F4, F10); SRS 4.6', '16 Nov 2026', 'Proposed'],
+    ['SC-10', 'People with netted loans; account for every pot and part; money to move; guards', 'Scope 4.2 (F1, F10); SRS 4.2, 4.6, 4.12', '16 Nov 2026', 'Proposed'],
+    ['SC-11', 'Loans kept in step between two linked Tally users', 'Scope 4.2 (F10, new); SRS 4.15', '16 Nov 2026', 'Approved and implemented (16 Nov 2026)'],
   ]),
 );
 
@@ -297,12 +300,41 @@ children.push(
   ]),
 );
 
+
+// SC-10, SC-11
+children.push(
+  h2('SC-10: People, Accounts for Every Part, Money to Move'),
+  crTable([
+    ['Requested by', 'Team member, from live use of the app (16 November 2026)'],
+    ['Date', '16 November 2026'],
+    ['Status', 'Proposed (instructor to be informed)'],
+    ['Description', '• Loans belong to a person from a saved list, so one friend is never entered twice. The Loans page groups by person with one net figure and expands to the individual loans, each with a label and date (SRS REQ-LON-11 to -13).\n• Every pot has a home account, and every part of a split names an account (REQ-LED-14, REQ-REV-09).\n• When money sits in a different account from the one its pot belongs to, Home and Pots list "Money to move". The user marks it moved with one tap, which Tally trusts, and a later bank alert attaches to it (REQ-LED-15).\n• Review offers "Keep in <account> for now" (REQ-REV-10). Moving money above a pot\'s balance is refused, Unallocated is renamed "Not in a pot yet" (REQ-LED-16), and Reversal is offered only when an original is found (REQ-REV-11).'],
+    ['Rationale', 'A payment recorded as going to a pot in another bank left money in the wrong account with nothing to remind the user, and a one-sided Reversal left money stuck in Pending. Loans with one friend were hard to total because each was a separate row.'],
+    ['Safeguards', '• Money to move is trusted on the user\'s word but still posts a two-sided transfer, so account totals stay equal to pot totals.\n• A late alert is attached, not posted twice.\n• People are merged, never deleted with loans.'],
+    ['Effort impact', 'About 10 to 14 person-hours.'],
+    ['Cost impact', 'PKR 0.'],
+    ['Risks', 'More screens to learn. Mitigation: the single-account case sets everything automatically.'],
+  ]),
+  h2('SC-11: Loans Kept in Step Between Users'),
+  crTable([
+    ['Requested by', 'Team member (16 November 2026)'],
+    ['Date', '16 November 2026'],
+    ['Status', 'Approved and implemented, 16 November 2026. The instructor should be informed because it is the only feature where one user\'s data reaches another.'],
+    ['Description', 'Two users link once per person by a link or QR code. After that every loan and repayment either records with the other appears on both sides, marked To review on the side that did not record it, which confirms it, proposes a different amount (the other side accepts or keeps theirs) or removes its copy (SRS feature 4.15, REQ-P2P-01 to -06).'],
+    ['Rationale', 'Both people should know the same amount is owed, and a disagreement should be seen early.'],
+    ['Safeguards', '• Linking needs both users; nothing but the loans between the two is shared.\n• Random unguessable link; no search for users.\n• Either side can unlink at any time; each keeps their copy.\n• Deleting an account unlinks everything.'],
+    ['Effort impact', 'About 14 to 18 person-hours.'],
+    ['Cost impact', 'PKR 0.'],
+    ['Risks', 'Privacy and unwanted links. Mitigation: a link does nothing until the other user opens it signed in and chooses to link; either side can unlink.'],
+  ]),
+);
+
 // ---------- 4. Cumulative impact ----------
 children.push(
   h1('4. Cumulative Impact Assessment'),
   table([2600, 2200, 2200, W - 7000], [
     ['Resource', 'Baseline', 'Proposed Changes', 'Position'],
-    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7', '56 to 76 hours against a 20-hour contingency'],
+    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7\nSC-10: 10 to 14\nSC-11: 14 to 18', '80 to 108 hours against a 20-hour contingency'],
     ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; SC-07 uses free tiers; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
     ['Feature freeze', 'End of Week 4', 'No change', 'Unchanged'],
   ]),

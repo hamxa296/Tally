@@ -40,6 +40,9 @@ module.exports.features = [
       ['Amounts entered or received shall be plain decimal numbers with at most 2 decimal places and at most 13 digits before the point; exponents, NaN, Infinity and other forms shall be rejected.', 'BRN-02; FSR R3'],
       ['The user shall be able to mark a spending pot as kept in one of their active accounts (its home account), change it or clear it; system pots have no home account. The Pots page shall group pots by home account and show, per account, money that no pot claims.', 'SCL SC-06'],
       ['The system shall offer a quick entry for cash spending that needs only an amount and one choice of pot: it records the transaction on the cash account and assigns it in one step, and stays open for the next entry. Spending from a protected pot shall need a second confirmation.', 'INT-01, INT-03; SCL SC-08'],
+      ['A pot shall have a home account. When the user has only one active account it shall default to that account; when the user has more than one, creating a pot shall ask for it. Pots created earlier without one shall be listed on the Pots page until the user sets it.', 'SCL SC-10'],
+      ['When a pot or a part of a split is placed in an account other than the one that received (or paid) the money, the system shall list it under "Money to move" on Home and on the Pots page, with the amount, the account it is in and the account it belongs in. The user marks it moved with one tap: the system trusts this and records the transfer on both accounts (REQ-CPY-09). A bank alert that arrives later for the same transfer shall attach to it and not be posted twice (REQ-CPY-10). The system shall not require the alert, and shall not check the bank.', 'SCL SC-10; INT feedback 16 Nov 2026'],
+      ['A move between pots shall be refused when it exceeds the balance of the pot it leaves. Money not in any pot shall be called "Not in a pot yet", and the Pots page shall offer a way to sort it for each account.', 'SCL SC-10'],
     ],
   },
   {
@@ -124,6 +127,9 @@ module.exports.features = [
       ['The user shall be able to divide one payment, when sorting it or afterwards, into two or more parts (at most twelve). Each part shall have an amount, what it was (spending, income, loan repayment or other) and a pot. The parts shall add up exactly to the payment; otherwise nothing shall be saved. All pot changes of a split shall be written as one journal entry, so the ledger invariant in REQ-LED-04 holds. A payment that is an own transfer or a reversal shall not be split.', 'INT-03; SCL SC-09'],
       ['A part of a split that repays a loan shall name the loan, so that one payment can repay several loans. The repayment shall go in the right direction for each loan, and the parts for one loan shall not together exceed what is still owed on it.', 'REQ-LON; SCL SC-09'],
       ['Undoing a split on the payment shall reverse its journal entry, remove its parts and any loan repayments they recorded, and return the payment to Pending. A single part shall not be undone on its own, and the parts shall not be listed as separate transactions or used as history for suggestions.', 'REQ-REV-04; SCL SC-09'],
+      ['Each part of a split shall belong to an account. It defaults to the home account of its pot; when the user has only one account it is set automatically; when the user has more than one and the pot has no home account, the user must choose it before the split can be saved. Parts for money in one account that belong in another create "Money to move" (REQ-LED-15).', 'SCL SC-10'],
+      ['The Review screen shall offer, besides each pot, a "Keep in <account> for now" choice that leaves the money in the account that received it and in no pot. The user may later sort it by splitting or moving it.', 'SCL SC-10'],
+      ['The option "Reversal" shall be offered for a transaction only when the system has found the original transaction it cancels; otherwise the user chooses loan repayment, income or another sort. Marking a transaction as a reversal without an original shall be refused.', 'SCL SC-10'],
     ],
   },
   {
@@ -213,6 +219,9 @@ module.exports.features = [
       ['A loan amount shall not be reduced below what has been repaid; deleting a loan deletes its repayments, and deleting the user\'s data (REQ-AUTH-05) deletes all loans.', 'SCL SC-06; SCL SC-02'],
       ['Sorting a transaction as a loan shall ask which kind it is: money out is a loan the user gave or a repayment of money they borrowed; money in is money they borrowed or a repayment of money they lent. A new loan asks who (default: the payee) and an optional due date; a repayment asks which open loan. The transaction and the loan register shall be updated in one step, so every loan-sorted transaction is on the Loans page; un-sorting it undoes the loan or repayment. Loan transactions sorted before this requirement shall be added to the register when the user asks.', 'SCL SC-06'],
       ['When money arrives from a person the user lent to, or goes to a person the user borrowed from, and the amount is no more than what is still owed, the system shall suggest it as a repayment of that loan, preferring the loan whose amount owed equals the payment. The suggestion is flagged as a loan and applied only when the user confirms it (REQ-LON-03).', 'SCL SC-06; SCP X4'],
+      ['The user shall keep a list of people. A loan shall be attached to one person, chosen from the list; typing a name shall offer the existing people first, and a new person shall be created only when the user confirms that no existing one is meant, so the same friend is never entered twice. A person has a stable identifier, and renaming a person changes it on all their loans. Two people may be merged.', 'SCL SC-10; user feedback 16 Nov 2026'],
+      ['The Loans page shall group loans by person. Each person shall show one net figure (what they owe the user minus what the user owes them), with both amounts underneath, and shall open to the individual loans. Each loan shall show its label, its date, what was paid and what is left.', 'SCL SC-10'],
+      ['A loan and each repayment shall carry an optional label (for example "burger at Tuck") and a date.', 'SCL SC-10'],
     ],
   },
   {
@@ -246,6 +255,24 @@ module.exports.features = [
       ['Sorting a transaction as an own transfer by hand shall link it to its other side by the rule in REQ-CPY-05, so the pot question in REQ-CPY-06 applies to hand-entered and cash transfers too.', 'SCL SC-06'],
       ['A transaction shall be sorted as an own transfer only together with its other side. The user names the other account; the system links the matching opposite transaction already recorded there (same amount, within 24 hours) or, if there is none, records that side itself and links the two. With no other side and no account named, the transaction shall stay in Review. Own transfers shall not be assignable by a rule. Own transfers sorted earlier with one side only shall be listed in Review until completed or sent back.', 'SCL SC-06 (rev. 15 Nov)'],
       ['When a bank alert arrives for a side of a transfer that the system recorded itself under the previous requirement (same account, amount and direction, within 24 hours, exactly one candidate), the system shall attach the alert to that transaction and shall not post a second one.', 'SCL SC-06 (rev. 15 Nov)'],
+    ],
+  },
+  {
+    id: '4.15', name: 'Loans Kept in Step Between Users', area: 'P2P', priority: 'Low (Could)', trace: 'SCL SC-11',
+    desc: 'When both people in a loan use Tally, they link once. From then on every loan and repayment either of them records with the other appears on both sides, and the side that did not record it confirms it, corrects the amount, or removes it. This is the only place where one user\'s data reaches another, and only the loans between those two people.',
+    stim: [
+      'Hamza opens Hassan on the Loans page and taps Get link and QR code → Hassan opens it signed in, says which of his people is Hamza (or a new one) and taps Link. This is done once.',
+      'Hamza records "Hassan owes me PKR 5,000" → it appears on Hassan\'s Loans page under To review: "Hamza added this loan · you owe them PKR 5,000" with That\'s right, Wrong amount and Not mine.',
+      'Hassan taps Wrong amount and enters 4,000 → Hamza sees "Hassan says it was PKR 4,000, not PKR 5,000" and taps Accept (both become 4,000) or Keep (Hassan is asked again).',
+      'Hassan records paying back PKR 1,000 → Hamza\'s loan shows the repayment at once, and Hamza is asked to confirm it.',
+    ],
+    reqs: [
+      ['A user shall be able to link a person on their Loans page with that person\'s own Tally by a link or QR code holding a random code that cannot be guessed; the other user opens it signed in and chooses which of their people this is, or a new one. Linking is done once per pair of users. The system shall not let users search for each other, and shall show the other side only the name the user goes by (or the part of their email before the @).', 'SCL SC-11'],
+      ['Once linked, every open loan with that person, and every loan recorded later by either side (typed in, sorted in Review or part of a split), shall appear on the other side at once, in the opposite direction, marked To review. Settled loans from before the link are not copied.', 'SCL SC-11'],
+      ['Every repayment recorded on a linked loan by either side shall appear on the other side at once, marked To review. Changing a linked loan\'s amount shall change the other side\'s amount and mark it To review; changing its label or due date shall change them silently. Deleting a repayment shall delete the other side\'s copy and say so; deleting a loan shall leave the other side\'s copy, unlinked, with a notice.', 'SCL SC-11'],
+      ['For each item To review, the user shall be able to confirm it, propose a different amount (the other side then accepts the new amount, changing both, or keeps theirs, which returns the item to To review), or remove their copy (the other side is told). The To review list shall be on the Loans page, together with what the user is still waiting on.', 'SCL SC-11'],
+      ['Either user shall be able to unlink a person at any time; each keeps their own loans, the other side is told, and nothing is copied after that. A linked person cannot be merged into another, and a linked loan cannot be moved to another person.', 'SCL SC-11; REQ-AUTH-02'],
+      ['Deleting a user\'s data (REQ-AUTH-05) shall unlink all their links; the other side keeps its copies and is told.', 'SCL SC-11'],
     ],
   },
 ];

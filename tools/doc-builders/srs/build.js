@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 1.8', { align: AlignmentType.CENTER }),
+  p('Version 1.9', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -97,6 +97,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Revised SC-06 after a transfer was sorted with one side only because the receiving wallet sent no alert, leaving that account short: an own transfer now always has both sides (REQ-CPY-08 reworded; new REQ-CPY-09 and -10). Raised from a team member\'s live use, not from interviews. Added NFR-QUA-08 (guided tour of the app for new users) in support of the usability objective O5.', '1.6'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Applied SC-08 from the first five interviews (INT-01 to INT-05): a setting for how suggestions are used (REQ-SUG-09), a daily safe-to-spend amount (REQ-AFF-05) and quick cash entry (REQ-LED-13). The interviews confirmed the ledger, protected pots, limits and loans as specified. Further interviews and the questionnaire remain open under TBD-5.', '1.7'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '16 November 2026', 'Applied SC-09: one payment can be split into parts, each with its own pot or loan, so a repayment can cover several loans (REQ-REV-06 to REQ-REV-08).', '1.8'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '16 November 2026', 'Added SC-10 (a list of people with loans grouped and netted per person, an account for every pot and every part, money-to-move reminders, a Keep in account choice, guards on moving money and on Reversal; REQ-LED-14 to -16, REQ-REV-09 to -11, REQ-LON-11 to -13) and SC-11 (loans kept in step between two users who link once, new feature 4.15, REQ-P2P-01 to -06).', '1.9'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -291,7 +292,7 @@ C.push(
 // ================= 4. SYSTEM FEATURES =================
 C.push(
   h1('4. System Features'),
-  p('Requirements are organised by system feature. Features 4.2 and 4.4 to 4.13 correspond to Scope Document features F1 to F11; features 4.1 and 4.3 are introduced by change requests SC-02 and SC-03, and feature 4.14 by the alert email analysis (DOC-01 to DOC-03).'),
+  p('Requirements are organised by system feature. Features 4.2 and 4.4 to 4.13 correspond to Scope Document features F1 to F11; features 4.1 and 4.3 are introduced by change requests SC-02 and SC-03, feature 4.14 by the alert email analysis, and feature 4.15 by change request SC-11 (DOC-01 to DOC-03).'),
 );
 const allReqs = [];
 features.forEach((f, idx) => {
@@ -495,6 +496,7 @@ const verify = {
   REC: ['Built', 'test_ledger.py (reconciliation with adjustment); e2e'],
   CPY: ['Built, incl. transfer pot moves (SC-06)', 'test_ingest.py; test_pots_transfers_loans.py; e2e (transfer pot question)'],
   CNV: ['Not started', 'Planned: preview-before-apply test'],
+  P2P: ['Built (SC-11)', 'test_peers.py (5 tests); e2e: pair once, then loans and repayments reach the other side'],
   LON: ['Built (SC-06)', 'test_pots_transfers_loans.py (register, repayments, owed per pot, sorting as a loan, repayment guesses, older loans); e2e (loans; loan details and repayment guess)'],
   RCP: ['Not started (Could)', 'Planned'],
 };
@@ -608,5 +610,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v1.8.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v1.9.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
