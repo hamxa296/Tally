@@ -572,3 +572,39 @@ def test_api_own_transfer_needs_its_other_side(client):
     bals = {x["name"]: x["balance"] for x in client.get("/accounts", headers=h).json()}
     assert bals == {"Meezan": "7000.00", "NayaPay": "3000.00"}
     assert client.get("/transfers/unpaired", headers=h).json() == []
+
+
+# ---------------------------------------------------------------- settling up with a person (REQ-LON-14)
+def test_paying_the_overall_difference_is_guessed_as_settling_up(db, setup):
+    s = setup
+    owe = loans.create_loan(db, s["u"].id, direction=LoanDirection.borrowed, person="Hassan Raza", principal=17_000, started_at=T0)
+    owed = loans.create_loan(db, s["u"].id, direction=LoanDirection.lent, person="Hassan Raza", principal=7_000, started_at=T0)
+    t, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 10_000, Direction.debit, T0, counterparty="Hassan Raza Shaikh")
+    part, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 17_000, Direction.debit, T0, counterparty="Hassan Raza")
+    sug = {x.transaction_id: x for x in suggest.suggest_pending(db, s["u"].id)}
+    g = sug[t.id]
+    assert (g.loan_action, g.person_id, g.loan_id) == ("settle", owe.loan.person_id, None)
+    assert "Rs 100 overall" in g.explanation and "settles everything" in g.explanation
+    assert sug[part.id].loan_action == "repay" and sug[part.id].loan_id == owe.loan.id   # 170 still matches the one loan
+    # sorting it clears both loans; the 100 is the only money that moved
+    loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.settle, pot_id=s["food"].id, person_id=g.person_id)
+    db.expire_all()
+    views = {v.loan.id: v for v in loans.list_registered(db, s["u"].id)}
+    assert views[owe.loan.id].settled and views[owed.loan.id].settled
+    # undoing the sort puts both loans back
+    ledger.unassign_transaction(db, s["u"].id, t.id)
+    db.expire_all()
+    views = {v.loan.id: v for v in loans.list_registered(db, s["u"].id)}
+    assert views[owe.loan.id].outstanding == 17_000 and views[owed.loan.id].outstanding == 7_000
+
+
+def test_settling_up_needs_the_exact_net(db, setup):
+    s = setup
+    a = loans.create_loan(db, s["u"].id, direction=LoanDirection.borrowed, person="Sara", principal=17_000, started_at=T0)
+    loans.create_loan(db, s["u"].id, direction=LoanDirection.lent, person="Sara", principal=7_000, started_at=T0)
+    t, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 9_000, Direction.debit, T0, counterparty="Sara")
+    with pytest.raises(ledger.InvalidOperation, match="needs exactly PKR 100"):
+        loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.settle, pot_id=s["food"].id, person_id=a.loan.person_id)
+    back, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 10_000, Direction.credit, T0, counterparty="Sara")
+    with pytest.raises(ledger.InvalidOperation, match="other way"):
+        loans.sort_as_loan(db, s["u"].id, back.id, action=LoanAction.settle, pot_id=s["food"].id, person_id=a.loan.person_id)

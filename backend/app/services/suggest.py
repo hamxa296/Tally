@@ -37,7 +37,8 @@ class Suggestion:
     provider: str
     flags: list[str] = field(default_factory=list)  # reasons the UI must ask before applying
     loan_id: int | None = None       # a loan this probably repays (REQ-LON-10)
-    loan_action: str | None = None   # "repay" when loan_id is set
+    loan_action: str | None = None   # "repay" when loan_id is set; "settle" when person_id is set
+    person_id: int | None = None     # settle: everything open with this person (REQ-LON-14)
 
 
 class Suggester(Protocol):
@@ -262,12 +263,32 @@ def loan_repayment_guess(txn: Transaction, open_loans) -> Suggestion | None:
     from app.models import LoanDirection
     want = LoanDirection.lent if txn.direction == Direction.credit else LoanDirection.borrowed
     amount = txn.amount - (txn.fee or 0)
+    rs = lambda p: f"Rs {p / 100:,.0f}" if p % 100 == 0 else f"Rs {p / 100:,.2f}"  # noqa: E731
+    # First: does it match the overall difference with this person (REQ-LON-14)? Paying Rs 100 when you owe
+    # Rs 170 and are owed Rs 70 settles everything, which is more likely than part of the Rs 170.
+    people: dict[int, list] = {}
+    for x, owed in open_loans:
+        if x.person_id is not None and _same_person(x, txn):
+            people.setdefault(x.person_id, []).append((x, owed))
+    for pid, rows in people.items():
+        if len(rows) < 2:
+            continue
+        mine = sum(o for x, o in rows if x.direction == want)
+        theirs = sum(o for x, o in rows if x.direction != want)
+        if mine - theirs == amount:
+            name = rows[0][0].person
+            what = (f"You owe {name} {rs(amount)} overall ({rs(mine)} less the {rs(theirs)} they owe you)"
+                    if want == LoanDirection.borrowed else
+                    f"{name} owes you {rs(amount)} overall ({rs(mine)} less the {rs(theirs)} you owe them)")
+            return Suggestion(
+                transaction_id=txn.id, intent=Intent.loan_repayment if txn.direction == Direction.credit else Intent.loan_given,
+                pot_id=next((x.pot_id for x, _ in rows if x.pot_id), None), explanation=what + "; this settles everything.",
+                evidence_ids=[], confidence=0.9, provider="loans", flags=["loan"], loan_action="settle", person_id=pid)
     fits = [(x, owed) for x, owed in open_loans if x.direction == want and _same_person(x, txn) and amount <= owed]
     if not fits:
         return None
     exact = [(x, owed) for x, owed in fits if owed == amount]
     loan, owed = (exact or fits)[0]
-    rs = lambda p: f"Rs {p / 100:,.0f}" if p % 100 == 0 else f"Rs {p / 100:,.2f}"  # noqa: E731
     who = "owes you" if want == LoanDirection.lent else "you owe"
     explanation = (f"{loan.person} {who} {rs(owed)}" if want == LoanDirection.lent else f"You owe {loan.person} {rs(owed)}")
     explanation += "; this pays it off in full." if exact else f"; this would leave {rs(owed - amount)}."
