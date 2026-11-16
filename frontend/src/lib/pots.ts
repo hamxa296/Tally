@@ -11,8 +11,11 @@ export function potColor(pot: Pot | undefined, all: Pot[] = []): string {
   return PALETTE[(i < 0 ? pot.id : i) % PALETTE.length];
 }
 
+/** What the user sees: the system pot for money in no pot is called "Not in a pot yet" (REQ-LED-16). */
+export const potLabel = (p: Pot | undefined) => (p?.kind === 'unallocated' ? 'Not in a pot yet' : p?.name ?? '');
+
 export const potSubtitle = (p: Pot) =>
-  p.kind === 'pending' ? 'Waiting for review' : p.kind === 'unallocated' ? 'Ready to assign' : p.protected ? 'Protected' : 'Spending pot';
+  p.kind === 'pending' ? 'Waiting for review' : p.kind === 'unallocated' ? 'Not given a job yet' : p.protected ? 'Protected' : 'Spending pot';
 
 export function initials(name: string | null | undefined): string {
   const words = (name || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);

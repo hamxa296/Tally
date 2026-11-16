@@ -1,6 +1,6 @@
 import type {
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
-  SpendPreview, Summary, Transaction, SplitPartIn, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
+  SpendPreview, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
@@ -90,8 +90,8 @@ export const api = {
     request<Transaction[]>('GET', `/transactions?limit=${limit}${status ? `&status=${status}` : ''}`),
   addTransaction: (t: { account_id: number; amount: string; direction: 'debit' | 'credit'; occurred_at: string; counterparty?: string }) =>
     request<{ transaction: Transaction; duplicate: boolean }>('POST', '/transactions', { ...t, operation_id: opId() }),
-  assign: (id: number, intent: Intent, pot_id: number | null) =>
-    request<Transaction>('POST', `/transactions/${id}/assign`, { intent, pot_id, operation_id: opId() }),
+  assign: (id: number, intent: Intent, pot_id: number | null, account_id?: number) =>
+    request<Transaction>('POST', `/transactions/${id}/assign`, { intent, pot_id, account_id, operation_id: opId() }),
   reassign: (id: number, intent: Intent, pot_id: number | null) =>
     request<Transaction>('POST', `/transactions/${id}/reassign`, { intent, pot_id, operation_id: opId() }),
   splitTransaction: (id: number, parts: SplitPartIn[]) =>
@@ -133,7 +133,12 @@ export const api = {
   sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null }) =>
     request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),
   adoptLoans: () => request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt'),
-  addLoanPayment: (id: number, p: { amount?: string; paid_at?: string; transaction_id?: number }) =>
+  people: () => request<Person[]>('GET', '/people'),
+  renamePerson: (id: number, name: string) => request<Person>('PATCH', `/people/${id}`, { name }),
+  mergePerson: (id: number, intoId: number) => request<Person>('POST', `/people/${id}/merge`, { into_id: intoId }),
+  moves: () => request<AccountMove[]>('GET', '/moves'),
+  moveDone: (id: number) => request<AccountMove>('POST', `/moves/${id}/done`),
+  addLoanPayment: (id: number, p: { amount?: string; paid_at?: string; transaction_id?: number; note?: string }) =>
     request<RegisteredLoan>('POST', `/loans/${id}/payments`, p),
   deleteLoanPayment: (id: number, paymentId: number) => request<RegisteredLoan>('DELETE', `/loans/${id}/payments/${paymentId}`),
 

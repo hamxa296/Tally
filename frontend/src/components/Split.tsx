@@ -4,11 +4,11 @@ import { api } from '../api/client';
 import type { Intent, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
-import { potColor } from '../lib/pots';
+import { potColor, potLabel } from '../lib/pots';
 import { ErrorNote, Sheet, useToast } from './ui';
 
 /** REQ-REV-06: one payment sorted into several parts, each with its own pot (and loan, for a repayment). */
-interface Row { amount: string; intent: Intent; pot: number | null; loan: number | null }
+interface Row { amount: string; intent: Intent; pot: number | null; loan: number | null; account: number | null }
 
 const OUT: [Intent, string][] = [['purchase', 'Spending'], ['loan_given', 'Repaying a loan'], ['other', 'Other']];
 const IN: [Intent, string][] = [['income', 'Income'], ['loan_repayment', 'Loan repaid to me'], ['other', 'Other']];
@@ -19,11 +19,12 @@ export function SplitSheet({ t, pots, onClose }: { t: Transaction; pots: Pot[]; 
   const out = t.direction === 'debit';
   const kinds = out ? OUT : IN;
   const loans = useLoad(api.loans);
+  const accounts = (useLoad(api.accounts).data ?? []).filter((a) => !a.archived);
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const total = toPaisa(t.amount);
-  const blank = (): Row => ({ amount: '', intent: out ? 'purchase' : 'income', pot: null, loan: null });
+  const blank = (): Row => ({ amount: '', intent: out ? 'purchase' : 'income', pot: null, loan: null, account: null });
   const [rows, setRows] = useState<Row[]>(() => t.parts?.length
-    ? t.parts.map((p) => ({ amount: p.amount.replace(/\.00$/, ''), intent: p.intent ?? blank().intent, pot: p.pot_id, loan: p.loan_id }))
+    ? t.parts.map((p) => ({ amount: p.amount.replace(/\.00$/, ''), intent: p.intent ?? blank().intent, pot: p.pot_id, loan: p.loan_id, account: p.account_id ?? null }))
     : [blank(), blank()]);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -39,13 +40,17 @@ export function SplitSheet({ t, pots, onClose }: { t: Transaction; pots: Pot[]; 
     const l = open.find((x) => x.id === loanId);
     return l ? toPaisa(l.outstanding) - rows.reduce((n, r, j) => (j !== except && r.loan === loanId ? n + paisa(r) : n), 0) : 0;
   };
-  const rowOk = (r: Row, i: number) => paisa(r) > 0 && r.pot != null && (!isLoan(r) || (r.loan != null && paisa(r) <= owedLeft(r.loan, i)));
+  // REQ-REV-09: every part belongs to an account. Its pot's home account decides it; otherwise the only
+  // account, or the one the user picks.
+  const homeOf = (r: Row) => pots.find((p) => p.id === r.pot)?.account_id ?? null;
+  const accountOf = (r: Row) => homeOf(r) ?? r.account ?? (accounts.length === 1 ? accounts[0].id : null);
+  const rowOk = (r: Row, i: number) => paisa(r) > 0 && r.pot != null && accountOf(r) != null && (!isLoan(r) || (r.loan != null && paisa(r) <= owedLeft(r.loan, i)));
   const ready = rows.length >= 2 && left === 0 && rows.every(rowOk);
 
   const go = async () => {
     setBusy(true); setError(undefined);
     try {
-      await api.splitTransaction(t.id, rows.map((r) => ({ amount: parseAmount(r.amount)!, intent: r.intent, pot_id: r.pot!, loan_id: isLoan(r) ? r.loan : null })));
+      await api.splitTransaction(t.id, rows.map((r) => ({ amount: parseAmount(r.amount)!, intent: r.intent, pot_id: r.pot!, loan_id: isLoan(r) ? r.loan : null, account_id: accountOf(r) })));
       refresh(); toast('Split saved'); onClose();
     } catch (e) { setError(e); setBusy(false); }
   };
@@ -79,13 +84,24 @@ export function SplitSheet({ t, pots, onClose }: { t: Transaction; pots: Pot[]; 
                   </select>
                 </label>
               ))}
+            {r.pot != null && homeOf(r) == null && accounts.length > 1 && (
+              <label className="field">Which account is this part in?
+                <select className="input" value={r.account ?? ''} onChange={(e) => set(i, { account: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">Choose an account</option>
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </label>
+            )}
+            {r.pot != null && homeOf(r) != null && accounts.length > 1 && (
+              <div className="small muted">Kept in {accounts.find((a) => a.id === homeOf(r))?.name ?? 'its account'}{homeOf(r) !== t.account_id ? '. You will be reminded to move it there.' : '.'}</div>
+            )}
             {r.loan != null && isLoan(r) && paisa(r) > owedLeft(r.loan, i) && <div className="small" style={{ color: 'var(--danger, #b3261e)' }}>That is more than is still owed on this loan.</div>}
             <div>
               <div className="small muted" style={{ marginBottom: 6 }}>{out ? 'Which pot?' : 'Into which pot?'}</div>
               <div className="chips">
                 {choices.map((p) => (
                   <button key={p.id} type="button" className={`chip${r.pot === p.id ? ' on' : ''}`} onClick={() => set(i, { pot: p.id })}>
-                    <span className="swatch" style={{ background: r.pot === p.id ? '#fff' : potColor(p, pots) }} />{p.name}
+                    <span className="swatch" style={{ background: r.pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
                   </button>
                 ))}
               </div>

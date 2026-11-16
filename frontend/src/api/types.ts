@@ -14,8 +14,8 @@ export interface Transaction {
   pot_id: number | null; fee: string; category: string | null; counterparty_id: number | null; related_txn_id: number | null;
   rule_id?: number | null; pot_move_pending?: boolean; auto_sorted?: boolean; parts?: SplitPart[];
 }
-export interface SplitPart { id: number; amount: string; intent: Intent | null; pot_id: number | null; loan_id: number | null; loan_person: string | null }
-export interface SplitPartIn { amount: string; intent: Intent; pot_id: number; loan_id?: number | null }
+export interface SplitPart { id: number; amount: string; intent: Intent | null; pot_id: number | null; loan_id: number | null; loan_person: string | null; account_id?: number | null }
+export interface SplitPartIn { amount: string; intent: Intent; pot_id: number; loan_id?: number | null; account_id?: number | null }
 export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string }
 export type LimitPeriod = 'day' | 'month';
 export interface Limit { id: number; pot_id: number | null; period: LimitPeriod; limit: string; spent: string; ratio: number; level: 'ok' | 'warn' | 'over' }
@@ -39,9 +39,11 @@ export interface Loan { name: string; counterparty_id: number | null; lent: stri
 export interface PotMove { from_pot: number; to_pot: number; amount: string }
 export interface TransferPending { transaction_id: number; amount: string; occurred_at: string; from_account_id: number; to_account_id: number; suggestion: PotMove | null }
 export type LoanDirection = 'borrowed' | 'lent';
-export interface LoanPayment { id: number; amount: string; paid_at: string; transaction_id: number | null }
+export interface LoanPayment { id: number; amount: string; paid_at: string; transaction_id: number | null; note?: string | null }
+export interface Person { id: number; name: string; loans: number; i_owe: string; owed_to_me: string; net: string }
+export interface AccountMove { id: number; from_account_id: number; from_account: string; to_account_id: number; to_account: string; amount: string; created_at: string }
 export interface RegisteredLoan {
-  id: number; direction: LoanDirection; person: string; counterparty_id: number | null; amount: string; paid: string;
+  id: number; direction: LoanDirection; person: string; person_id?: number | null; counterparty_id: number | null; amount: string; paid: string;
   outstanding: string; settled: boolean; started_at: string; due_at: string | null; pot_id: number | null; pot_name: string | null;
   note: string | null; transaction_id: number | null; payments: LoanPayment[];
 }
