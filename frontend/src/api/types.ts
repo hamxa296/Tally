@@ -34,7 +34,7 @@ export interface Rule {
   intent: Intent; pot_id: number | null; times_applied: number; sorted_now: number;
 }
 export type RuleInput = Partial<Omit<Rule, 'id' | 'priority' | 'times_applied' | 'sorted_now'>> & { intent: Intent; apply_now?: boolean };
-export interface Suggestion { transaction_id: number; intent: Intent; pot_id: number | null; explanation: string; evidence_ids: number[]; confidence: number; provider: string; flags: string[]; loan_id?: number | null; loan_action?: LoanAction | null }
+export interface Suggestion { transaction_id: number; intent: Intent; pot_id: number | null; explanation: string; evidence_ids: number[]; confidence: number; provider: string; flags: string[]; loan_id?: number | null; loan_action?: LoanAction | null; person_id?: number | null }
 export interface Loan { name: string; counterparty_id: number | null; lent: string; repaid: string; outstanding: string; last_at: string | null; transaction_ids: number[] }
 export interface PotMove { from_pot: number; to_pot: number; amount: string }
 export interface TransferPending { transaction_id: number; amount: string; occurred_at: string; from_account_id: number; to_account_id: number; suggestion: PotMove | null }
@@ -49,7 +49,7 @@ export interface RegisteredLoan {
   linked?: boolean; review?: LoanReview | null; review_note?: string | null; proposed_amount?: string | null;
 }
 export interface LoanSummary { i_owe: string; owed_to_me: string; loans: RegisteredLoan[] }
-export type LoanAction = 'lend' | 'borrow' | 'repay';
+export type LoanAction = 'lend' | 'borrow' | 'repay' | 'settle';
 
 /** REQ-P2P: loans kept in step with a paired person. */
 export type LoanReview = 'confirm' | 'waiting' | 'proposal' | 'notice';

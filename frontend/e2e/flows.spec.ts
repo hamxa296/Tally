@@ -621,3 +621,22 @@ test('pair once with a friend, then loans and repayments reach them to confirm (
   await expect(page.getByText('Owes you PKR 3,000')).toBeVisible();
   await ctx.close();
 });
+
+test('paying the overall difference settles up with the person (REQ-LON-14)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  const [acct] = await apiAs(page, 'GET', '/accounts');
+  await apiAs(page, 'POST', '/loans', { direction: 'borrowed', person: 'Hassan Raza', amount: '170' });
+  await apiAs(page, 'POST', '/loans', { direction: 'lent', person: 'Hassan Raza', amount: '70' });
+  await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount: '100', direction: 'debit', occurred_at: new Date().toISOString(), counterparty: 'Hassan Raza Shaikh' });
+  await page.goto('/review');
+  const card = page.getByRole('article', { name: 'Hassan Raza Shaikh PKR 100' });
+  await expect(card.getByText(/You owe Hassan Raza Rs 100 overall .* this settles everything/)).toBeVisible();
+  await expect(card.getByLabel('Which loan?')).toHaveValue(/^p/);
+  await expect(card.getByText(/Clears PKR 170 you owe and the PKR 70 they owe you/)).toBeVisible();
+  await card.getByRole('button', { name: 'Mess', exact: true }).click();
+  await card.getByRole('button', { name: 'Record loan' }).click();
+  await expect(page.getByText('Settled up with Hassan Raza')).toBeVisible();
+  await page.goto('/loans');
+  await expect(page.getByTestId('person-card').getByText('All settled')).toBeVisible();
+});

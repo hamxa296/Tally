@@ -4,7 +4,9 @@ import type { LoanAction, RegisteredLoan, Suggestion, Transaction } from '../api
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
 
-export interface LoanChoice { action: LoanAction | null; loanId: number | null; person: string; due: string }
+const fromPaisa = (p: number) => (p / 100).toFixed(2);
+
+export interface LoanChoice { action: LoanAction | null; loanId: number | null; person: string; due: string; settleWith?: number | null }
 
 const words = (s: string | null | undefined) => new Set((s ?? '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter((w) => w.length > 1));
 const samePerson = (l: RegisteredLoan, t: Transaction) => {
@@ -16,16 +18,20 @@ const samePerson = (l: RegisteredLoan, t: Transaction) => {
 /** REQ-LON-09: a transaction sorted as a loan says which kind, and who; it is then on the Loans page. */
 export function useLoanChoice(t: Transaction, sug?: Suggestion) {
   const [c, setC] = useState<LoanChoice>({
-    action: sug?.loan_action ?? null, loanId: sug?.loan_id ?? null, person: t.counterparty ?? '', due: '',
+    action: sug?.loan_action === 'settle' ? 'repay' : sug?.loan_action ?? null, loanId: sug?.loan_id ?? null,
+    settleWith: sug?.loan_action === 'settle' ? sug.person_id ?? null : null, person: t.counterparty ?? '', due: '',
   });
   return [c, setC] as const;
 }
 
 export function loanReady(c: LoanChoice) {
-  return c.action === 'repay' ? c.loanId != null : c.action != null && c.person.trim() !== '';
+  return c.action === 'repay' ? c.loanId != null || c.settleWith != null : c.action != null && c.person.trim() !== '';
 }
 
 export function sortLoan(t: Transaction, c: LoanChoice, potId: number) {
+  if (c.action === 'repay' && c.settleWith != null) {
+    return api.sortAsLoan(t.id, { action: 'settle', pot_id: potId, person_id: c.settleWith });
+  }
   return api.sortAsLoan(t.id, {
     action: c.action!, pot_id: potId, loan_id: c.action === 'repay' ? c.loanId : null,
     person: c.action === 'repay' ? null : c.person.trim(), due_at: c.action !== 'repay' && c.due ? `${c.due}T12:00:00+05:00` : null,
@@ -39,9 +45,25 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
   // money out repays what you borrowed; money in is someone repaying what you lent
   const open = useMemo(() => (all.data?.loans ?? []).filter((l) => !l.settled && l.direction === (out ? 'borrowed' : 'lent')
     && toPaisa(l.outstanding) >= amount).sort((a, b) => Number(samePerson(b, t)) - Number(samePerson(a, t))), [all.data, out, amount, t]);
+  // REQ-LON-14: settling up with a person whose loans, netted, come to exactly this amount
+  const settles = useMemo(() => {
+    const by = new Map<number, { id: number; name: string; mine: number; theirs: number; n: number; same: boolean }>();
+    for (const l of all.data?.loans ?? []) {
+      if (l.settled || l.person_id == null) continue;
+      const g = by.get(l.person_id) ?? { id: l.person_id, name: l.person, mine: 0, theirs: 0, n: 0, same: false };
+      if (l.direction === (out ? 'borrowed' : 'lent')) g.mine += toPaisa(l.outstanding); else g.theirs += toPaisa(l.outstanding);
+      g.n += 1; g.same = g.same || samePerson(l, t);
+      by.set(l.person_id, g);
+    }
+    return [...by.values()].filter((g) => g.n > 1 && g.mine - g.theirs === amount).sort((a, b) => Number(b.same) - Number(a.same));
+  }, [all.data, out, amount, t]);
   useEffect(() => {
-    if (c.action === 'repay' && c.loanId == null && open.length && samePerson(open[0], t)) onChange({ ...c, loanId: open[0].id });
-  }, [c, open, t, onChange]);
+    if (c.action !== 'repay' || c.loanId != null || c.settleWith != null) return;
+    if (settles.length && settles[0].same) onChange({ ...c, settleWith: settles[0].id });
+    else if (open.length && samePerson(open[0], t)) onChange({ ...c, loanId: open[0].id });
+  }, [c, open, settles, t, onChange]);
+  const value = c.settleWith != null ? `p${c.settleWith}` : c.loanId != null ? `l${c.loanId}` : '';
+  const pick = (v: string) => onChange({ ...c, settleWith: v.startsWith('p') ? +v.slice(1) : null, loanId: v.startsWith('l') ? +v.slice(1) : null });
   const options: [LoanAction, string, string][] = out
     ? [['lend', 'I lent it', 'Someone now owes you'], ['repay', 'Paying back a loan', 'Money you borrowed']]
     : [['borrow', 'I borrowed it', 'You now owe someone'], ['repay', 'I was paid back', 'Money you lent']];
@@ -54,12 +76,15 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
         ))}
       </div>
       {c.action === 'repay' && (
-        open.length ? (
+        open.length || settles.length ? (
           <label className="field">Which loan?
-            <select className="input" value={c.loanId ?? ''} onChange={(e) => onChange({ ...c, loanId: e.target.value ? +e.target.value : null })}>
+            <select className="input" value={value} onChange={(e) => pick(e.target.value)}>
               <option value="">Choose a loan</option>
-              {open.map((l) => <option key={l.id} value={l.id}>{l.person} · {pkr(l.outstanding)} still owed</option>)}
+              {settles.map((g) => <option key={`p${g.id}`} value={`p${g.id}`}>Settle up with {g.name} · everything ({pkr(fromPaisa(amount))} overall)</option>)}
+              {open.map((l) => <option key={l.id} value={`l${l.id}`}>{l.person} · {pkr(l.outstanding)} still owed</option>)}
             </select>
+            {c.settleWith != null && (() => { const g = settles.find((x) => x.id === c.settleWith); return g ? (
+              <span className="tiny muted">Clears {pkr(fromPaisa(g.mine))} {out ? 'you owe' : 'they owe you'} and the {pkr(fromPaisa(g.theirs))} {out ? 'they owe you' : 'you owe them'}.</span>) : null; })()}
           </label>
         ) : (
           <div className="soft small">No open loan {out ? 'you borrowed' : 'you gave'} is big enough for this. Add the original loan on the Loans page first, or choose “{out ? 'I lent it' : 'I borrowed it'}”.</div>
