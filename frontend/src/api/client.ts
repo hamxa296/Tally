@@ -1,4 +1,4 @@
-import type {
+import type { PairPreview, ReviewAction,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
@@ -129,6 +129,12 @@ export const api = {
     request<RegisteredLoan>('POST', '/loans', l),
   updateLoan: (id: number, patch: { person?: string; amount?: string; due_at?: string | null; pot_id?: number | null; note?: string | null }) =>
     request<RegisteredLoan>('PATCH', `/loans/${id}`, patch),
+  reviewLoan: (id: number, action: ReviewAction, amount?: string, payment_id?: number) =>
+    request<RegisteredLoan | null>('POST', `/loans/${id}/review`, { action, amount, payment_id }),
+  invitePerson: (id: number) => request<{ token: string }>('POST', `/people/${id}/invite`),
+  unpairPerson: (id: number) => request<Person>('POST', `/people/${id}/unpair`),
+  openPair: (token: string) => request<PairPreview>('GET', `/pair/${token}`),
+  acceptPair: (token: string, person_id?: number | null) => request<Person>('POST', `/pair/${token}`, { person_id: person_id ?? null }),
   deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
   sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null }) =>
     request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),

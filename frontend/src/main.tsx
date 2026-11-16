@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import '@fontsource/plus-jakarta-sans/400.css';
 import '@fontsource/plus-jakarta-sans/600.css';
 import '@fontsource/plus-jakarta-sans/700.css';
@@ -16,6 +16,7 @@ import Forwarding from './pages/Forwarding';
 import Home from './pages/Home';
 import Plan from './pages/Plan';
 import Loans from './pages/Loans';
+import PairLink from './pages/PairLink';
 import Pots from './pages/Pots';
 import Review from './pages/Review';
 import Rules from './pages/Rules';
@@ -26,12 +27,17 @@ import Transactions from './pages/Transactions';
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
   if (!ready) return null;
+  const here = useLocation();
+  // only a loan link brings you back after signing in (REQ-P2P-02)
+  if (!user && here.pathname.startsWith('/pair/')) { try { sessionStorage.setItem('tally.after', here.pathname); } catch { /* private mode */ } }
   return user ? <>{children}</> : <Navigate to="/login" replace />;
 }
 function Public({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
   if (!ready) return null;
-  return user ? <Navigate to="/" replace /> : <>{children}</>;
+  let back = '/';
+  if (user) { try { back = sessionStorage.getItem('tally.after') || '/'; } catch { /* private mode */ } }
+  return user ? <Navigate to={back} replace /> : <>{children}</>;
 }
 
 export function App() {
@@ -57,6 +63,7 @@ export function App() {
             <Route path="rules" element={<Rules />} />
             <Route path="plan" element={<Plan />} />
             <Route path="loans" element={<Loans />} />
+            <Route path="pair/:token" element={<PairLink />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

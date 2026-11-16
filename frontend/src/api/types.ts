@@ -39,13 +39,19 @@ export interface Loan { name: string; counterparty_id: number | null; lent: stri
 export interface PotMove { from_pot: number; to_pot: number; amount: string }
 export interface TransferPending { transaction_id: number; amount: string; occurred_at: string; from_account_id: number; to_account_id: number; suggestion: PotMove | null }
 export type LoanDirection = 'borrowed' | 'lent';
-export interface LoanPayment { id: number; amount: string; paid_at: string; transaction_id: number | null; note?: string | null }
-export interface Person { id: number; name: string; loans: number; i_owe: string; owed_to_me: string; net: string }
+export interface LoanPayment { id: number; amount: string; paid_at: string; transaction_id: number | null; note?: string | null; review?: LoanReview | null; proposed_amount?: string | null }
+export interface Person { id: number; name: string; loans: number; i_owe: string; owed_to_me: string; net: string; linked?: boolean }
 export interface AccountMove { id: number; from_account_id: number; from_account: string; to_account_id: number; to_account: string; amount: string; created_at: string }
 export interface RegisteredLoan {
   id: number; direction: LoanDirection; person: string; person_id?: number | null; counterparty_id: number | null; amount: string; paid: string;
   outstanding: string; settled: boolean; started_at: string; due_at: string | null; pot_id: number | null; pot_name: string | null;
   note: string | null; transaction_id: number | null; payments: LoanPayment[];
+  linked?: boolean; review?: LoanReview | null; review_note?: string | null; proposed_amount?: string | null;
 }
 export interface LoanSummary { i_owe: string; owed_to_me: string; loans: RegisteredLoan[] }
 export type LoanAction = 'lend' | 'borrow' | 'repay';
+
+/** REQ-P2P: loans kept in step with a paired person. */
+export type LoanReview = 'confirm' | 'waiting' | 'proposal' | 'notice';
+export type ReviewAction = 'confirm' | 'propose' | 'remove' | 'accept' | 'keep' | 'ok';
+export interface PairPreview { owner_name: string; own: boolean; suggested_person_id: number | null; people: { id: number; name: string }[] }
