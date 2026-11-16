@@ -7,7 +7,7 @@ import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel, time } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
-import { INTENT_LABEL, potColor, sourceLabel, potLabel } from '../lib/pots';
+import { INTENT_LABEL, potColor, potLabel } from '../lib/pots';
 import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
@@ -114,7 +114,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
         <Avatar name={t.counterparty || (out ? 'Out' : 'In')} />
         <div className="grow">
           <b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || (out ? 'Money out' : 'Money in')}</b>
-          <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)} · {sourceLabel(t.source)}</div>
+          <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)}</div>
         </div>
         <div className={`amt${out ? '' : ' in'}`} style={{ fontSize: 18 }}>{pkr(t.amount, { sign: out ? '-' : '+' })}</div>
       </div>
@@ -123,14 +123,12 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
       {sug && (
         <div className={following ? 'soft small row' : 'small muted row'} style={{ gap: 8, padding: following ? '10px 12px' : 0 }}>
           <Sparkles size={15} style={{ flex: 'none' }} />
-          <span>{following ? 'Suggested: ' : 'Tally suggested something else: '}{sug.explanation}
-            {sug.flags.includes('loan') && ' Loans always need your OK.'}
-            {sug.flags.includes('protected_pot') && ' This pot is protected.'}</span>
+          <span>{following ? '' : 'Tally suggested: '}{sug.explanation}{sug.flags.includes('protected_pot') && ' (protected pot)'}</span>
         </div>
       )}
 
       <div>
-        <div className="small muted" style={{ marginBottom: 6 }}>What was this?</div>
+        <div className="small muted" style={{ marginBottom: 6 }}>What was it?</div>
         <div className="chips">
           {(out ? OUT_INTENTS : IN_INTENTS).filter((i) => i !== 'reversal' || t.related_txn_id != null).map((i) => (
             <button key={i} type="button" className={`chip${intent === i ? ' on' : ''}`} onClick={() => setIntent(i)}>
@@ -158,7 +156,6 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           {anyShort && <div className="tiny muted" style={{ marginTop: 6 }}>Greyed-out pots don’t have {pkr(t.amount)}. Move money into one first, or split the payment across pots.</div>}
           {!out && !isLoan && unalloc && (
             <div style={{ marginTop: 10 }}>
-              <div className="small muted" style={{ marginBottom: 6 }}>Not ready to sort it?</div>
               <div className="chips">
                 {liveAccounts.map((a) => (
                   <button key={a.id} type="button" className="chip" disabled={busy} onClick={() => keepIn(a.id)}>Keep in {a.name} for now</button>
@@ -184,8 +181,8 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
         )}
       </div>
       {!isTransfer && intent !== 'reversal' && (
-        <button type="button" className="btn soft block" disabled={busy} onClick={() => setSplitting(true)}>
-          <Scissors size={16} /> Split between pots or loans
+        <button type="button" className="btn sm" style={{ border: 0, background: 'none', alignSelf: 'center' }} disabled={busy} onClick={() => setSplitting(true)}>
+          <Scissors size={14} /> Split it
         </button>
       )}
       {splitting && <SplitSheet t={t} pots={pots} onClose={() => setSplitting(false)} />}

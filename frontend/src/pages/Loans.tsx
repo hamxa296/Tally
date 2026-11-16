@@ -389,7 +389,7 @@ function LinkBox({ me }: { me: Person }) {
   return (
     <div className="card pad stack" data-testid="link-box">
       <b>Does {me.name} use Tally?</b>
-      <span className="small muted">Link once. After that, every loan and repayment either of you records shows up for the other to confirm.</span>
+      <span className="small muted">Link once, and loans sync both ways.</span>
       {!token ? <button className="btn" onClick={async () => { try { setToken((await api.invitePerson(me.id)).token); } catch (e) { setError(e); } }}>Get link and QR code</button> : (
         <>
           <div style={{ background: '#fff', padding: 10, borderRadius: 8, alignSelf: 'center' }}><QRCodeSVG value={url} size={150} /></div>
@@ -468,7 +468,7 @@ export default function Loans() {
                 ))}
               </div>
             ) : (
-              <p className="small muted">No loans yet. Add one when you lend or borrow money, and everything with the same person stacks up under their name.</p>
+              <p className="small muted">No loans yet.</p>
             )}
           </section>
 

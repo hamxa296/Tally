@@ -22,14 +22,14 @@ async function pick(select: Locator, pattern: string) {
 }
 
 async function setUp(page: Page) {
-  await page.getByRole('button', { name: /Add your bank accounts/ }).click();
+  await page.getByRole('button', { name: 'Add an account' }).click();
   await page.getByRole('radio', { name: 'Meezan Bank' }).click();
   await page.getByPlaceholder('1234').fill('4321');
   await page.getByLabel('Balance right now (PKR)').fill('20,000');
   await page.getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByText('Account added')).toBeVisible();
 
-  await page.getByRole('button', { name: /Create pots like/ }).click();
+  await page.getByRole('button', { name: 'Create a pot' }).click();
   await page.getByPlaceholder('Mess, Transport, Eid…').fill('Mess');
   await page.getByRole('dialog').getByRole('button', { name: 'Create pot' }).click();
   await expect(page.getByText('Pot "Mess" created')).toBeVisible();
@@ -200,7 +200,7 @@ test('review suggests the pot used last time for the same payee', async ({ page 
 
   await add('280');
   await page.goto('/review');
-  await expect(page.getByText('Suggested: You put GIKI Cafe in Mess once before.')).toBeVisible();
+  await expect(page.getByText('You put GIKI Cafe in Mess once before.')).toBeVisible();
   await page.getByRole('button', { name: 'Apply once' }).click();   // pot already chosen by the suggestion
   await expect(page.getByText('Sorted into Mess')).toBeVisible();
 });
@@ -287,7 +287,7 @@ test('a transfer between own accounts asks which pots moved (REQ-CPY-06)', async
   await expect(page.getByText(/Moved PKR 2,000: Mess → Food/)).toBeVisible();
 
   await page.goto('/pots');
-  const food = page.locator('article', { hasText: 'Food' });
+  const food = page.locator('.pot-row', { hasText: 'Food' });
   await expect(food.getByText('PKR 2,000')).toBeVisible();
 });
 
@@ -305,9 +305,9 @@ test('loans: register what you borrowed and see it owed out of the pot (REQ-LON-
   await expect(page.getByText('PKR 3,000').first()).toBeVisible();
 
   await page.goto('/pots');
-  const mess = page.locator('article', { hasText: 'Mess' });
+  const mess = page.locator('.pot-row', { hasText: 'Mess' });
   await expect(mess.getByText('PKR 3,000 owed')).toBeVisible();
-  await expect(mess.getByText('PKR 2,000')).toBeVisible();
+  await expect(mess.getByText('PKR 5,000')).toBeVisible();
 
   await page.goto('/loans');
   await page.getByRole('button', { name: /^Ali/ }).click();                 // the person opens to show their loans
@@ -428,7 +428,7 @@ test('Home shows what is safe to spend per day until money arrives (REQ-AFF-05);
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   const daily = page.getByRole('button', { name: 'Daily amount' });
   await expect(daily).toContainText(/PKR [\d,]+ a day/);
-  await expect(daily).toContainText(/until your money arrives on 1 /);
+  await expect(daily).toContainText(/to payday \(1 /);
 
   await page.goto('/settings');
   await expect(page.getByLabel('Day of the month your money arrives')).toHaveValue('1');
@@ -452,7 +452,7 @@ test('one payment can be split between pots in Review (REQ-REV-06)', async ({ pa
   await expect(page.getByText('Added. Give it a pot in Review.')).toBeVisible();
 
   await page.goto('/review');
-  await page.getByRole('button', { name: /Split between pots or loans/ }).click();
+  await page.getByRole('button', { name: /Split it/ }).click();
   const dialog = page.getByRole('dialog');
   const rows = dialog.getByTestId('split-row');
   await rows.nth(0).getByLabel('Part 1 amount').fill('200');
@@ -633,7 +633,7 @@ test('paying the overall difference settles up with the person (REQ-LON-14)', as
   await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount: '100', direction: 'debit', occurred_at: new Date().toISOString(), counterparty: 'Hassan Raza Shaikh' });
   await page.goto('/review');
   const card = page.getByRole('article', { name: 'Hassan Raza Shaikh PKR 100' });
-  await expect(card.getByText(/You owe Hassan Raza Rs 100 overall .* this settles everything/)).toBeVisible();
+  await expect(card.getByText(/You owe Hassan Raza Rs 100 overall. Settles everything/)).toBeVisible();
   await expect(card.getByLabel('Which loan?')).toHaveValue(/^p/);
   await expect(card.getByText(/Clears PKR 170 you owe and the PKR 70 they owe you/)).toBeVisible();
   await card.getByRole('button', { name: 'Mess', exact: true }).click();

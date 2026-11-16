@@ -590,7 +590,7 @@ def test_paying_the_overall_difference_is_guessed_as_settling_up(db, setup):
     sug = {x.transaction_id: x for x in suggest.suggest_pending(db, s["u"].id)}
     g = sug[t.id]
     assert (g.loan_action, g.person_id, g.loan_id) == ("settle", owe.loan.person_id, None)
-    assert "Rs 100 overall" in g.explanation and "settles everything" in g.explanation
+    assert "Rs 100 overall" in g.explanation and "Settles everything" in g.explanation
     assert sug[part.id].loan_action == "repay" and sug[part.id].loan_id == owe.loan.id   # 170 still matches the one loan
     # sorting it clears both loans; the 100 is the only money that moved
     loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.settle, pot_id=s["food"].id, person_id=g.person_id)

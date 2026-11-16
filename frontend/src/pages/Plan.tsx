@@ -59,7 +59,7 @@ export function LimitSheet({ pot, limits, onClose }: { pot: Pot | null; limits: 
   return (
     <Sheet title={pot ? `${pot.name} limits` : 'Overall limits'} onClose={onClose}>
       <div className="stack">
-        <p className="small muted" style={{ margin: 0 }}>Tally warns you at 80% and when you go over. It never blocks a payment. Leave a box empty for no limit.</p>
+        <p className="small muted" style={{ margin: 0 }}>Warns at 80% and when you go over. Leave empty for no limit.</p>
         <label className="field">Daily limit (PKR)<input className="input" inputMode="decimal" value={day} onChange={(e) => setDay(e.target.value)} placeholder="No limit" /></label>
         <label className="field">Monthly limit (PKR)<input className="input" inputMode="decimal" value={month} onChange={(e) => setMonth(e.target.value)} placeholder="No limit" /></label>
         <ErrorNote error={error} />

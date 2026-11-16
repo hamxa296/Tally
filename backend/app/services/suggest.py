@@ -277,12 +277,11 @@ def loan_repayment_guess(txn: Transaction, open_loans) -> Suggestion | None:
         theirs = sum(o for x, o in rows if x.direction != want)
         if mine - theirs == amount:
             name = rows[0][0].person
-            what = (f"You owe {name} {rs(amount)} overall ({rs(mine)} less the {rs(theirs)} they owe you)"
-                    if want == LoanDirection.borrowed else
-                    f"{name} owes you {rs(amount)} overall ({rs(mine)} less the {rs(theirs)} you owe them)")
+            what = (f"You owe {name} {rs(amount)} overall" if want == LoanDirection.borrowed
+                    else f"{name} owes you {rs(amount)} overall")
             return Suggestion(
                 transaction_id=txn.id, intent=Intent.loan_repayment if txn.direction == Direction.credit else Intent.loan_given,
-                pot_id=next((x.pot_id for x, _ in rows if x.pot_id), None), explanation=what + "; this settles everything.",
+                pot_id=next((x.pot_id for x, _ in rows if x.pot_id), None), explanation=what + ". Settles everything.",
                 evidence_ids=[], confidence=0.9, provider="loans", flags=["loan"], loan_action="settle", person_id=pid)
     fits = [(x, owed) for x, owed in open_loans if x.direction == want and _same_person(x, txn) and amount <= owed]
     if not fits:

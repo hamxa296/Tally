@@ -89,7 +89,7 @@ export function HomeAccountField({ value, onChange }: { value: number | null; on
         <option value="" disabled>Choose an account</option>
         {list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
-      <span className="tiny muted">The account this pot’s money sits in. If money arrives in another account, Tally reminds you to move it.</span>
+      
     </label>
   );
 }
