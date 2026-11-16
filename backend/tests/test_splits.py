@@ -96,8 +96,12 @@ def test_resplit_replaces_the_old_split_and_parts_cannot_be_undone_alone(db, s):
 def test_split_money_out(db, s):
     ledger.assign_transaction(db, s["u"].id, incoming(db, s, 50_000, "Boss").id, Intent.income, s["daily"].id)
     t, _ = ledger.record_transaction(db, s["u"].id, s["acc"].id, 9_000, Direction.debit, T0, counterparty="Shop")
-    split_transaction(db, s["u"].id, t.id, [Part(6_000, Intent.purchase, s["daily"].id), Part(3_000, Intent.purchase, s["rent"].id)])
-    assert (pot_bal(db, s, s["daily"]), pot_bal(db, s, s["rent"])) == (44_000, -3_000)
+    parts = [Part(6_000, Intent.purchase, s["daily"].id), Part(3_000, Intent.purchase, s["rent"].id)]
+    with pytest.raises(ledger.InvalidOperation, match="Rent only has PKR 0"):   # REQ-LED-17
+        split_transaction(db, s["u"].id, t.id, parts)
+    ledger.reallocate(db, s["u"].id, s["daily"].id, s["rent"].id, 5_000)
+    split_transaction(db, s["u"].id, t.id, parts)
+    assert (pot_bal(db, s, s["daily"]), pot_bal(db, s, s["rent"])) == (39_000, 2_000)
     ledger.check_invariant(db, s["u"].id)
 
 

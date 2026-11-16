@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import get_db
 from app.main import app
-from app.models import AccountKind, Direction, Intent, Rule, Transaction, TxnStatus
+from app.models import PotKind, AccountKind, Direction, Intent, Rule, Transaction, TxnStatus
 from app.security import ip_limiter, login_limiter
 from app.services import imports, ledger, rules
 from app.services.ledger import InvalidOperation
@@ -27,6 +27,9 @@ def w(db):
     cash = ledger.create_account(db, u.id, "Cash", AccountKind.cash, 100_000)
     mess = ledger.create_pot(db, u.id, "Mess")
     savings = ledger.create_pot(db, u.id, "Savings", protected=True)
+    unalloc_ = ledger.system_pot(db, u.id, PotKind.unallocated)
+    for p in (mess, savings):  # pots need money to pay for things (REQ-LED-17)
+        ledger.reallocate(db, u.id, unalloc_.id, p.id, 2_000_000)
     return type("W", (), dict(u=u, acct=acct, cash=cash, mess=mess, savings=savings))
 
 
@@ -50,7 +53,7 @@ def test_matching_rule_sorts_new_transaction(db, w):
     assert rules.apply(db, w.u.id, t) is r
     assert t.status == TxnStatus.assigned and t.pot_id == w.mess.id and t.rule_id == r.id
     assert r.times_applied == 1
-    assert ledger.balances(db, w.u.id).pots.get(w.mess.id, 0) == -45_000
+    assert ledger.balances(db, w.u.id).pots.get(w.mess.id, 0) == 2_000_000 - 45_000
 
 
 @pytest.mark.parametrize("kw,ok", [
@@ -188,6 +191,8 @@ def test_rules_api_flow(client):
     h = _signup(client, "r@example.com")
     acct = client.post("/accounts", json={"name": "Cash", "kind": "cash", "opening_balance": "1000"}, headers=h).json()
     mess = client.post("/pots", json={"account_id": first_account(client, h), "name": "Mess"}, headers=h).json()
+    un = next(p for p in client.get("/pots", headers=h).json() if p["kind"] == "unallocated")
+    client.post("/reallocations", json={"from_pot": un["id"], "to_pot": mess["id"], "amount": "1000"}, headers=h)
     t = client.post("/transactions", json={"account_id": acct["id"], "amount": "450", "direction": "debit",
                                            "occurred_at": "2026-11-10T13:00:00", "counterparty": "Ali Store"}, headers=h).json()
     assert t["transaction"]["status"] == "pending"

@@ -159,11 +159,15 @@ def test_assign_then_reassign_and_preview(client):
                        headers=h).json()["status"] == "assigned"
     pots = {p["name"]: p["balance"] for p in client.get("/pots", headers=h).json()}
     assert pots["Everyday"] == "14750.50" and pots["Pending"] == "0.00"
+    # Clothing has nothing, so it can't take the payment (REQ-LED-17); with money in it, it can
+    r = client.post(f"/transactions/{t['id']}/reassign", json={"intent": "purchase", "pot_id": other["id"]}, headers=h)
+    assert r.status_code == 400 and "Clothing only has PKR 0" in r.json()["detail"]
+    client.post("/reallocations", json={"from_pot": everyday["id"], "to_pot": other["id"], "amount": "300"}, headers=h)
     client.post(f"/transactions/{t['id']}/reassign", json={"intent": "purchase", "pot_id": other["id"]}, headers=h)
     pots = {p["name"]: p["balance"] for p in client.get("/pots", headers=h).json()}
-    assert pots["Everyday"] == "15000.50" and pots["Clothing"] == "-250.00"
+    assert pots["Everyday"] == "14700.50" and pots["Clothing"] == "50.00"
     p = client.get(f"/preview/spend?pot_id={everyday['id']}&amount=20000", headers=h).json()
-    assert p["fits_in_pot"] is False and p["pot_balance_after"] == "-4999.50"
+    assert p["fits_in_pot"] is False and p["pot_balance_after"] == "-5299.50"
 
 
 def test_invalid_amounts(client):
@@ -192,6 +196,8 @@ def test_api_sort_mode_and_income_day(client):
     assert me["sort_mode"] == "off" and me["income_day"] == 5
     a = client.post("/accounts", json={"name": "Cash", "kind": "cash", "opening_balance": "5000"}, headers=h).json()
     p = client.post("/pots", json={"account_id": first_account(client, h), "name": "Food"}, headers=h).json()
+    un = next(x for x in client.get("/pots", headers=h).json() if x["kind"] == "unallocated")
+    client.post("/reallocations", json={"from_pot": un["id"], "to_pot": p["id"], "amount": "1000"}, headers=h)
     for d in ("01", "02", "03"):
         t = client.post("/transactions", json={"account_id": a["id"], "amount": "100", "direction": "debit",
                                                "occurred_at": f"2026-11-{d}T10:00:00Z", "counterparty": "Canteen"}, headers=h).json()["transaction"]

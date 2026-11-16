@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.models import AccountKind, Direction, Intent, JournalEntry, TxnStatus
+from app.models import PotKind, AccountKind, Direction, Intent, JournalEntry, TxnStatus
 from app.services import ledger, suggest
 from app.services.suggest import PayeeBaseline, Suggestion
 from tests.conftest import make_user
@@ -18,6 +18,9 @@ def w(db):
     mess = ledger.create_pot(db, u.id, "Mess")
     treats = ledger.create_pot(db, u.id, "Treats")
     savings = ledger.create_pot(db, u.id, "Savings", protected=True)
+    unalloc_ = ledger.system_pot(db, u.id, PotKind.unallocated)
+    for p in (mess, treats, savings):  # pots need money to pay for things (REQ-LED-17)
+        ledger.reallocate(db, u.id, unalloc_.id, p.id, 1_500_000)
     return type("W", (), dict(u=u, acct=acct, mess=mess, treats=treats, savings=savings))
 
 
@@ -105,8 +108,9 @@ def test_invalid_model_output_is_dropped(db, w, bad):
 
 def test_other_users_history_is_never_used(db, w):
     other = make_user(db, "o@example.com")
-    acct = ledger.create_account(db, other.id, "X", AccountKind.bank, 0)
+    acct = ledger.create_account(db, other.id, "X", AccountKind.bank, 100)
     pot = ledger.create_pot(db, other.id, "Theirs")
+    ledger.reallocate(db, other.id, ledger.system_pot(db, other.id, PotKind.unallocated).id, pot.id, 100)
     t, _ = ledger.record_transaction(db, other.id, acct.id, 100, Direction.debit, T0, counterparty="Ali Store")
     ledger.assign_transaction(db, other.id, t.id, Intent.purchase, pot.id)
     txn(db, w, day=2)

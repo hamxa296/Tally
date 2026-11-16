@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import get_db
 from app.main import app
-from app.models import AccountKind, Direction, Intent, JournalEntry, LimitPeriod
+from app.models import PotKind, AccountKind, Direction, Intent, JournalEntry, LimitPeriod
 from app.security import ip_limiter, login_limiter
 from app.services import budget, ledger
 from app.services.ledger import InvalidOperation
@@ -21,6 +21,9 @@ def w(db):
     acct = ledger.create_account(db, u.id, "Meezan", AccountKind.bank, 5_000_000)
     mess = ledger.create_pot(db, u.id, "Mess")
     treats = ledger.create_pot(db, u.id, "Treats")
+    unalloc_ = ledger.system_pot(db, u.id, PotKind.unallocated)
+    for p in (mess, treats):  # pots need money to pay for things (REQ-LED-17)
+        ledger.reallocate(db, u.id, unalloc_.id, p.id, 2_000_000)
     return type("W", (), dict(u=u, acct=acct, mess=mess, treats=treats))
 
 
