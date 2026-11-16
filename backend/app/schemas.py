@@ -173,6 +173,27 @@ class TransactionIn(_Positive):
     operation_id: str | None = Field(default=None, max_length=64)
 
 
+class SplitPartIn(BaseModel):
+    amount: str
+    intent: Intent
+    pot_id: int
+    loan_id: int | None = None
+
+
+class SplitIn(BaseModel):
+    parts: list[SplitPartIn] = Field(min_length=2, max_length=12)
+    operation_id: str | None = Field(default=None, max_length=64)
+
+
+class SplitPartOut(BaseModel):
+    id: int
+    amount: str
+    intent: Intent | None
+    pot_id: int | None
+    loan_id: int | None = None
+    loan_person: str | None = None
+
+
 class TransactionOut(BaseModel):
     id: int
     account_id: int
@@ -191,6 +212,7 @@ class TransactionOut(BaseModel):
     rule_id: int | None = None
     pot_move_pending: bool = False
     auto_sorted: bool = False
+    parts: list[SplitPartOut] = []   # filled when the payment was split into parts (REQ-REV-06)
 
 
 class TransactionCreated(BaseModel):
