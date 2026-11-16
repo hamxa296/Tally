@@ -89,7 +89,7 @@ children.push(
     ['1.4', '15 November 2026', 'Revised SC-06: a transfer between own accounts must have both sides before it is accepted, after live use showed a one-sided transfer leaving an account short.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.5', '15 November 2026', 'Added SC-08 (how suggestions are used, daily safe-to-spend amount, quick cash entry) from interviews INT-01 to INT-05.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.6', '16 November 2026', 'Added SC-09 (splitting one payment into parts, each with its own pot or loan).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
-    ['1.7', '16 November 2026', 'Added SC-10 (people, accounts for parts, money to move, guards) and SC-11 (loans kept in step between linked users).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.7', '16 November 2026', 'Added SC-10 (people, accounts for parts, money to move, guards) and SC-11 (loans kept in step between linked users) and SC-12 (settle up in one payment).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
   ]),
 );
 
@@ -136,6 +136,7 @@ children.push(
     ['SC-08', 'Suggestion modes, daily safe-to-spend amount, quick cash entry', 'Scope 4.2 (F1, F3, F7); SRS 4.2, 4.5, 4.9', '15 Nov 2026', 'Proposed'],
     ['SC-09', 'Split one payment into parts; one repayment for several loans', 'Scope 4.2 (F1, F4, F10); SRS 4.6', '16 Nov 2026', 'Proposed'],
     ['SC-10', 'People with netted loans; account for every pot and part; money to move; guards', 'Scope 4.2 (F1, F10); SRS 4.2, 4.6, 4.12', '16 Nov 2026', 'Proposed'],
+    ['SC-12', 'Settle up with a person in one payment', 'SRS 4.12 (REQ-LON-14)', '16 Nov 2026', 'Approved and implemented (16 Nov 2026)'],
     ['SC-11', 'Loans kept in step between two linked Tally users', 'Scope 4.2 (F10, new); SRS 4.15', '16 Nov 2026', 'Approved and implemented (16 Nov 2026)'],
   ]),
 );
@@ -315,6 +316,17 @@ children.push(
     ['Cost impact', 'PKR 0.'],
     ['Risks', 'More screens to learn. Mitigation: the single-account case sets everything automatically.'],
   ]),
+  h2('SC-12: Settle Up With a Person in One Payment'),
+  crTable([
+    ['Requested by', 'Team member, from live use (16 November 2026)'],
+    ['Date', '16 November 2026'],
+    ['Status', 'Approved and implemented, 16 November 2026.'],
+    ['Description', 'Paying the net amount owed to a person (for example PKR 100 when owing PKR 170 and being owed PKR 70) now settles every open loan with them in one step. Review suggests this first when the amount matches the net, and a single loan second (SRS REQ-LON-14).'],
+    ['Rationale', 'Tally suggested the PKR 100 was part of the PKR 170 loan, leaving both loans open although the user had squared up.'],
+    ['Effort impact', 'About 2 to 3 person-hours.'],
+    ['Cost impact', 'PKR 0.'],
+    ['Risks', 'Settling the wrong person. Mitigation: it needs the exact net and the user\'s OK, and undoing the sort reopens the loans.'],
+  ]),
   h2('SC-11: Loans Kept in Step Between Users'),
   crTable([
     ['Requested by', 'Team member (16 November 2026)'],
@@ -334,7 +346,7 @@ children.push(
   h1('4. Cumulative Impact Assessment'),
   table([2600, 2200, 2200, W - 7000], [
     ['Resource', 'Baseline', 'Proposed Changes', 'Position'],
-    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7\nSC-10: 10 to 14\nSC-11: 14 to 18', '80 to 108 hours against a 20-hour contingency'],
+    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7\nSC-10: 10 to 14\nSC-11: 14 to 18\nSC-12: 2 to 3', '82 to 111 hours against a 20-hour contingency'],
     ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; SC-07 uses free tiers; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
     ['Feature freeze', 'End of Week 4', 'No change', 'Unchanged'],
   ]),

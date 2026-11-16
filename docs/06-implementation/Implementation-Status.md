@@ -4,13 +4,14 @@ As of 16 November 2026. Maps every SRS v1.9 feature (Section 4) to what is built
 SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
 
 **Tests:**
-- 503 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
+- 505 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
 - 8 frontend unit tests.
-- 20 end-to-end browser flows, each run on a phone and a desktop viewport (40 runs).
+- 21 end-to-end browser flows, each run on a phone and a desktop viewport (42 runs).
 - Guided tour for new users (NFR-QUA-08): `frontend/src/components/Tour.tsx`, 20 stops across every screen, shown once and replayable from Settings; e2e: tour.
 - From interviews INT-01 to INT-05 (SC-08): suggestion modes with opt-in automatic sorting (REQ-SUG-09, `services/autosort.py`), daily safe-to-spend amount (REQ-AFF-05, `lib/allowance.ts`), quick cash entry (REQ-LED-13, `components/QuickCash.tsx`).
 - Split payments (SC-09): one payment divided into parts, each with its own pot or loan (REQ-REV-06 to -08, `services/splits.py`, `components/Split.tsx`); one repayment can cover several loans.
 - People, money to move and account-per-pot (SC-10): one stable person per name with netted loans and labels (REQ-LON-11 to -13, `services/loans.py`, `pages/Loans.tsx`); every pot has a home account and money in the wrong account becomes an "I've moved it" reminder (REQ-LED-14 to -16, `services/moves.py`, `components/Moves.tsx`); "Keep in account for now", "Not in a pot yet" naming, and Reversal only with an original (REQ-REV-09 to -11).
+- Settle up in one payment (SC-12): paying the net owed to a person clears every open loan with them; Review suggests it first when the amount matches the net (REQ-LON-14, `loans.settle_plan`, `suggest.loan_repayment_guess`, `components/LoanSort.tsx`).
 - Loans kept in step between linked users (SC-11): link a person once by link or QR code; after that every loan and repayment either side records appears on the other, marked To review on the Loans page (confirm, propose an amount, or remove); edits, deletes and unlinking reach the other side (REQ-P2P-01 to -06; `services/peers.py`, `pages/PairLink.tsx`, `pages/Loans.tsx`).
 - CI also checks that the database migrations match the models.
 

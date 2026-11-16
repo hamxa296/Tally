@@ -222,6 +222,7 @@ module.exports.features = [
       ['The user shall keep a list of people. A loan shall be attached to one person, chosen from the list; typing a name shall offer the existing people first, and a new person shall be created only when the user confirms that no existing one is meant, so the same friend is never entered twice. A person has a stable identifier, and renaming a person changes it on all their loans. Two people may be merged.', 'SCL SC-10; user feedback 16 Nov 2026'],
       ['The Loans page shall group loans by person. Each person shall show one net figure (what they owe the user minus what the user owes them), with both amounts underneath, and shall open to the individual loans. Each loan shall show its label, its date, what was paid and what is left.', 'SCL SC-10'],
       ['A loan and each repayment shall carry an optional label (for example "burger at Tuck") and a date.', 'SCL SC-10'],
+      ['A payment to or from a person the user has several open loans with shall be able to settle up with that person: it clears every open loan with them in one step, and is allowed only when the amount equals the net (for example paying PKR 100 when the user owes PKR 170 and is owed PKR 70). When the amount matches that net, the system shall suggest settling up first, ahead of any single loan the amount fits. Undoing the sort reopens the loans.', 'SCL SC-12'],
     ],
   },
   {
