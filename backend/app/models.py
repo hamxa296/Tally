@@ -392,6 +392,9 @@ class Person(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(120))
     name_key: Mapped[str] = mapped_column(String(120))
+    # Paired with the other person's own Tally (REQ-P2P-01): their Person row for this user.
+    peer_person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
+    pair_token: Mapped[str | None] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -415,6 +418,12 @@ class Loan(Base):
     # (REQ-LON-09). Loans from before Tally have none.
     transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"),
                                                        unique=True)
+    # Shared with a paired person (REQ-P2P-02..05): their copy, and what this side still has to look at.
+    peer_loan_id: Mapped[int | None] = mapped_column(ForeignKey("loans.id", ondelete="SET NULL"))
+    shared: Mapped[bool] = mapped_column(Boolean, default=False)
+    review: Mapped[str | None] = mapped_column(String(12))        # confirm | waiting | proposal | notice
+    review_note: Mapped[str | None] = mapped_column(String(300))
+    proposed_amount: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     payments: Mapped[list["LoanPayment"]] = relationship(back_populates="loan", cascade="all, delete-orphan",
                                                          order_by="LoanPayment.paid_at")
@@ -431,5 +440,9 @@ class LoanPayment(Base):
     transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"),
                                                        unique=True)
     note: Mapped[str | None] = mapped_column(String(300))   # a label for this repayment (REQ-LON-13)
+    peer_payment_id: Mapped[int | None] = mapped_column(ForeignKey("loan_payments.id", ondelete="SET NULL"))
+    shared: Mapped[bool] = mapped_column(Boolean, default=False)
+    review: Mapped[str | None] = mapped_column(String(12))        # confirm | waiting | proposal
+    proposed_amount: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     loan: Mapped["Loan"] = relationship(back_populates="payments")

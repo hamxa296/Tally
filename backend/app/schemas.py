@@ -533,6 +533,8 @@ class LoanPaymentOut(BaseModel):
     paid_at: UTCDateTime
     transaction_id: int | None
     note: str | None = None
+    review: str | None = None             # confirm | waiting | proposal (REQ-P2P-04)
+    proposed_amount: str | None = None
 
 
 class RegisteredLoanOut(BaseModel):
@@ -551,6 +553,10 @@ class RegisteredLoanOut(BaseModel):
     pot_name: str | None
     note: str | None
     transaction_id: int | None = None
+    linked: bool = False                  # kept in step with the other person's Tally (REQ-P2P-02)
+    review: str | None = None             # confirm | waiting | proposal | notice
+    review_note: str | None = None
+    proposed_amount: str | None = None
     payments: list[LoanPaymentOut]
 
 
@@ -571,6 +577,7 @@ class PersonOut(BaseModel):
     i_owe: str       # open loans in this person's favour
     owed_to_me: str  # open loans in the user's favour
     net: str         # owed_to_me - i_owe: positive means they owe the user
+    linked: bool = False  # paired with this person's own Tally (REQ-P2P-01)
 
 
 class PersonPatch(BaseModel):
@@ -610,3 +617,37 @@ class AdoptLoansOut(BaseModel):
 
 class TransferSortIn(BaseModel):
     other_account_id: int | None = Field(default=None, description="The account the money went to or came from")
+
+
+# ---------------------------------------------------------------- loans kept in step between users (REQ-P2P-01..06)
+class LoanReviewIn(BaseModel):
+    action: str                      # confirm | propose | remove | accept | keep | ok
+    amount: str | None = None
+    payment_id: int | None = None
+
+    @field_validator("amount")
+    @classmethod
+    def _amt(cls, v):
+        if v is not None and to_paisa(v) <= 0:
+            raise ValueError("amount must be positive")
+        return v
+
+
+class InviteOut(BaseModel):
+    token: str
+
+
+class PairPerson(BaseModel):
+    id: int
+    name: str
+
+
+class PairPreview(BaseModel):
+    owner_name: str
+    own: bool
+    suggested_person_id: int | None
+    people: list[PairPerson]
+
+
+class PairIn(BaseModel):
+    person_id: int | None = None
