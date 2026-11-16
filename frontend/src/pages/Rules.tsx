@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import type { Account, Intent, Pot, Rule, RuleInput } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { parseAmount, pkr } from '../lib/money';
-import { INTENT_LABEL, potColor } from '../lib/pots';
+import { INTENT_LABEL, potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 
 const SOURCES: Record<string, string> = { email: 'Bank alert emails', 'email:meezan': 'Meezan alerts', 'email:nayapay': 'NayaPay alerts', 'email:askari': 'Askari alerts', csv: 'CSV imports', manual: 'Added by hand' };
@@ -92,7 +92,7 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
         {!noPot && (
           <div className="chips">{choices.map((p) => (
             <button key={p.id} className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
-              <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{p.name}
+              <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
             </button>))}
           </div>
         )}

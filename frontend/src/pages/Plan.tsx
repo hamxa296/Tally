@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import type { Commitment, Limit, LimitPeriod, Pot } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
-import { potColor } from '../lib/pots';
+import { potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 
 const TZ = 'Asia/Karachi';
@@ -97,7 +97,7 @@ function CommitmentSheet({ pots, c, onClose }: { pots: Pot[]; c?: Commitment; on
         <label className="field">Paid from
           <select className="input" value={pot} onChange={(e) => setPot(e.target.value)}>
             <option value="">No pot</option>
-            {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {choices.map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
           </select>
         </label>
         <ErrorNote error={error} />
@@ -141,7 +141,7 @@ export default function Plan() {
                       <b>{c.name}</b>
                       <div className="sub row" style={{ gap: 6 }}>
                         {p && <span className="swatch" style={{ background: potColor(p, pots.data) }} />}
-                        <span style={overdue ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>{dueLabel(c.due_date)}</span>{p ? ` · ${p.name}` : ''}
+                        <span style={overdue ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>{dueLabel(c.due_date)}</span>{p ? ` · ${potLabel(p)}` : ''}
                       </div>
                     </button>
                     <span className="amt">{pkr(c.amount)}</span>
@@ -166,7 +166,7 @@ export default function Plan() {
                 const ls = perPot.filter((l) => l.pot_id === p.id);
                 return (
                   <button key={p.id} className="item" style={{ padding: '12px 0', display: 'block' }} onClick={() => setSheet({ limit: p })}>
-                    <div className="row" style={{ marginBottom: ls.length ? 8 : 0 }}><span className="swatch" style={{ background: potColor(p, pots.data) }} /><b className="grow">{p.name}</b>{!ls.length && <span className="small muted">Set limit</span>}</div>
+                    <div className="row" style={{ marginBottom: ls.length ? 8 : 0 }}><span className="swatch" style={{ background: potColor(p, pots.data) }} /><b className="grow">{potLabel(p)}</b>{!ls.length && <span className="small muted">Set limit</span>}</div>
                     <div className="stack" style={{ gap: 8 }}>{ls.map((l) => <LimitBar key={l.id} l={l} />)}</div>
                   </button>
                 );

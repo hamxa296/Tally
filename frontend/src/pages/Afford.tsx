@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import type { SpendPreview } from '../api/types';
 import { useLoad } from '../lib/data';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
-import { potColor } from '../lib/pots';
+import { potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Skeleton } from '../components/ui';
 import { dueLabel, LimitBar } from './Plan';
 
@@ -44,7 +44,7 @@ export default function Afford() {
             <div className="chips">
               {choices.map((p) => (
                 <button key={p.id} className={`chip${selected === p.id ? ' on' : ''}`} onClick={() => { setPot(p.id); setRes(null); }}>
-                  <span className="swatch" style={{ background: selected === p.id ? '#fff' : potColor(p, pots.data) }} />{p.name} · {pkr(p.balance)}
+                  <span className="swatch" style={{ background: selected === p.id ? '#fff' : potColor(p, pots.data) }} />{potLabel(p)} · {pkr(p.balance)}
                 </button>
               ))}
             </div>

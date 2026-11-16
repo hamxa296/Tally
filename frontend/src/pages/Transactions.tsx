@@ -6,7 +6,7 @@ import type { Account, Intent, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel, monthKey, monthName, thisMonth, time } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
-import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
+import { INTENT_LABEL, potColor, sourceLabel, potLabel } from '../lib/pots';
 import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { OtherAccountField } from '../components/TransferSide';
 import { SplitSheet } from '../components/Split';
@@ -23,7 +23,7 @@ function PotTag({ t, pots }: { t: Transaction; pots: Pot[] }) {
   const viaRule = t.rule_id ? <Wand2 size={12} aria-label="by rule" style={{ color: 'var(--muted)' }} />
     : t.auto_sorted ? <Sparkles size={12} aria-label="sorted by Tally" style={{ color: 'var(--muted)' }} /> : null;
   const p = pots.find((x) => x.id === t.pot_id);
-  return p ? <span className="row small" style={{ gap: 7, display: 'inline-flex' }}><span className="swatch" style={{ background: potColor(p, pots) }} />{p.name}{viaRule}</span> : null;
+  return p ? <span className="row small" style={{ gap: 7, display: 'inline-flex' }}><span className="swatch" style={{ background: potColor(p, pots) }} />{potLabel(p)}{viaRule}</span> : null;
 }
 
 function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; accounts: Account[]; onClose: () => void }) {
@@ -66,7 +66,7 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
             <div className="small muted" style={{ marginBottom: 6 }}>Pot</div>
             <div className="chips">{choices.map((p) => (
               <button key={p.id} className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
-                <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{p.name}
+                <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
               </button>))}
             </div>
           </div>
@@ -165,7 +165,7 @@ export default function Transactions() {
         <select className="input" style={{ height: 40, width: 'auto' }} value={pot} onChange={(e) => setPot(e.target.value)} aria-label="Pot">
           <option value="all">All pots</option>
           <option value="review">Needs review</option>
-          {pots.data?.filter((p) => p.kind !== 'pending').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {pots.data?.filter((p) => p.kind !== 'pending').map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
         </select>
         <select className="input" style={{ height: 40, width: 'auto' }} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
           {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
