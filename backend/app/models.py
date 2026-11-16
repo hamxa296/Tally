@@ -442,6 +442,10 @@ class LoanPayment(Base):
     note: Mapped[str | None] = mapped_column(String(300))   # a label for this repayment (REQ-LON-13)
     # One payment that settled everything with a person pays off several loans at once (REQ-LON-14).
     settlement_txn_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"), index=True)
+    # Shared by every payment of one settle-up, on both linked sides, with the money that actually moved
+    # (paisa; negative = paid out by this side), so the other side sees one settlement, not several repayments.
+    settlement_group: Mapped[str | None] = mapped_column(String(40), index=True)
+    settlement_cash: Mapped[int | None] = mapped_column(BigInteger)
     peer_payment_id: Mapped[int | None] = mapped_column(ForeignKey("loan_payments.id", ondelete="SET NULL"))
     shared: Mapped[bool] = mapped_column(Boolean, default=False)
     review: Mapped[str | None] = mapped_column(String(12))        # confirm | waiting | proposal

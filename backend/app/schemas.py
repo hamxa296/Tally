@@ -537,6 +537,8 @@ class LoanPaymentOut(BaseModel):
     note: str | None = None
     review: str | None = None             # confirm | waiting | proposal (REQ-P2P-04)
     proposed_amount: str | None = None
+    settlement_group: str | None = None   # payments of one settle-up share this (REQ-LON-14)
+    settlement_cash: str | None = None    # money that actually moved; negative = paid out by this user
 
 
 class RegisteredLoanOut(BaseModel):

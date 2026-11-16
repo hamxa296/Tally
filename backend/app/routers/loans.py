@@ -31,7 +31,9 @@ def loan_out(v: loans.LoanView) -> RegisteredLoanOut:
         review_note=x.review_note, proposed_amount=to_pkr(x.proposed_amount) if x.proposed_amount else None,
         payments=[LoanPaymentOut(id=p.id, amount=to_pkr(p.amount), paid_at=p.paid_at, transaction_id=p.transaction_id,
                                  note=p.note, review=p.review,
-                                 proposed_amount=to_pkr(p.proposed_amount) if p.proposed_amount else None)
+                                 proposed_amount=to_pkr(p.proposed_amount) if p.proposed_amount else None,
+                                 settlement_group=p.settlement_group,
+                                 settlement_cash=to_pkr(p.settlement_cash) if p.settlement_cash is not None else None)
                   for p in x.payments])
 
 

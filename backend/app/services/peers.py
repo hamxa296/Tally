@@ -133,7 +133,9 @@ def _notice(loan: Loan, text: str) -> None:
 
 
 def _mirror_payment(db: Session, p: LoanPayment, onto: Loan, review: str | None) -> None:
-    copy = LoanPayment(amount=p.amount, paid_at=p.paid_at, note=p.note, shared=True, review=review)
+    copy = LoanPayment(amount=p.amount, paid_at=p.paid_at, note=p.note, shared=True, review=review,
+                       settlement_group=p.settlement_group,
+                       settlement_cash=-p.settlement_cash if p.settlement_cash is not None else None)
     onto.payments.append(copy)
     db.flush()
     copy.peer_payment_id, p.peer_payment_id, p.shared = p.id, copy.id, True
