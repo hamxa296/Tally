@@ -367,6 +367,34 @@ class LoanDirection(str, enum.Enum):
     lent = "lent"           # they owe me
 
 
+class AccountMove(Base):
+    """Money that sits in one account but belongs, by the pot it was sorted into, in another (REQ-LED-15).
+
+    A reminder, not a ledger entry: nothing changes in the books until the user says they moved it, and
+    then Tally trusts them and records the transfer on both accounts."""
+    __tablename__ = "account_moves"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    from_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    to_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    amount: Mapped[int] = mapped_column(BigInteger)  # paisa
+    txn_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Person(Base):
+    """Someone the user has loans with (REQ-LON-11). One row per friend, so the same name is never entered
+    twice: the key is the name lower-cased with spaces collapsed."""
+    __tablename__ = "people"
+    __table_args__ = (UniqueConstraint("user_id", "name_key", name="uq_person_name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    name_key: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Loan(Base):
     """A loan the user registers directly (REQ-LON-04): who, how much, which way, and optionally the pot
     the money sits in (borrowed) or came out of (lent). Outstanding = principal - payments; never stored."""
@@ -376,6 +404,7 @@ class Loan(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     direction: Mapped[LoanDirection] = mapped_column(Enum(LoanDirection))
     person: Mapped[str] = mapped_column(String(120))
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"), index=True)
     counterparty_id: Mapped[int | None] = mapped_column(ForeignKey("counterparties.id", ondelete="SET NULL"))
     principal: Mapped[int] = mapped_column(BigInteger)  # paisa
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -401,5 +430,6 @@ class LoanPayment(Base):
     paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"),
                                                        unique=True)
+    note: Mapped[str | None] = mapped_column(String(300))   # a label for this repayment (REQ-LON-13)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     loan: Mapped["Loan"] = relationship(back_populates="payments")

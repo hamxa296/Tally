@@ -178,6 +178,7 @@ class SplitPartIn(BaseModel):
     intent: Intent
     pot_id: int
     loan_id: int | None = None
+    account_id: int | None = None   # the account this part belongs in; required when it can't be worked out
 
 
 class SplitIn(BaseModel):
@@ -192,6 +193,7 @@ class SplitPartOut(BaseModel):
     pot_id: int | None
     loan_id: int | None = None
     loan_person: str | None = None
+    account_id: int | None = None
 
 
 class TransactionOut(BaseModel):
@@ -223,6 +225,7 @@ class TransactionCreated(BaseModel):
 class AssignIn(BaseModel):
     intent: Intent
     pot_id: int | None = None
+    account_id: int | None = None   # "Keep in <account> for now": where the money belongs (REQ-REV-10)
     operation_id: str | None = Field(default=None, max_length=64)
 
 
@@ -521,6 +524,7 @@ class LoanPaymentIn(BaseModel):
     amount: str | None = None
     paid_at: datetime | None = None
     transaction_id: int | None = None
+    note: str | None = Field(default=None, max_length=300)
 
 
 class LoanPaymentOut(BaseModel):
@@ -528,12 +532,14 @@ class LoanPaymentOut(BaseModel):
     amount: str
     paid_at: UTCDateTime
     transaction_id: int | None
+    note: str | None = None
 
 
 class RegisteredLoanOut(BaseModel):
     id: int
     direction: LoanDirection
     person: str
+    person_id: int | None = None
     counterparty_id: int | None
     amount: str
     paid: str
@@ -546,6 +552,33 @@ class RegisteredLoanOut(BaseModel):
     note: str | None
     transaction_id: int | None = None
     payments: list[LoanPaymentOut]
+
+
+class MoveOut(BaseModel):
+    id: int
+    from_account_id: int
+    from_account: str
+    to_account_id: int
+    to_account: str
+    amount: str
+    created_at: UTCDateTime
+
+
+class PersonOut(BaseModel):
+    id: int
+    name: str
+    loans: int
+    i_owe: str       # open loans in this person's favour
+    owed_to_me: str  # open loans in the user's favour
+    net: str         # owed_to_me - i_owe: positive means they owe the user
+
+
+class PersonPatch(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class PersonMerge(BaseModel):
+    into_id: int
 
 
 class LoanSummaryOut(BaseModel):
