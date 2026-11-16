@@ -1,6 +1,6 @@
 import type {
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
-  SpendPreview, Summary, Transaction, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
+  SpendPreview, Summary, Transaction, SplitPartIn, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
@@ -94,6 +94,8 @@ export const api = {
     request<Transaction>('POST', `/transactions/${id}/assign`, { intent, pot_id, operation_id: opId() }),
   reassign: (id: number, intent: Intent, pot_id: number | null) =>
     request<Transaction>('POST', `/transactions/${id}/reassign`, { intent, pot_id, operation_id: opId() }),
+  splitTransaction: (id: number, parts: SplitPartIn[]) =>
+    request<Transaction>('POST', `/transactions/${id}/split`, { parts, operation_id: opId() }),
   unassign: (id: number) => request<Transaction>('POST', `/transactions/${id}/unassign`),
 
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),

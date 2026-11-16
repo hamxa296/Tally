@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Sparkles, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Scissors, Sparkles, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useSession } from '../lib/session';
 import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
@@ -13,6 +13,7 @@ import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
 import { MissingSideCard, OtherAccountField } from '../components/TransferSide';
 import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
+import { SplitSheet } from '../components/Split';
 
 const OUT_INTENTS: Intent[] = ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'];
 const IN_INTENTS: Intent[] = ['income', 'own_transfer', 'loan_repayment', 'reversal', 'other'];
@@ -38,6 +39,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   const [pot, setPot] = useState<number | null>(sug?.pot_id ?? null);
   const following = !!sug && intent === sug.intent && pot === sug.pot_id;
   const [busy, setBusy] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [error, setError] = useState<unknown>();
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const needsPot = !NO_POT.has(intent);
@@ -152,6 +154,12 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           </button>
         )}
       </div>
+      {!isTransfer && intent !== 'reversal' && (
+        <button type="button" className="btn soft block" disabled={busy} onClick={() => setSplitting(true)}>
+          <Scissors size={16} /> Split between pots or loans
+        </button>
+      )}
+      {splitting && <SplitSheet t={t} pots={pots} onClose={() => setSplitting(false)} />}
     </article>
   );
 }

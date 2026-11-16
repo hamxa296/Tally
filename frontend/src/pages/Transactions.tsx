@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { ArrowLeftRight, Download, Mail, Plus, Search, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Download, Mail, Plus, Scissors, Search, Sparkles, Wand2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Account, Intent, Pot, Transaction } from '../api/types';
@@ -9,6 +9,7 @@ import { pkr, toPaisa } from '../lib/money';
 import { INTENT_LABEL, potColor, sourceLabel } from '../lib/pots';
 import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { OtherAccountField } from '../components/TransferSide';
+import { SplitSheet } from '../components/Split';
 import { Avatar, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 import { AddTransactionSheet } from '../components/forms';
 import { acctName } from './Review';
@@ -18,6 +19,7 @@ function PotTag({ t, pots }: { t: Transaction; pots: Pot[] }) {
   if (t.status === 'pending') return <span className="pill warn">Needs review</span>;
   if (t.intent === 'own_transfer') return <span className="pill"><ArrowLeftRight size={12} /> Own transfer</span>;
   if (t.intent === 'reversal') return <span className="pill">Reversal</span>;
+  if (t.parts?.length) return <span className="pill"><Scissors size={12} /> Split in {t.parts.length}</span>;
   const viaRule = t.rule_id ? <Wand2 size={12} aria-label="by rule" style={{ color: 'var(--muted)' }} />
     : t.auto_sorted ? <Sparkles size={12} aria-label="sorted by Tally" style={{ color: 'var(--muted)' }} /> : null;
   const p = pots.find((x) => x.id === t.pot_id);
@@ -31,6 +33,7 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
   const [intent, setIntent] = useState<Intent>(t.intent ?? (out ? 'purchase' : 'income'));
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const noPot = intent === 'own_transfer' || intent === 'reversal';
   const isLoan = intent === 'loan_given' || intent === 'loan_repayment';
@@ -73,6 +76,23 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
           () => (isTransfer ? api.sortAsTransfer(t.id, otherAcct) : isLoan ? sortLoan(t, loan, pot!) : (t.status === 'pending' ? api.assign : api.reassign)(t.id, intent, noPot ? null : pot)), isLoan ? 'Loan recorded' : 'Saved')}>
           {t.status === 'pending' ? 'Sort it' : 'Save changes'}
         </button>
+        {t.parts && t.parts.length > 0 && (
+          <div className="card pad stack" style={{ gap: 6 }} aria-label="Parts of this split">
+            <div className="small muted">Split into {t.parts.length} parts</div>
+            {t.parts.map((p) => (
+              <div key={p.id} className="row small" style={{ justifyContent: 'space-between' }}>
+                <span>{p.loan_person ? `Loan: ${p.loan_person}` : INTENT_LABEL[p.intent ?? 'other']} → {pots.find((x) => x.id === p.pot_id)?.name ?? 'pot'}</span>
+                <b>{pkr(p.amount)}</b>
+              </div>
+            ))}
+          </div>
+        )}
+        {!(isTransfer || intent === 'own_transfer' || intent === 'reversal') && (
+          <button type="button" className="btn soft block" disabled={busy} onClick={() => setSplitting(true)}>
+            <Scissors size={16} /> {t.parts?.length ? 'Change the split' : 'Split between pots or loans'}
+          </button>
+        )}
+        {splitting && <SplitSheet t={t} pots={pots} onClose={() => { setSplitting(false); onClose(); }} />}
         {t.status === 'assigned' && (
           <button className="btn block" disabled={busy} onClick={() => act(() => api.unassign(t.id), 'Moved back to Review')}>Send back to Review</button>
         )}

@@ -12,8 +12,10 @@ export interface Transaction {
   id: number; account_id: number; amount: string; direction: Direction; occurred_at: string;
   counterparty: string | null; source: string; status: 'pending' | 'assigned'; intent: Intent | null;
   pot_id: number | null; fee: string; category: string | null; counterparty_id: number | null; related_txn_id: number | null;
-  rule_id?: number | null; pot_move_pending?: boolean; auto_sorted?: boolean;
+  rule_id?: number | null; pot_move_pending?: boolean; auto_sorted?: boolean; parts?: SplitPart[];
 }
+export interface SplitPart { id: number; amount: string; intent: Intent | null; pot_id: number | null; loan_id: number | null; loan_person: string | null }
+export interface SplitPartIn { amount: string; intent: Intent; pot_id: number; loan_id?: number | null }
 export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string }
 export type LimitPeriod = 'day' | 'month';
 export interface Limit { id: number; pot_id: number | null; period: LimitPeriod; limit: string; spent: string; ratio: number; level: 'ok' | 'warn' | 'over' }
