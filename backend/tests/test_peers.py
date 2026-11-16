@@ -153,6 +153,11 @@ def test_settling_up_closes_both_loans_and_the_other_side_is_asked(client):
     theirs = _loans(client, b)
     assert all(l["settled"] for l in theirs) and len(theirs) == 2
     assert all(p["review"] == "confirm" for l in theirs for p in l["payments"])   # Hassan is asked about both
+    pays = [p for l in theirs for p in l["payments"]]
+    assert len({p["settlement_group"] for p in pays}) == 1 and pays[0]["settlement_group"]   # as one settle-up
+    assert {p["settlement_cash"] for p in pays} == {"100.00"}                              # Hassan received 100
+    mine = [p for l in _loans(client, a) for p in l["payments"]]
+    assert {p["settlement_cash"] for p in mine} == {"-100.00"}
     for l in theirs:
         for p in l["payments"]:
             client.post(f"/loans/{l['id']}/review", json={"action": "confirm", "payment_id": p["id"]}, headers=b)

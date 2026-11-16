@@ -30,6 +30,9 @@ def setup(db, user):
     ledger.assign_transaction(db, user.id, t.id, Intent.income, mess.id)
     unalloc = ledger.system_pot(db, user.id, PotKind.unallocated)
     ledger.reallocate(db, user.id, mess.id, muhammad.id, 500_000)
+    # NayaPay gets 10,000 into Food, so spending from Food has money to come from (REQ-LED-17)
+    f, _ = ledger.record_transaction(db, user.id, naya.id, 1_000_000, Direction.credit, T0)
+    ledger.assign_transaction(db, user.id, f.id, Intent.income, food.id)
     return dict(u=user, meezan=meezan, naya=naya, mess=mess, muhammad=muhammad, food=food, unalloc=unalloc)
 
 
@@ -407,6 +410,8 @@ def test_api_loans_only_through_the_loan_route(client):
     h = signup(client)
     a = client.post("/accounts", json={"name": "NayaPay", "kind": "wallet", "opening_balance": "1000"}, headers=h).json()
     pot = client.post("/pots", json={"account_id": first_account(client, h), "name": "Food"}, headers=h).json()
+    un = next(p for p in client.get("/pots", headers=h).json() if p["kind"] == "unallocated")
+    client.post("/reallocations", json={"from_pot": un["id"], "to_pot": pot["id"], "amount": "1000"}, headers=h)
     t = client.post("/transactions", json={"account_id": a["id"], "amount": "500", "direction": "debit",
                                            "occurred_at": "2026-11-14T12:00:00+05:00", "counterparty": "Hassan"},
                     headers=h).json()["transaction"]
@@ -512,11 +517,12 @@ def test_choosing_the_account_links_a_side_already_in_tally_instead_of_adding_on
     s = setup
     out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0)
     inc, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 300_000, Direction.credit, T0 + timedelta(hours=3))
+    before = db.query(type(out)).filter_by(user_id=s["u"].id, account_id=s["naya"].id).count()
     ledger.complete_transfer(db, s["u"].id, out.id, s["naya"].id)
     db.refresh(out)
     assert out.related_txn_id == inc.id
     n = db.query(type(out)).filter_by(user_id=s["u"].id, account_id=s["naya"].id).count()
-    assert n == 1   # nothing added
+    assert n == before   # nothing added
 
 
 def test_late_alert_is_matched_to_the_side_added_by_hand_not_counted_twice(db, setup):
@@ -608,3 +614,25 @@ def test_settling_up_needs_the_exact_net(db, setup):
     back, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 10_000, Direction.credit, T0, counterparty="Sara")
     with pytest.raises(ledger.InvalidOperation, match="other way"):
         loans.sort_as_loan(db, s["u"].id, back.id, action=LoanAction.settle, pot_id=s["food"].id, person_id=a.loan.person_id)
+
+
+# ---------------------------------------------------------------- pots can't pay what they don't hold (REQ-LED-17)
+def test_an_empty_pot_cannot_pay_and_a_failed_resort_changes_nothing(db, setup):
+    s = setup
+    empty = ledger.create_pot(db, s["u"].id, "Empty", account_id=s["naya"].id)
+    t, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 14_000, Direction.debit, T0, counterparty="Hassan")
+    with pytest.raises(ledger.InvalidOperation, match="Empty only has PKR 0, so it can't pay PKR 140"):
+        ledger.assign_transaction(db, s["u"].id, t.id, Intent.purchase, empty.id)
+    with pytest.raises(ledger.InvalidOperation, match="Empty only has PKR 0"):
+        loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.lend, pot_id=empty.id)
+    ledger.assign_transaction(db, s["u"].id, t.id, Intent.purchase, s["food"].id)
+    for attempt in (lambda: ledger.reassign_transaction(db, s["u"].id, t.id, Intent.purchase, empty.id),
+                    lambda: loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.lend, pot_id=empty.id)):
+        with pytest.raises(ledger.InvalidOperation):
+            attempt()
+        db.refresh(t)
+        assert t.status == TxnStatus.assigned and t.pot_id == s["food"].id      # still sorted where it was
+    # re-sorting within the same pot uses the money the payment already took
+    ledger.reallocate(db, s["u"].id, s["food"].id, s["unalloc"].id, ledger.balances(db, s["u"].id).pots[s["food"].id])
+    loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.lend, pot_id=s["food"].id)
+    ledger.check_invariant(db, s["u"].id)
