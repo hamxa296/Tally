@@ -1,4 +1,5 @@
 """API-level tests: auth, per-user isolation, imports, protected pots, previews (SRS 4.1, 4.4, 4.8, 4.9)."""
+from tests.conftest import first_account
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
@@ -39,8 +40,8 @@ def setup_workspace(client, h):
     n = client.post("/accounts", json={"name": "NayaPay", "kind": "wallet", "opening_balance": "5000.50",
                                        "identifier": "9876"}, headers=h).json()
     pots = {p["name"]: p for p in client.get("/pots", headers=h).json()}
-    savings = client.post("/pots", json={"name": "Savings", "protected": True}, headers=h).json()
-    everyday = client.post("/pots", json={"name": "Everyday"}, headers=h).json()
+    savings = client.post("/pots", json={"account_id": first_account(client, h), "name": "Savings", "protected": True}, headers=h).json()
+    everyday = client.post("/pots", json={"account_id": first_account(client, h), "name": "Everyday"}, headers=h).json()
     client.post("/reallocations", json={"from_pot": pots["Unallocated"]["id"], "to_pot": savings["id"],
                                         "amount": "20000"}, headers=h)
     client.post("/reallocations", json={"from_pot": pots["Unallocated"]["id"], "to_pot": everyday["id"],
@@ -151,7 +152,7 @@ def test_bad_csv_header(client):
 def test_assign_then_reassign_and_preview(client):
     h = signup(client)
     a, _, _, everyday = setup_workspace(client, h)
-    other = client.post("/pots", json={"name": "Clothing"}, headers=h).json()
+    other = client.post("/pots", json={"account_id": first_account(client, h), "name": "Clothing"}, headers=h).json()
     t = client.post("/transactions", json={"account_id": a["id"], "amount": "250", "direction": "debit",
                                            "occurred_at": "2026-11-12T10:00:00"}, headers=h).json()["transaction"]
     assert client.post(f"/transactions/{t['id']}/assign", json={"intent": "purchase", "pot_id": everyday["id"]},
@@ -190,7 +191,7 @@ def test_api_sort_mode_and_income_day(client):
     me = client.patch("/auth/me", json={"sort_mode": "off", "income_day": 5}, headers=h).json()
     assert me["sort_mode"] == "off" and me["income_day"] == 5
     a = client.post("/accounts", json={"name": "Cash", "kind": "cash", "opening_balance": "5000"}, headers=h).json()
-    p = client.post("/pots", json={"name": "Food"}, headers=h).json()
+    p = client.post("/pots", json={"account_id": first_account(client, h), "name": "Food"}, headers=h).json()
     for d in ("01", "02", "03"):
         t = client.post("/transactions", json={"account_id": a["id"], "amount": "100", "direction": "debit",
                                                "occurred_at": f"2026-11-{d}T10:00:00Z", "counterparty": "Canteen"}, headers=h).json()["transaction"]
@@ -222,3 +223,43 @@ def test_api_split_payment(client):
     assert client.post(f"/transactions/{rows[0]['parts'][0]['id']}/unassign", headers=h).status_code == 400
     assert client.post(f"/transactions/{t['id']}/unassign", headers=h).status_code == 200
     assert client.get("/transactions", headers=h).json()[0]["parts"] == []
+
+
+def test_api_people_net_and_labels(client):
+    h = signup(client)
+    new = lambda who, direction, amt: client.post("/loans", json={"direction": direction, "person": who, "amount": amt,
+                                                                   "note": "burger at Tuck"}, headers=h).json()
+    new("Hassan", "lent", "5000"); new("hassan", "borrowed", "1000"); new("Ali", "borrowed", "300")
+    people = {p["name"]: p for p in client.get("/people", headers=h).json()}
+    assert set(people) == {"Hassan", "Ali"}                      # typed twice, still one Hassan
+    assert people["Hassan"]["net"] == "4000.00" and people["Hassan"]["loans"] == 2
+    assert people["Ali"]["net"] == "-300.00"
+    loan = client.get("/loans", headers=h).json()["loans"][0]
+    r = client.post(f"/loans/{loan['id']}/payments", json={"amount": "100", "note": "lunch"}, headers=h)
+    assert r.status_code == 201 and r.json()["payments"][0]["note"] == "lunch"
+    r = client.patch(f"/people/{people['Ali']['id']}", json={"name": "Ali K"}, headers=h)
+    assert r.status_code == 200 and r.json()["name"] == "Ali K"
+    r = client.post(f"/people/{people['Ali']['id']}/merge", json={"into_id": people["Hassan"]["id"]}, headers=h)
+    assert r.status_code == 200 and r.json()["loans"] == 3
+
+
+def test_api_cannot_move_more_than_a_pot_holds_and_reversal_needs_an_original(client):
+    h = signup(client)
+    a, n, savings, everyday = setup_workspace(client, h)
+    r = client.post("/reallocations", json={"from_pot": savings["id"], "to_pot": everyday["id"], "amount": "99999999"}, headers=h)
+    assert r.status_code == 400
+    t = client.post("/transactions", json={"account_id": a["id"], "amount": "50", "direction": "credit",
+                                           "occurred_at": "2026-11-16T10:00:00", "counterparty": "Ali"}, headers=h).json()["transaction"]
+    assert client.post(f"/transactions/{t['id']}/assign", json={"intent": "reversal"}, headers=h).status_code == 400
+
+
+def test_api_moves_list_and_done(client):
+    h = signup(client)
+    a, n, savings, everyday = setup_workspace(client, h)   # Savings, Everyday are kept in the first account
+    n_pot = client.post("/pots", json={"name": "Wallet", "account_id": n["id"]}, headers=h).json()
+    client.post("/reallocations", json={"from_pot": everyday["id"], "to_pot": n_pot["id"], "amount": "500"}, headers=h)
+    (m,) = client.get("/moves", headers=h).json()
+    assert (m["from_account"], m["to_account"], m["amount"]) == ("Meezan", "NayaPay", "500.00")
+    assert client.post(f"/moves/{m['id']}/done", headers=h).status_code == 200
+    assert client.get("/moves", headers=h).json() == []
+    assert client.post(f"/moves/{m['id']}/done", headers=h).status_code == 400

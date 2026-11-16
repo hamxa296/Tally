@@ -1,4 +1,5 @@
 """Commitments, spending limits and the affordability preview (SRS 4.8, 4.9)."""
+from tests.conftest import first_account
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -126,7 +127,7 @@ def _signup(c, email):
 def test_budget_api_and_preview(client, engine):
     h = _signup(client, "b@example.com")
     acct = client.post("/accounts", json={"name": "Cash", "kind": "cash", "opening_balance": "20000"}, headers=h).json()
-    mess = client.post("/pots", json={"name": "Mess"}, headers=h).json()
+    mess = client.post("/pots", json={"account_id": first_account(client, h), "name": "Mess"}, headers=h).json()
     un = next(p for p in client.get("/pots", headers=h).json() if p["kind"] == "unallocated")
     client.post("/reallocations", json={"from_pot": un["id"], "to_pot": mess["id"], "amount": "15000"}, headers=h)
 

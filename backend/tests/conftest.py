@@ -60,3 +60,9 @@ def make_user(db, email="a@example.com"):
 @pytest.fixture()
 def user(db):
     return make_user(db)
+
+
+def first_account(client, headers) -> int:
+    """With several accounts a pot must name its home account (REQ-LED-14)."""
+    rows = client.get("/accounts", headers=headers).json()
+    return rows[0]["id"] if rows else None
