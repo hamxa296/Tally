@@ -128,3 +128,32 @@ def test_deleting_an_account_leaves_the_other_side_its_copy(client):
     assert r.status_code in (200, 204), r.text
     m = _loans(client, b)[0]
     assert m["review"] == "notice" and "closed their Tally" in m["review_note"]
+
+
+def test_settling_up_closes_both_loans_and_the_other_side_is_asked(client):
+    """REQ-LON-14 with REQ-P2P-03: paying the net clears both loans, and a linked friend sees both repayments."""
+    from tests.test_api import setup_workspace
+    a, b = signup(client, "hamza@example.com"), signup(client, "hassan@example.com")
+    acct, _, _, everyday = setup_workspace(client, a)
+    owe = client.post("/loans", json={"direction": "borrowed", "person": "Hassan Raza", "amount": "170"}, headers=a).json()
+    client.post("/loans", json={"direction": "lent", "person": "Hassan Raza", "amount": "70"}, headers=a)
+    tok = client.post(f"/people/{owe['person_id']}/invite", headers=a).json()["token"]
+    client.post(f"/pair/{tok}", json={}, headers=b)
+    for l in _loans(client, b):
+        client.post(f"/loans/{l['id']}/review", json={"action": "confirm"}, headers=b)
+
+    t = client.post("/transactions", json={"account_id": acct["id"], "amount": "100", "direction": "debit",
+                                           "occurred_at": "2026-11-16T16:52:00Z", "counterparty": "Hassan Raza Shaikh"}, headers=a).json()
+    tid = t["transaction"]["id"]
+    s = next(x for x in client.get("/suggestions", headers=a).json() if x["transaction_id"] == tid)
+    assert s["loan_action"] == "settle" and s["person_id"] == owe["person_id"]
+    r = client.post(f"/transactions/{tid}/loan", json={"action": "settle", "pot_id": everyday["id"], "person_id": s["person_id"]}, headers=a)
+    assert r.status_code == 200, r.text
+    assert all(l["settled"] for l in _loans(client, a))
+    theirs = _loans(client, b)
+    assert all(l["settled"] for l in theirs) and len(theirs) == 2
+    assert all(p["review"] == "confirm" for l in theirs for p in l["payments"])   # Hassan is asked about both
+    for l in theirs:
+        for p in l["payments"]:
+            client.post(f"/loans/{l['id']}/review", json={"action": "confirm", "payment_id": p["id"]}, headers=b)
+    assert not any(p["review"] for l in _loans(client, b) for p in l["payments"])
