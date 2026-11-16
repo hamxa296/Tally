@@ -53,7 +53,14 @@ def list_pots(user: User = Depends(current_user), db: Session = Depends(get_db))
 
 @router.post("/pots", response_model=PotOut, status_code=201)
 def create_pot(body: PotIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return _pot_out(ledger.create_pot(db, user.id, body.name, body.protected, body.account_id), 0)
+    account_id = body.account_id
+    if account_id is None:   # REQ-LED-14: the only account is the default; with several the user must choose
+        active = list(db.scalars(select(Account).where(Account.user_id == user.id, Account.archived.is_(False))))
+        if len(active) == 1:
+            account_id = active[0].id
+        elif len(active) > 1:
+            raise ledger.InvalidOperation("Choose which account this pot is kept in")
+    return _pot_out(ledger.create_pot(db, user.id, body.name, body.protected, account_id), 0)
 
 
 @router.patch("/pots/{pot_id}", response_model=PotOut)

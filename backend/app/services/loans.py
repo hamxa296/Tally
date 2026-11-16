@@ -55,7 +55,7 @@ def balances(db: Session, user_id: int) -> list[LoanBalance]:
 
 
 # ---------------------------------------------------------------- registered loans (REQ-LON-04..08)
-from app.models import Direction, Loan, LoanDirection, LoanPayment, Pot, PotKind  # noqa: E402
+from app.models import Direction, Loan, LoanDirection, LoanPayment, Person, Pot, PotKind  # noqa: E402
 from app.services.ledger import InvalidOperation, NotFound, _owned, atomic  # noqa: E402
 
 
@@ -94,6 +94,61 @@ def list_registered(db: Session, user_id: int) -> list[LoanView]:
     return sorted(views, key=lambda v: v.settled)  # open loans first, newest first within each group
 
 
+def person_key(name: str) -> str:
+    return " ".join(name.split()).lower()
+
+
+def person_for(db: Session, user_id: int, name: str) -> Person:
+    """The one Person for this name: reused if the user already has them (any capitalisation or spacing),
+    otherwise created (REQ-LON-11). The same friend can never be entered twice."""
+    clean = " ".join(name.split())[:120]
+    if not clean:
+        raise InvalidOperation("Who is the loan with?")
+    key = person_key(clean)
+    found = db.scalar(select(Person).where(Person.user_id == user_id, Person.name_key == key))
+    if found is not None:
+        return found
+    person = Person(user_id=user_id, name=clean, name_key=key)
+    db.add(person)
+    db.flush()
+    return person
+
+
+def _set_person(db: Session, user_id: int, loan: Loan, name: str) -> None:
+    person = person_for(db, user_id, name)
+    loan.person, loan.person_id = person.name, person.id
+
+
+def rename_person(db: Session, user_id: int, person_id: int, name: str) -> Person:
+    """Rename a person on all their loans. A name another person already has is refused: merge instead."""
+    with atomic(db):
+        person = _owned(db, Person, person_id, user_id)
+        clean = " ".join(name.split())[:120]
+        if not clean:
+            raise InvalidOperation("A person needs a name")
+        other = db.scalar(select(Person).where(Person.user_id == user_id, Person.name_key == person_key(clean),
+                                               Person.id != person.id))
+        if other is not None:
+            raise InvalidOperation(f"You already have a {other.name}. Merge the two instead")
+        person.name, person.name_key = clean, person_key(clean)
+        for loan in db.scalars(select(Loan).where(Loan.person_id == person.id)):
+            loan.person = person.name
+    return person
+
+
+def merge_people(db: Session, user_id: int, from_id: int, into_id: int) -> Person:
+    """Move every loan of one person onto another and remove the first (REQ-LON-11)."""
+    if from_id == into_id:
+        raise InvalidOperation("Choose two different people")
+    with atomic(db):
+        src, dst = _owned(db, Person, from_id, user_id), _owned(db, Person, into_id, user_id)
+        for loan in db.scalars(select(Loan).where(Loan.person_id == src.id)):
+            loan.person, loan.person_id = dst.name, dst.id
+        db.flush()
+        db.delete(src)
+    return dst
+
+
 def create_loan(db: Session, user_id: int, *, direction: LoanDirection, person: str, principal: int,
                 started_at: datetime, due_at: datetime | None = None, pot_id: int | None = None,
                 note: str | None = None, counterparty_id: int | None = None) -> LoanView:
@@ -107,6 +162,7 @@ def create_loan(db: Session, user_id: int, *, direction: LoanDirection, person: 
         loan = Loan(user_id=user_id, direction=direction, person=person.strip(), principal=principal,
                     started_at=started_at, due_at=due_at, pot_id=_check_pot(db, user_id, pot_id),
                     note=(note or "").strip() or None, counterparty_id=counterparty_id)
+        _set_person(db, user_id, loan, person)
         db.add(loan)
         db.flush()
     return _view(db, loan)
@@ -122,7 +178,7 @@ def update_loan(db: Session, user_id: int, loan_id: int, *, person: str | None =
         if person is not None:
             if not person.strip():
                 raise InvalidOperation("Who is the loan with?")
-            loan.person = person.strip()
+            _set_person(db, user_id, loan, person)
         if principal is not None:
             paid = sum(p.amount for p in loan.payments)
             if principal <= 0 or principal < paid:
@@ -143,7 +199,8 @@ def delete_loan(db: Session, user_id: int, loan_id: int) -> None:
 
 
 def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None = None,
-                paid_at: datetime | None = None, transaction_id: int | None = None) -> LoanView:
+                paid_at: datetime | None = None, transaction_id: int | None = None,
+                note: str | None = None) -> LoanView:
     """Record a repayment, typed in or taken from a real transaction (REQ-LON-06).
 
     A linked transaction must go the right way: money out when you repay what you borrowed, money in
@@ -166,7 +223,7 @@ def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None =
         if amount > outstanding:
             raise InvalidOperation(f"That is more than is still owed ({outstanding} paisa)")
         loan.payments.append(LoanPayment(amount=amount, paid_at=paid_at or datetime.now().astimezone(),
-                                         transaction_id=transaction_id))
+                                         transaction_id=transaction_id, note=(note or "").strip()[:300] or None))
         db.flush()
     db.refresh(loan)
     return _view(db, loan)
@@ -252,6 +309,7 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
                             started_at=txn.occurred_at, due_at=due_at, pot_id=pot_id,
                             note=(note or "").strip() or None, counterparty_id=txn.counterparty_id,
                             transaction_id=txn.id)
+                _set_person(db, user_id, loan, loan.person)
                 db.add(loan)
             db.flush()
     except Exception:
@@ -282,9 +340,11 @@ def adopt_sorted_loans(db: Session, user_id: int) -> tuple[int, int, int]:
                 continue
             amount = t.amount - (t.fee or 0)
             if t.direction == Direction.debit:
-                db.add(Loan(user_id=user_id, direction=LoanDirection.lent, person=(t.counterparty or "Someone")[:120],
-                            principal=amount, started_at=t.occurred_at, pot_id=t.pot_id,
-                            counterparty_id=t.counterparty_id, transaction_id=t.id))
+                adopted = Loan(user_id=user_id, direction=LoanDirection.lent, person=(t.counterparty or "Someone")[:120],
+                               principal=amount, started_at=t.occurred_at, pot_id=t.pot_id,
+                               counterparty_id=t.counterparty_id, transaction_id=t.id)
+                _set_person(db, user_id, adopted, adopted.person)
+                db.add(adopted)
                 db.flush()
                 created += 1
                 continue
