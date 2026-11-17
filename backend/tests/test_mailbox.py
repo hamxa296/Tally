@@ -366,3 +366,16 @@ def test_forwarding_routes_and_cron_guard(engine, monkeypatch):
             assert r.status_code == 200 and called
     finally:
         app.dependency_overrides.clear()
+
+
+def test_alert_that_fails_to_process_lands_in_review_not_lost(db, me, fwd, monkeypatch):
+    """An unexpected error must not make an alert vanish: the user is told to add it by hand."""
+    from app.models import ReviewItem
+    from app.services import ingest
+
+    def boom(*a, **k):
+        raise RuntimeError("unexpected")
+    monkeypatch.setattr(ingest, "ingest_email", boom)
+    assert mailbox.handle(db, bank_mail(fwd.token, "meezan_otp"), SETTINGS) == "review"
+    item = db.query(ReviewItem).one()
+    assert "couldn't be added" in item.detail and item.raw_text is None

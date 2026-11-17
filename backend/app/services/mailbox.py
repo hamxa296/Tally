@@ -19,6 +19,7 @@ import imaplib
 import logging
 import re
 import secrets
+import traceback
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -30,7 +31,7 @@ from sqlalchemy.orm import Session
 from app import forwarding as filters
 from app import inbox
 from app.config import Settings
-from app.models import Forwarding, ForwardingStatus, ProcessedMail, User
+from app.models import Forwarding, ForwardingStatus, ProcessedMail, ReviewReason, User
 from app.services import ingest
 
 log = logging.getLogger("tally.mailbox")
@@ -109,7 +110,18 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
         return "rejected"
 
     user = db.get(User, fwd.user_id)
-    result = ingest.ingest_email(db, user, mail.sender, mail.subject, mail.body)
+    try:
+        result = ingest.ingest_email(db, user, mail.sender, mail.subject, mail.body)
+    except OperationalError:
+        raise  # database down: the poller leaves the email for the next run
+    except Exception as exc:  # noqa: BLE001 - never lose an alert silently: tell the user instead
+        db.rollback()
+        # Where it failed, never what the email said.
+        frames = [f"{f.f_code.co_filename.rsplit('/', 1)[-1]}:{ln}" for f, ln in traceback.walk_tb(exc.__traceback__)]
+        log.warning("mailbox: alert from %s failed: %s at %s", mail.sender, type(exc).__name__, " < ".join(frames[-4:]))
+        user = db.get(User, fwd.user_id)
+        result = ingest._review(db, user.id, ReviewReason.unknown_format,
+                                f"An alert from {mail.sender} couldn't be added. Please add it by hand.", None)
     fwd.status, fwd.last_alert_at = ForwardingStatus.active, _now()
     fwd.confirm_code = fwd.confirm_url = fwd.confirm_expires_at = None  # forwarding works, the code is no longer needed
     db.commit()
