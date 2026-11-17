@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 1.9', { align: AlignmentType.CENTER }),
+  p('Version 2.0', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -98,6 +98,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Applied SC-08 from the first five interviews (INT-01 to INT-05): a setting for how suggestions are used (REQ-SUG-09), a daily safe-to-spend amount (REQ-AFF-05) and quick cash entry (REQ-LED-13). The interviews confirmed the ledger, protected pots, limits and loans as specified. Further interviews and the questionnaire remain open under TBD-5.', '1.7'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '16 November 2026', 'Applied SC-09: one payment can be split into parts, each with its own pot or loan, so a repayment can cover several loans (REQ-REV-06 to REQ-REV-08).', '1.8'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '16 November 2026', 'Added SC-10 (a list of people with loans grouped and netted per person, an account for every pot and every part, money-to-move reminders, a Keep in account choice, guards on moving money and on Reversal; REQ-LED-14 to -16, REQ-REV-09 to -11, REQ-LON-11 to -13) and SC-11 (loans kept in step between two users who link once, new feature 4.15, REQ-P2P-01 to -06).', '1.9'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '17 November 2026', 'Sequence diagrams now separate synchronous calls, asynchronous messages and return values (with the value returned) and carry a legend; added a table of synchronous and asynchronous processes in B.5 and SD-04 (repayment reaching a paired friend, Figure B.6). Later figures renumbered.', '2.0'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -445,26 +446,37 @@ C.push(
     ['Assigned to Pot', 'Moved from Pending to a pot by a rule or the user', 'Assigned to Pot (reassigned); Pending (unassigned by reversing entry); final (account deleted)'],
     ['Neutral', 'Own-transfer leg paired, or reversal linked to its original', 'final (account deleted)'],
   ]),
-  p('Figures B.1 to B.10 follow UML 2 notation as taught in the course. Every figure has an editable draw.io source in the repository (tools/doc-builders/srs/diagrams/drawio/); open it at app.diagrams.net or in draw.io Desktop, and re-export the PNG after editing.'),
+  p('Figures B.1 to B.11 follow UML 2 notation as taught in the course. Every figure has an editable draw.io source in the repository (tools/doc-builders/srs/diagrams/drawio/); open it at app.diagrams.net or in draw.io Desktop, and re-export the PNG after editing.'),
   h2('B.3 Use Case Diagram'),
   ...figure('uml/01-use-case-diagram.png', 'Figure B.1: Use case model. Descriptions of UC-01 to UC-14 are in Appendix G'),
   h2('B.4 Class Diagram'),
   ...figure('uml/02-class-diagram.png', 'Figure B.2: Domain class diagram of the implemented data model'),
   h2('B.5 Sequence Diagrams'),
+  p('Every sequence diagram separates synchronous and asynchronous interaction (Sommerville, ch. 17). A synchronous call (solid line, filled arrowhead) makes the caller wait; its result comes back as a return message (dashed line, open arrowhead) labelled with the value returned, for example "alert : ParsedAlert". An asynchronous message (solid line, open arrowhead) is sent without waiting for an answer. Each diagram carries a legend, and its title says which kind of process it is.'),
+  table([2600, 2700, 2400, W - 7700], [
+    ['Process', 'Kind', 'Who waits', 'Shown in'],
+    ['Review and assign a transaction', 'Synchronous', 'The user, for each step', 'SD-02'],
+    ['Move money out of a protected pot', 'Synchronous, with a confirmation round trip', 'The user', 'SD-03'],
+    ['Sign in, record a loan, check affordability, settle up', 'Synchronous', 'The user', 'UC-02, UC-11, feature 4.15'],
+    ['Bank alert email reaches Tally', 'Asynchronous: bank and mail provider push, the scheduler polls every minute', 'Nobody; the transaction appears in Review later', 'SD-01'],
+    ['Repayment reaches a paired friend', 'Synchronous for the payer, asynchronous to the friend', 'The payer only until it is saved', 'SD-04'],
+    ['Auto-sort after a day, Gmail watch renewal', 'Asynchronous, run by the scheduler', 'Nobody', 'AD-01'],
+  ]),
   ...figure('uml/03-sequence-ingest-alert.png', 'Figure B.3: SD-01 Ingest Alert Email (UC-06), including the secret discard path', 900),
   ...figure('uml/04-sequence-review-assign.png', 'Figure B.4: SD-02 Review and Assign (UC-07, UC-08)', 900),
   ...figure('uml/05-sequence-protected-pot.png', 'Figure B.5: SD-03 Move Money out of a Protected Pot (UC-10)', 900),
+  ...figure('uml/13-sequence-loan-sync.png', 'Figure B.6: SD-04 Repayment Reaches a Paired Friend (feature 4.15, REQ-P2P-03, REQ-P2P-04)', 900),
   h2('B.6 Communication Diagrams'),
-  ...figure('uml/06-communication-affordability.png', 'Figure B.6: CD-01 Check Affordability (UC-11)'),
-  ...figure('uml/07-communication-reconcile.png', 'Figure B.7: CD-02 Reconcile Account (UC-12)'),
+  ...figure('uml/06-communication-affordability.png', 'Figure B.7: CD-01 Check Affordability (UC-11)'),
+  ...figure('uml/07-communication-reconcile.png', 'Figure B.8: CD-02 Reconcile Account (UC-12)'),
   h2('B.7 State Diagram'),
-  ...figure('uml/08-state-transaction.png', 'Figure B.8: Transaction lifecycle'),
+  ...figure('uml/08-state-transaction.png', 'Figure B.9: Transaction lifecycle'),
   h2('B.8 Activity Diagrams'),
-  ...figure('uml/09-activity-ingest.png', 'Figure B.9: AD-01 Ingest Alert Email, with swimlanes', 900),
-  ...figure('uml/10-activity-pair-transfer.png', 'Figure B.10: AD-02 Pair Own Transfer, with swimlanes', 900),
+  ...figure('uml/09-activity-ingest.png', 'Figure B.10: AD-01 Ingest Alert Email, with swimlanes', 900),
+  ...figure('uml/10-activity-pair-transfer.png', 'Figure B.11: AD-02 Pair Own Transfer, with swimlanes', 900),
   h2('B.9 Data Flow Diagrams'),
-  ...figure('dfd0.png', 'Figure B.11: Context DFD (Level 0)'),
-  ...figure('dfd1.png', 'Figure B.12: Level-1 DFD. Processes 1.0 to 8.0, data stores D1 to D6', 860),
+  ...figure('dfd0.png', 'Figure B.12: Context DFD (Level 0)'),
+  ...figure('dfd1.png', 'Figure B.13: Level-1 DFD. Processes 1.0 to 8.0, data stores D1 to D6', 860),
 );
 
 C.push(
@@ -610,5 +622,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v1.9.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v2.0.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
