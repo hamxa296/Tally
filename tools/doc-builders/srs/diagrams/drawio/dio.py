@@ -81,10 +81,15 @@ class Diagram:
         return self.vertex("", cx - 5, y1, 10, y2 - y1, "html=1;points=[];perimeter=orthogonalPerimeter;"
                                                         "outlineConnect=0;fillColor=#ffffff;strokeColor=#000000;")
 
-    def msg(self, x1, x2, y, label, dashed=False):
-        style = "html=1;verticalAlign=bottom;endArrow=block;endFill=1;rounded=0;"
-        if dashed:
-            style = "html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=8;rounded=0;"
+    def msg(self, x1, x2, y, label, dashed=False, kind=None):
+        """kind: 's' synchronous call (filled head), 'a' asynchronous message (open head),
+        'r' return (dashed, open head). `dashed=True` is the old spelling of 'r'."""
+        kind = kind or ("r" if dashed else "s")
+        style = {
+            "s": "html=1;verticalAlign=bottom;endArrow=block;endFill=1;rounded=0;",
+            "a": "html=1;verticalAlign=bottom;endArrow=open;endFill=0;endSize=10;rounded=0;",
+            "r": "html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=8;rounded=0;",
+        }[kind]
         return self.edge(None, None, style, label, src_pt=(x1, y), tgt_pt=(x2, y))
 
     def self_msg(self, x, y, label, depth=34, h=22):
