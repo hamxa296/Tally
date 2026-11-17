@@ -1,13 +1,16 @@
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import Settings, get_settings
 from app.db import get_db
 from app.deps import current_user
 from app.models import User
-from app.schemas import Credentials, DeleteAccountIn, RegisterIn, TokenOut, UserOut, UserPatch
+from app.schemas import Credentials, GoogleIn, DeleteAccountIn, RegisterIn, TokenOut, UserOut, UserPatch
 from app.security import client_ip, create_token, hash_password, ip_limiter, login_limiter, verify_password
-from app.services import ledger
+from app.services import google_auth, ledger
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -34,6 +37,36 @@ def login(body: Credentials, request: Request, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
+    return TokenOut(access_token=create_token(user.id))
+
+
+@router.get("/google/config")
+def google_config(settings: Settings = Depends(get_settings)):
+    """The web client ID the sign-in button needs; null hides the button."""
+    return {"client_id": settings.google_client_id or None}
+
+
+@router.post("/google", response_model=TokenOut)
+def google(body: GoogleIn, request: Request, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    """Sign in or sign up with a Google ID token (REQ-AUTH-05). Google has verified the email,
+    so an existing account with that email is signed in, not duplicated."""
+    if not ip_limiter.allow(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-in attempts. Try again later.")
+    if not settings.google_client_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Google sign-in is not set up")
+    try:
+        email, name = google_auth.verify(body.credential, settings.google_client_id)
+    except google_auth.InvalidToken as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Google sign-in failed. Please try again.") from exc
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        with ledger.atomic(db):
+            # No password: a random one nobody knows. "Forgot password" style flows aren't needed.
+            user = User(email=email, password_hash=hash_password(secrets.token_urlsafe(32)), full_name=name)
+            db.add(user)
+            db.flush()
+            ledger.ensure_system_pots(db, user.id)
+        return TokenOut(access_token=create_token(user.id), created=True)
     return TokenOut(access_token=create_token(user.id))
 
 

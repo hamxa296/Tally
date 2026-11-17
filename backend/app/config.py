@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     # Instant delivery (optional): Gmail push via Google Cloud Pub/Sub. Gmail tells Pub/Sub when the
     # inbox changes, Pub/Sub POSTs /internal/gmail/push, and that runs the same poll right away.
     # The scheduler keeps polling as a fallback, and renews Gmail's watch daily.
+    google_client_id: str = ""       # Sign in with Google (web client ID); empty = button hidden
     gmail_client_id: str = ""        # OAuth client for the inbox account (scope gmail.metadata only)
     gmail_client_secret: str = ""
     gmail_topic: str = ""            # projects/<project>/topics/<topic>

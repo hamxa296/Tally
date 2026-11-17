@@ -66,6 +66,11 @@ class UserPatch(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    created: bool = False  # true when Google sign-in made a new account
+
+
+class GoogleIn(BaseModel):
+    credential: str = Field(min_length=20, max_length=4096)
 
 
 class UserOut(BaseModel):
