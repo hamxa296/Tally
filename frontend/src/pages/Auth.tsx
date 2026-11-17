@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useSession } from '../lib/session';
 import { ErrorNote } from '../components/ui';
+import { GoogleButton } from '../components/GoogleButton';
 
 export default function Auth({ mode }: { mode: 'login' | 'register' }) {
   const { signIn } = useSession();
@@ -33,6 +34,20 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
     }
   }
 
+  async function google(credential: string) {
+    setError(undefined);
+    setBusy(true);
+    try {
+      const { access_token, created } = await api.google(credential);
+      await signIn(access_token);
+      nav(created ? '/welcome' : '/', { replace: true });
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="auth">
       <form className="auth-box stack" onSubmit={submit} noValidate>
@@ -41,6 +56,9 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
           <h1 style={{ fontSize: 32 }}>Tally</h1>
           <p className="muted" style={{ margin: '4px 0 0' }}>{register ? 'Give every rupee a job.' : 'Know where every rupee goes.'}</p>
         </div>
+
+        <GoogleButton onCredential={google} label={register ? 'signup_with' : 'signin_with'} />
+        {register && <p className="muted tiny" style={{ textAlign: 'center', margin: 0 }}>Signing up with Google means you accept the privacy notice below.</p>}
 
         {register && (
           <label className="field">

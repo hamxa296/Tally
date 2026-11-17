@@ -66,6 +66,8 @@ const opId = () => crypto.randomUUID().replace(/-/g, '');
 export const api = {
   register: (email: string, password: string, full_name?: string) =>
     request<{ access_token: string }>('POST', '/auth/register', { email, password, full_name: full_name || null }),
+  googleConfig: () => request<{ client_id: string | null }>('GET', '/auth/google/config'),
+  google: (credential: string) => request<{ access_token: string; created: boolean }>('POST', '/auth/google', { credential }),
   login: (email: string, password: string) => request<{ access_token: string }>('POST', '/auth/login', { email, password }),
   me: () => request<User>('GET', '/auth/me'),
   updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day'>>) => request<User>('PATCH', '/auth/me', patch),
