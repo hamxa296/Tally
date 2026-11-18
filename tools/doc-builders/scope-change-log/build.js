@@ -90,6 +90,7 @@ children.push(
     ['1.5', '15 November 2026', 'Added SC-08 (how suggestions are used, daily safe-to-spend amount, quick cash entry) from interviews INT-01 to INT-05.', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.6', '16 November 2026', 'Added SC-09 (splitting one payment into parts, each with its own pot or loan).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.7', '16 November 2026', 'Added SC-10 (people, accounts for parts, money to move, guards) and SC-11 (loans kept in step between linked users) SC-12 (settle up in one payment) and SC-13 (pots cannot pay what they do not hold).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.8', '18 November 2026', 'Added SC-14 (hardening from an edge-case audit, plus Google sign-in).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
   ]),
 );
 
@@ -137,6 +138,7 @@ children.push(
     ['SC-09', 'Split one payment into parts; one repayment for several loans', 'Scope 4.2 (F1, F4, F10); SRS 4.6', '16 Nov 2026', 'Proposed'],
     ['SC-10', 'People with netted loans; account for every pot and part; money to move; guards', 'Scope 4.2 (F1, F10); SRS 4.2, 4.6, 4.12', '16 Nov 2026', 'Proposed'],
     ['SC-13', 'Pots cannot pay what they do not hold', 'SRS 4.1 (REQ-LED-17)', '17 Nov 2026', 'Approved and implemented (17 Nov 2026)'],
+    ['SC-14', 'Hardening from an edge-case audit; Google sign-in', 'SRS 4.1, 4.2, 4.3, 4.15', '18 Nov 2026', 'Approved and implemented (18 Nov 2026)'],
     ['SC-12', 'Settle up with a person in one payment', 'SRS 4.12 (REQ-LON-14)', '16 Nov 2026', 'Approved and implemented (16 Nov 2026)'],
     ['SC-11', 'Loans kept in step between two linked Tally users', 'Scope 4.2 (F10, new); SRS 4.15', '16 Nov 2026', 'Approved and implemented (16 Nov 2026)'],
   ]),
@@ -317,6 +319,17 @@ children.push(
     ['Cost impact', 'PKR 0.'],
     ['Risks', 'More screens to learn. Mitigation: the single-account case sets everything automatically.'],
   ]),
+  h2('SC-14: Hardening From an Edge-Case Audit, and Google Sign-In'),
+  crTable([
+    ['Requested by', 'Team member, after an outside review of the live app (17 and 18 November 2026)'],
+    ['Date', '18 November 2026'],
+    ['Status', 'Approved and implemented, 18 November 2026.'],
+    ['Description', 'An audit of every write endpoint and the alert pipeline found 12 flaws (docs/06-implementation/Audit-Findings.md, AF-01 to AF-12). Added: Continue with Google; password reset by emailed code; ending every session at once; renaming and archiving accounts and fixing their last digits; date and name checks; keeping two identical typed-in entries; refusing typed-in transfers larger than the account holds; a per-user log of received alert emails; 7-day pairing links (SRS REQ-AUTH-07 to -09, REQ-LED-18 to -20, REQ-ING-14, REQ-P2P-07).'],
+    ['Rationale', 'An Askari to Meezan transfer reached Tally and vanished without trace, and the review showed other inputs that could quietly corrupt balances or lock a user out.'],
+    ['Effort impact', 'About 6 to 8 person-hours.'],
+    ['Cost impact', 'PKR 0. Reset codes are sent from the existing Tally inbox.'],
+    ['Risks', 'Reset emails landing in spam or SMTP being blocked. Mitigation: the page says so instead of pretending a code was sent, and Google sign-in remains a way back in.'],
+  ]),
   h2('SC-13: Pots Cannot Pay What They Do Not Hold'),
   crTable([
     ['Requested by', 'Team member, from live use (17 November 2026)'],
@@ -358,7 +371,7 @@ children.push(
   h1('4. Cumulative Impact Assessment'),
   table([2600, 2200, 2200, W - 7000], [
     ['Resource', 'Baseline', 'Proposed Changes', 'Position'],
-    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7\nSC-10: 10 to 14\nSC-11: 14 to 18\nSC-12: 2 to 3\nSC-13: 2', '84 to 113 hours against a 20-hour contingency'],
+    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7\nSC-10: 10 to 14\nSC-11: 14 to 18\nSC-12: 2 to 3\nSC-13: 2\nSC-14: 6 to 8', '90 to 121 hours against a 20-hour contingency'],
     ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; SC-07 uses free tiers; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
     ['Feature freeze', 'End of Week 4', 'No change', 'Unchanged'],
   ]),
