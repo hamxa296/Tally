@@ -15,6 +15,9 @@ module.exports.features = [
       ['The system shall scope every data request to the authenticated user; a request for a resource owned by another user shall return "not found".', 'SCL SC-02; FSR 4.3'],
       ['The system shall let a user permanently delete their account and all associated data after an explicit confirmation step.', 'SCP 3 (pilot participants); FSR 4.3; SCL SC-02'],
       ['The system shall limit repeated failed sign-in attempts from the same client (at most 10 per 15 minutes).', 'BRN-01'],
+      ['The system shall let a user sign up or sign in with Google ("Continue with Google"), accepting only an ID token signed by Google for Tally\'s client with a verified email; an existing account with that email is signed in, not duplicated.', 'SCL SC-14'],
+      ['The system shall let a user who forgot their password set a new one with a 6-digit code emailed to the account address, valid for 15 minutes and for 5 attempts, storing only a keyed hash of the code; asking for a code shall give the same answer whether or not the email has an account.', 'SCL SC-14'],
+      ['The system shall be able to end every session of a user at once; resetting the password shall do so. The first Google sign-in to an account whose email was never verified shall retire its password and end its sessions, so a person who signed up with someone else\'s email loses access.', 'SCL SC-14'],
     ],
   },
   {
@@ -44,6 +47,9 @@ module.exports.features = [
       ['When a pot or a part of a split is placed in an account other than the one that received (or paid) the money, the system shall list it under "Money to move" on Home and on the Pots page, with the amount, the account it is in and the account it belongs in. The user marks it moved with one tap: the system trusts this and records the transfer on both accounts (REQ-CPY-09). A bank alert that arrives later for the same transfer shall attach to it and not be posted twice (REQ-CPY-10). The system shall not require the alert, and shall not check the bank.', 'SCL SC-10; INT feedback 16 Nov 2026'],
       ['A move between pots shall be refused when it exceeds the balance of the pot it leaves. Money not in any pot shall be called "Not in a pot yet", and the Pots page shall offer a way to sort it for each account.', 'SCL SC-10'],
       ['Money going out shall be paid only from pots that hold it: sorting, re-sorting, splitting, recording cash or sorting as a loan shall be refused when a chosen pot holds less than the part it pays, and Review shall grey out those pots. A refused re-sort shall leave the transaction as it was. Rules and automatic sorting shall leave such a payment in Review instead.', 'SCL SC-13'],
+      ['A user shall be able to rename an account, change the last digits alerts are matched on, and archive an account that holds nothing, has no active pot kept in it and has nothing left to sort.', 'SCL SC-14'],
+      ['Dates typed in for transactions, loans and repayments shall be between 1 January 2000 and the next day, and a loan\'s due date shall not be before it started; names shall not be blank.', 'SCL SC-14'],
+      ['Two identical entries typed in by the user shall both be kept; only a retry of the same submission counts as a duplicate. A transfer typed in by the user shall be refused when it is more than the account holds in Tally (bank alerts always post).', 'SCL SC-14'],
     ],
   },
   {
@@ -68,6 +74,7 @@ module.exports.features = [
       ['The system shall generate bank-specific forwarding filter queries that forward only transaction alerts and exclude OTP, password, PIN and code emails.', 'DOC-01; DOC-02; DOC-03; BRN-02'],
       ['The poll endpoint shall not open a database connection when the inbox is empty.', 'SCL SC-05 (free-tier compute)'],
       ['When the ingestion inbox changes, the system shall be notified by Gmail push (Google Cloud Pub/Sub) and read the inbox at once; it shall act only on notifications signed by Google for the project\'s own service account, and the scheduled read shall continue as a fallback and renew the push subscription daily. Two overlapping reads shall never process the same message twice.', 'SCL SC-07'],
+      ['For each email that reaches a user\'s forwarding address the system shall record when it arrived, which bank sent it and what happened to it (added, already in Tally, sent to Review, not a transaction, not kept, refused), without any content, keep it for 30 days and show the latest on the email forwarding page. An alert that fails while being processed shall become a Review item asking the user to add it by hand.', 'SCL SC-14'],
     ],
   },
   {
@@ -275,6 +282,7 @@ module.exports.features = [
       ['For each item To review, the user shall be able to confirm it, propose a different amount (the other side then accepts the new amount, changing both, or keeps theirs, which returns the item to To review), or remove their copy (the other side is told). The To review list shall be on the Loans page, together with what the user is still waiting on.', 'SCL SC-11'],
       ['Either user shall be able to unlink a person at any time; each keeps their own loans, the other side is told, and nothing is copied after that. A linked person cannot be merged into another, and a linked loan cannot be moved to another person.', 'SCL SC-11; REQ-AUTH-02'],
       ['Deleting a user\'s data (REQ-AUTH-05) shall unlink all their links; the other side keeps its copies and is told.', 'SCL SC-11'],
+      ['A link or QR code for linking shall stop working 7 days after it was made, or once used; asking again shall make a new one.', 'SCL SC-14'],
     ],
   },
 ];

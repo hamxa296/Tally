@@ -1,12 +1,13 @@
 # Tally: Implementation Status
 
-As of 16 November 2026. Maps every SRS v1.9 feature (Section 4) to what is built and the automated tests that verify it.
+As of 18 November 2026. Maps every SRS v2.1 feature (Section 4) to what is built and the automated tests that verify it.
 SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
 
 **Tests:**
-- 507 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
+- 529 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
 - 8 frontend unit tests.
-- 23 end-to-end browser flows, each run on a phone and a desktop viewport (46 runs).
+- 25 end-to-end browser flows, each run on a phone and a desktop viewport (50 runs).
+- Edge-case audit (SC-14, `Audit-Findings.md`, AF-01 to AF-12): `tests/test_hardening.py`, `tests/test_google_auth.py`; e2e: account edit, forgot password.
 - Guided tour for new users (NFR-QUA-08): `frontend/src/components/Tour.tsx`, 20 stops across every screen, shown once and replayable from Settings; e2e: tour.
 - From interviews INT-01 to INT-05 (SC-08): suggestion modes with opt-in automatic sorting (REQ-SUG-09, `services/autosort.py`), daily safe-to-spend amount (REQ-AFF-05, `lib/allowance.ts`), quick cash entry (REQ-LED-13, `components/QuickCash.tsx`).
 - Split payments (SC-09): one payment divided into parts, each with its own pot or loan (REQ-REV-06 to -08, `services/splits.py`, `components/Split.tsx`); one repayment can cover several loans.
