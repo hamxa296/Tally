@@ -58,7 +58,7 @@ def test_a_late_bank_alert_attaches_to_the_move_instead_of_counting_twice(db, w)
     ledger.assign_transaction(db, w["u"].id, incoming(db, w).id, Intent.income, w["rent"].id)
     (m,) = moves.open_moves(db, w["u"].id)
     moves.mark_done(db, w["u"].id, m.id)
-    leg = ledger.adopt_transfer_leg(db, w["u"].id, w["mez"].id, 13_000_00, Direction.credit, T0, source="email:meezan",
+    leg = ledger.adopt_transfer_leg(db, w["u"].id, w["mez"].id, 13_000_00, Direction.credit, datetime.now(timezone.utc), source="email:meezan",
                                     external_ref="ABC", counterparty="Nayapay", counterparty_id=None)
     assert leg is not None and bal(db, w, w["mez"]) == 13_000_00
 

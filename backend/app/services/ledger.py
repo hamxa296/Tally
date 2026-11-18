@@ -4,6 +4,7 @@ Every public function that writes runs inside `atomic()` so it either fully
 commits or leaves nothing behind (REQ-LED-09).
 """
 import hashlib
+import secrets
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -176,6 +177,38 @@ def check_invariant(db: Session, user_id: int) -> None:
         raise InvariantViolation(f"accounts={b.total_accounts} pots={b.total_pots}")
 
 
+def update_account(db: Session, user_id: int, account_id: int, *, name: str | None = None,
+                   identifier: str | None = None, institution: str | None = None,
+                   archived: bool | None = None) -> Account:
+    """Rename, fix the digits alerts are matched on, or archive an account. Archiving needs the
+    account empty and no active pot kept in it, so no money or pot is left pointing nowhere."""
+    with atomic(db):
+        a = _owned(db, Account, account_id, user_id)
+        if name is not None:
+            a.name = name
+        if identifier is not None:
+            a.identifier = identifier.strip() or None
+        if institution is not None:
+            a.institution = None if institution == "other" else institution
+        if archived is True and not a.archived:
+            held = balances(db, user_id).accounts.get(a.id, 0)
+            if held != 0:
+                raise InvalidOperation(f"{a.name} still holds PKR {held / 100:,.0f}. Move it to another account first.")
+            homed = [p.name for p in db.scalars(select(Pot).where(Pot.user_id == user_id, Pot.account_id == a.id,
+                                                                   Pot.archived.is_(False)))]
+            if homed:
+                raise InvalidOperation(f"These pots are kept in {a.name}: {', '.join(homed)}. "
+                                       "Give them another account first.")
+            pending = db.scalar(select(func.count()).select_from(Transaction).where(
+                Transaction.account_id == a.id, Transaction.status == TxnStatus.pending))
+            if pending:
+                raise InvalidOperation(f"{a.name} has {pending} transaction(s) still to sort. Sort them first.")
+            a.archived = True
+        elif archived is False:
+            a.archived = False
+    return a
+
+
 # ---------------------------------------------------------------- users
 def delete_user(db: Session, user_id: int) -> None:
     """Permanently delete a user and all their data (REQ-AUTH-05)."""
@@ -204,6 +237,9 @@ def delete_user(db: Session, user_id: int) -> None:
         db.execute(delete(Counterparty).where(Counterparty.user_id == user_id))
         db.execute(delete(ReviewItem).where(ReviewItem.user_id == user_id))
         db.execute(delete(Forwarding).where(Forwarding.user_id == user_id))
+        from app.models import AlertLog, PasswordReset
+        db.execute(delete(AlertLog).where(AlertLog.user_id == user_id))
+        db.execute(delete(PasswordReset).where(PasswordReset.user_id == user_id))
         db.execute(delete(Commitment).where(Commitment.user_id == user_id))
         db.execute(delete(SpendingLimit).where(SpendingLimit.user_id == user_id))
         from app.services import peers
@@ -320,7 +356,12 @@ def record_transaction(
         acct = _owned(db, Account, account_id, user_id)
         if acct.archived:
             raise InvalidOperation("Account is archived")
-        fp = fingerprint(account_id, amount, direction, occurred_at, counterparty, external_ref)
+        if source == "manual" and not external_ref:
+            # Typed in by the user: two identical teas in one minute are two teas. Only a retry of the
+            # same submit (same operation id) counts as a duplicate.
+            fp = hashlib.sha256(f"manual|{user_id}|{operation_id or secrets.token_hex(16)}".encode()).hexdigest()
+        else:
+            fp = fingerprint(account_id, amount, direction, occurred_at, counterparty, external_ref)
         existing = db.scalar(select(Transaction).where(Transaction.user_id == user_id, Transaction.fingerprint == fp))
         if existing is not None:
             return existing, False
@@ -367,6 +408,8 @@ def check_pots_cover(db: Session, user_id: int, out: dict[int, int], resorting: 
         held = have.get(pot_id, 0)
         if amount > held:
             pot = db.get(Pot, pot_id)
+            if pot is None or pot.user_id != user_id:
+                raise NotFound(f"Pot {pot_id} not found")
             name = "Not in a pot yet" if pot.kind == PotKind.unallocated else pot.name
             raise InvalidOperation(
                 f"{name} only has PKR {max(held, 0) / 100:,.0f}, so it can't pay PKR {amount / 100:,.0f}. "
@@ -745,8 +788,9 @@ def reassign_transaction(db: Session, user_id: int, transaction_id: int, intent:
 # ---------------------------------------------------------------- transfers & reallocations
 def transfer(db: Session, user_id: int, from_account: int, to_account: int, amount: int, *,
              operation_id: str | None = None, effective_at: datetime | None = None,
-             memo: str | None = None) -> JournalEntry:
-    """Move money between own accounts: pots and total unchanged (REQ-LED-06)."""
+             memo: str | None = None, allow_overdraw: bool = True) -> JournalEntry:
+    """Move money between own accounts: pots and total unchanged (REQ-LED-06). A typed-in transfer
+    (allow_overdraw=False) can't take an account below zero; bank alerts always post."""
     if amount <= 0:
         raise InvalidOperation("Amount must be positive")
     if from_account == to_account:
@@ -755,6 +799,14 @@ def transfer(db: Session, user_id: int, from_account: int, to_account: int, amou
     with atomic(db):
         if (e := _existing_entry(db, user_id, op)) is not None:
             return e
+        src = _owned(db, Account, from_account, user_id)
+        _owned(db, Account, to_account, user_id)
+        if not allow_overdraw:
+            held = balances(db, user_id).accounts.get(from_account, 0)
+            if amount > held:
+                raise InvalidOperation(
+                    f"{src.name} only has PKR {max(held, 0) / 100:,.0f} in Tally. If the bank shows more, "
+                    "check its balance first (Accounts → Check balance), then move the money.")
         return _post(db, user_id, op, EntryKind.transfer, [(from_account, -amount), (to_account, amount)], [],
                      effective_at=effective_at, memo=memo)
 

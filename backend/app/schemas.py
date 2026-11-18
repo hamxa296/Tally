@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import PlainSerializer
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator, model_validator
 
 from typing import Literal
 
@@ -20,6 +20,21 @@ def _utc(d: datetime) -> str:
 
 
 UTCDateTime = Annotated[datetime, PlainSerializer(_utc, return_type=str)]
+
+
+EARLIEST = datetime(2000, 1, 1, tzinfo=timezone.utc)
+
+
+def _sane_when(v: datetime | None) -> datetime | None:
+    """A typo like 2062 or 1926 would silently skew balances and summaries: keep dates to
+    2000-01-01 .. tomorrow (a day of slack covers time zones)."""
+    if v is None:
+        return v
+    aware = v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+    from datetime import timedelta
+    if aware < EARLIEST or aware > datetime.now(timezone.utc) + timedelta(days=1):
+        raise ValueError("Pick a date between 2000 and today")
+    return v
 
 
 def _paisa(v) -> int:
@@ -51,6 +66,14 @@ class Credentials(BaseModel):
     password: str = Field(min_length=8, max_length=200)
 
 
+class ResetRequestIn(BaseModel):
+    email: EmailStr
+
+
+class ResetConfirmIn(Credentials):
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
 class RegisterIn(Credentials):
     full_name: str | None = Field(default=None, max_length=120,
                                   description="Your name as banks show it; used to spot transfers to yourself")
@@ -67,6 +90,7 @@ class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     created: bool = False  # true when Google sign-in made a new account
+    password_reset: bool = False  # true when Google sign-in retired an unverified password
 
 
 class GoogleIn(BaseModel):
@@ -89,7 +113,7 @@ class DeleteAccountIn(BaseModel):
 
 # ---- accounts & pots
 class AccountIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     kind: AccountKind
     opening_balance: str = "0"
     identifier: str | None = Field(default=None, max_length=20, description="e.g. last 4 digits, used to match alerts")
@@ -104,6 +128,13 @@ class AccountIn(BaseModel):
         return v
 
 
+class AccountPatch(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None = None
+    identifier: str | None = Field(default=None, max_length=20, description="Send \"\" to clear")
+    institution: Institution | None = None
+    archived: bool | None = None
+
+
 class AccountOut(BaseModel):
     id: int
     name: str
@@ -115,13 +146,13 @@ class AccountOut(BaseModel):
 
 
 class PotIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     protected: bool = False
     account_id: int | None = Field(default=None, description="Home account: the bank account this pot's money is kept in")
 
 
 class PotPatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=80)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None = None
     protected: bool | None = None
     archived: bool | None = None
     account_id: int | None = Field(default=None, description="Send null to clear the home account; omit to keep it")
@@ -176,6 +207,8 @@ class TransactionIn(_Positive):
     counterparty: str | None = Field(default=None, max_length=200)
     external_ref: str | None = Field(default=None, max_length=100)
     operation_id: str | None = Field(default=None, max_length=64)
+
+    _when = field_validator("occurred_at")(classmethod(lambda cls, v: _sane_when(v)))
 
 
 class SplitPartIn(BaseModel):
@@ -287,7 +320,7 @@ class LimitIn(BaseModel):
 
 
 class CommitmentIn(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     amount: str
     due_date: date
     pot_id: int | None = None
@@ -301,7 +334,7 @@ class CommitmentIn(BaseModel):
 
 
 class CommitmentPatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=80)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None = None
     amount: str | None = None
     due_date: date | None = None
     pot_id: int | None = None
@@ -378,7 +411,7 @@ class CounterpartyOut(BaseModel):
 
 
 class CounterpartyPatch(BaseModel):
-    display_name: str | None = Field(default=None, min_length=1, max_length=200)
+    display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
     kind: CounterpartyKind | None = None
     is_self: bool | None = None
     notes: str | None = Field(default=None, max_length=300)
@@ -503,7 +536,7 @@ class TransferPendingOut(BaseModel):
 # ---------------------------------------------------------------- registered loans (REQ-LON-04..08)
 class LoanIn(BaseModel):
     direction: LoanDirection
-    person: str = Field(min_length=1, max_length=120)
+    person: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     amount: str
     started_at: datetime | None = None
     due_at: datetime | None = None
@@ -518,9 +551,20 @@ class LoanIn(BaseModel):
             raise ValueError("amount must be positive")
         return v
 
+    _when = field_validator("started_at")(classmethod(lambda cls, v: _sane_when(v)))
+
+    @model_validator(mode="after")
+    def _due_after_start(self):
+        if self.due_at and self.started_at:
+            a = self.due_at if self.due_at.tzinfo else self.due_at.replace(tzinfo=timezone.utc)
+            b = self.started_at if self.started_at.tzinfo else self.started_at.replace(tzinfo=timezone.utc)
+            if a < b:
+                raise ValueError("The due date can't be before the loan started")
+        return self
+
 
 class LoanPatchIn(BaseModel):
-    person: str | None = Field(default=None, min_length=1, max_length=120)
+    person: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)] | None = None
     amount: str | None = None
     due_at: datetime | None = None
     pot_id: int | None = None
@@ -532,6 +576,8 @@ class LoanPaymentIn(BaseModel):
     paid_at: datetime | None = None
     transaction_id: int | None = None
     note: str | None = Field(default=None, max_length=300)
+
+    _when = field_validator("paid_at")(classmethod(lambda cls, v: _sane_when(v)))
 
 
 class LoanPaymentOut(BaseModel):
@@ -590,7 +636,7 @@ class PersonOut(BaseModel):
 
 
 class PersonPatch(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
 
 class PersonMerge(BaseModel):

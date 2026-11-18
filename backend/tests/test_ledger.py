@@ -107,10 +107,10 @@ def test_duplicate_alert_not_posted_twice(db, ws):
 
 def test_duplicate_without_reference_uses_content(db, ws):
     uid = ws["user"].id
-    _, c1 = ledger.record_transaction(db, uid, ws["a"].id, 50_000, Direction.debit, T0, counterparty="Ali  Khan")
-    _, c2 = ledger.record_transaction(db, uid, ws["a"].id, 50_000, Direction.debit, T0, counterparty="ali khan")
+    _, c1 = ledger.record_transaction(db, uid, ws["a"].id, 50_000, Direction.debit, T0, counterparty="Ali  Khan", source="email:meezan")
+    _, c2 = ledger.record_transaction(db, uid, ws["a"].id, 50_000, Direction.debit, T0, counterparty="ali khan", source="email:meezan")
     _, c3 = ledger.record_transaction(db, uid, ws["a"].id, 50_000, Direction.debit, T0 + timedelta(minutes=5),
-                                      counterparty="Ali Khan")
+                                      counterparty="Ali Khan", source="email:meezan")
     assert c1 and not c2 and c3
 
 

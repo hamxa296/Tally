@@ -8,7 +8,7 @@ from app.deps import current_user
 from app.models import Account, Pot, PotKind, ReviewItem, User
 from app.money import to_paisa, to_pkr
 from app.schemas import (
-    AccountIn, AccountOut, EntryOut, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
+    AccountIn, AccountOut, AccountPatch, EntryOut, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
     SpendPreviewOut, SummaryOut, TransferIn,
 )
 from app.services import budget, ledger, loans
@@ -36,6 +36,16 @@ def create_account(body: AccountIn, user: User = Depends(current_user), db: Sess
     return AccountOut(id=a.id, name=a.name, kind=a.kind, identifier=a.identifier, institution=a.institution,
                       archived=a.archived,
                       balance=to_pkr(to_paisa(body.opening_balance)))
+
+
+@router.patch("/accounts/{account_id}", response_model=AccountOut)
+def update_account(account_id: int, body: AccountPatch, user: User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    a = ledger.update_account(db, user.id, account_id, name=body.name, identifier=body.identifier,
+                              institution=body.institution, archived=body.archived)
+    bal = ledger.balances(db, user.id).accounts.get(a.id, 0)
+    return AccountOut(id=a.id, name=a.name, kind=a.kind, identifier=a.identifier, institution=a.institution,
+                      archived=a.archived, balance=to_pkr(bal))
 
 
 def _pot_out(p: Pot, bal: int, owed: int = 0) -> PotOut:
@@ -88,7 +98,7 @@ def summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
 @router.post("/transfers", response_model=EntryOut, status_code=201)
 def transfer(body: TransferIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return _entry(ledger.transfer(db, user.id, body.from_account, body.to_account, body.paisa,
-                                  operation_id=body.operation_id, memo=body.memo))
+                                  operation_id=body.operation_id, memo=body.memo, allow_overdraw=False))
 
 
 @router.post("/reallocations", response_model=EntryOut, status_code=201)
