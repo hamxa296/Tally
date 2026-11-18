@@ -6,7 +6,7 @@ import type { Account } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { relative } from '../lib/dates';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
-import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
+import { Avatar, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 import { AddAccountSheet, ImportCsvSheet } from '../components/forms';
 import type { Reconciliation } from '../api/types';
 
@@ -78,12 +78,53 @@ export function CheckBalancePage() {
   );
 }
 
+/** Rename, fix the last digits alerts are matched on, or archive an empty account. */
+function EditAccountSheet({ account, onClose }: { account: Account; onClose: () => void }) {
+  const toast = useToast();
+  const [name, setName] = useState(account.name);
+  const [digits, setDigits] = useState(account.identifier ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  async function save(patch: { name?: string; identifier?: string; archived?: boolean }, msg: string) {
+    setError(undefined);
+    setBusy(true);
+    try {
+      await api.updateAccount(account.id, patch);
+      refresh();
+      toast(msg);
+      onClose();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet title={account.name} onClose={onClose}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); void save({ name: name.trim(), identifier: digits.trim() }, 'Saved.'); }}>
+        <label className="field">Name<input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></label>
+        {account.kind !== 'cash' && (
+          <label className="field">Last digits of the account
+            <input className="input" inputMode="numeric" value={digits} maxLength={20} onChange={(e) => setDigits(e.target.value.replace(/\s/g, ''))} />
+            <span className="tiny muted">Alerts are matched to this account by these digits.</span>
+          </label>
+        )}
+        <ErrorNote error={error} />
+        <button className="btn primary block" disabled={busy || !name.trim()}>Save</button>
+        <button type="button" className="btn ghost block" disabled={busy}
+          onClick={() => void save({ archived: true }, `${account.name} archived.`)}>Archive account</button>
+      </form>
+    </Sheet>
+  );
+}
+
 const SUB: Record<string, string> = { meezan: 'Meezan Bank', nayapay: 'NayaPay', askari: 'Askari Bank', other: 'Bank' };
 
 export default function Accounts() {
   const accounts = useLoad(api.accounts);
   const fwd = useLoad(api.forwarding);
   const [sheet, setSheet] = useState<null | 'add' | 'csv'>(null);
+  const [editing, setEditing] = useState<Account | null>(null);
   const list = (accounts.data ?? []).filter((a) => !a.archived);
   const total = list.reduce((s, a) => s + toPaisa(a.balance), 0);
   const fwdOn = fwd.data?.status === 'active';
@@ -101,13 +142,13 @@ export default function Accounts() {
           <div className="stack">
             <div className="card list">
               {list.map((a) => (
-                <div key={a.id} className="item">
+                <button key={a.id} className="item" onClick={() => setEditing(a)} aria-label={`${a.name} options`}>
                   <Avatar name={a.name} light />
                   <span className="grow"><b>{a.name}</b>
                     <div className="sub">{a.identifier ? `..${a.identifier} · ` : ''}{a.kind === 'cash' ? 'Added by hand' : SUB[a.institution ?? 'other'] ?? 'Bank'}</div></span>
                   {a.institution && a.institution !== 'other' && <span className={`pill ${fwdOn ? 'ok' : ''} desktop-only`}>{fwdOn ? 'Email alerts' : 'Alerts not set up'}</span>}
                   <span className="amt" style={toPaisa(a.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(a.balance)}</span>
-                </div>
+                </button>
               ))}
               {list.length === 0 && (
                 <button className="item" onClick={() => setSheet('add')}>
@@ -141,6 +182,7 @@ export default function Accounts() {
       )}
       {sheet === 'add' && <AddAccountSheet onClose={() => setSheet(null)} />}
       {sheet === 'csv' && <ImportCsvSheet onClose={() => setSheet(null)} />}
+      {editing && <EditAccountSheet account={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }

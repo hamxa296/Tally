@@ -686,3 +686,27 @@ test('an empty pot can’t pay for anything (REQ-LED-17)', async ({ page }) => {
   await card.getByRole('button', { name: 'Apply once' }).click();
   await expect(page.getByRole('article', { name: 'Tuck Shop PKR 140' })).toHaveCount(0);
 });
+
+test('an account can be renamed and its digits fixed; a full one cannot be archived (REQ-LED-18)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await page.goto('/accounts');
+  await page.getByRole('button', { name: /options$/ }).first().click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Name').fill('Meezan current');
+  await sheet.getByLabel(/Last digits/).fill('9876');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  const row = page.getByRole('button', { name: 'Meezan current options' });
+  await expect(row).toContainText('..9876');
+  await row.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive account' }).click();
+  await expect(page.getByRole('dialog').getByText(/still holds PKR 20,000/)).toBeVisible();
+});
+
+test('forgot password opens from log in and asks for a code (REQ-AUTH-08)', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send code' })).toBeVisible();
+});

@@ -9,6 +9,38 @@ const BANK: Record<string, string> = { meezan: 'Meezan', nayapay: 'NayaPay', ask
 const GMAIL = 'https://mail.google.com/mail/u/0/';
 const CONFIRMED_KEY = 'tally.fwd.confirmed';
 
+const OUTCOME: Record<string, [string, 'ok' | 'warn' | '']> = {
+  posted: ['Added', 'ok'],
+  duplicate: ['Already in Tally', ''],
+  review: ['Sent to Review', 'warn'],
+  discarded: ['Not kept: looked like a code or password', ''],
+  ignored: ['Not a transaction', ''],
+  unsupported: ['Bank not supported yet', 'warn'],
+  rejected_forwarder: ['Refused: forwarded from another Gmail', 'warn'],
+  rejected_unverified: ["Refused: couldn't confirm it came from the bank", 'warn'],
+};
+
+/** The last emails that reached this address and what happened to each (REQ-ING-14). Content is never kept. */
+function AlertLog() {
+  const log = useLoad(api.forwardingLog);
+  if (!log.data?.length) return null;
+  return (
+    <section className="card list" aria-label="Recent emails">
+      <div className="item"><b className="grow">Recent emails</b><span className="tiny muted">last 30 days</span></div>
+      {log.data.slice(0, 15).map((r, i) => {
+        const [label, tone] = OUTCOME[r.outcome] ?? [r.outcome.replace(/_/g, ' '), ''];
+        const bank = Object.keys(BANK).find((k) => r.sender.toLowerCase().includes(k));
+        return (
+          <div key={i} className="item">
+            <span className="grow"><b>{bank ? BANK[bank] : r.sender}</b><div className="sub">{relative(r.received_at)}</div></span>
+            <span className={`pill ${tone}`}>{label}</span>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 function Step({ n, title, state, pill, keep, children }: { n: number; title: string; state: 'done' | 'current' | 'todo'; pill?: ReactNode; keep?: boolean; children?: ReactNode }) {
   return (
     <section className={`card pad stack step-card${state === 'current' ? ' current' : ''}`} aria-label={`Step ${n}: ${title}`} aria-current={state === 'current' ? 'step' : undefined}>
@@ -63,7 +95,10 @@ export default function Forwarding() {
       {!f || !filters.data ? <Skeleton h={120} n={3} /> : (
         <div className="stack">
           {active ? (
-            <div className="soft row"><Check size={18} /><span><b>Working.</b> <span className="small">Last alert {relative(f.last_alert_at)}{f.source ? ` from ${f.source}` : ''}. New alerts show up in Review within seconds.</span></span></div>
+            <>
+              <div className="soft row"><Check size={18} /><span><b>Working.</b> <span className="small">Last alert {relative(f.last_alert_at)}{f.source ? ` from ${f.source}` : ''}.</span></span></div>
+              <AlertLog />
+            </>
           ) : (
             <>
               <p className="muted" style={{ margin: 0 }}>Three steps, about two minutes. Tally moves you on by itself as each one is done.</p>
