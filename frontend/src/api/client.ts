@@ -1,4 +1,4 @@
-import type { PairPreview, ReviewAction,
+import type { PairPreview, ReviewAction, AlertLogRow,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
@@ -67,7 +67,13 @@ export const api = {
   register: (email: string, password: string, full_name?: string) =>
     request<{ access_token: string }>('POST', '/auth/register', { email, password, full_name: full_name || null }),
   googleConfig: () => request<{ client_id: string | null }>('GET', '/auth/google/config'),
-  google: (credential: string) => request<{ access_token: string; created: boolean }>('POST', '/auth/google', { credential }),
+  google: (credential: string) => request<{ access_token: string; created: boolean; password_reset: boolean }>('POST', '/auth/google', { credential }),
+  resetRequest: (email: string) => request<{ sent: boolean }>('POST', '/auth/reset/request', { email }),
+  resetConfirm: (email: string, code: string, password: string) =>
+    request<{ access_token: string }>('POST', '/auth/reset/confirm', { email, code, password }),
+  forwardingLog: () => request<AlertLogRow[]>('GET', '/settings/forwarding/log'),
+  updateAccount: (id: number, patch: { name?: string; identifier?: string; institution?: string; archived?: boolean }) =>
+    request<Account>('PATCH', `/accounts/${id}`, patch),
   login: (email: string, password: string) => request<{ access_token: string }>('POST', '/auth/login', { email, password }),
   me: () => request<User>('GET', '/auth/me'),
   updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day'>>) => request<User>('PATCH', '/auth/me', patch),

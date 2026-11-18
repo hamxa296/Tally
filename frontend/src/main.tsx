@@ -12,6 +12,7 @@ import { SessionProvider, useSession } from './lib/session';
 import Accounts, { CheckBalancePage } from './pages/Accounts';
 import Afford from './pages/Afford';
 import Auth from './pages/Auth';
+import Reset from './pages/Reset';
 import Forwarding from './pages/Forwarding';
 import Home from './pages/Home';
 import Plan from './pages/Plan';
@@ -47,6 +48,7 @@ export function App() {
         <Routes>
           <Route path="/login" element={<Public><Auth mode="login" /></Public>} />
           <Route path="/register" element={<Public><Auth mode="register" /></Public>} />
+          <Route path="/reset" element={<Public><Reset /></Public>} />
           <Route element={<Private><Layout /></Private>}>
             <Route index element={<Home />} />
             <Route path="welcome" element={<Navigate to="/" replace />} />

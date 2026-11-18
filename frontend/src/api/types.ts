@@ -55,3 +55,4 @@ export type LoanAction = 'lend' | 'borrow' | 'repay' | 'settle';
 export type LoanReview = 'confirm' | 'waiting' | 'proposal' | 'notice';
 export type ReviewAction = 'confirm' | 'propose' | 'remove' | 'accept' | 'keep' | 'ok';
 export interface PairPreview { owner_name: string; own: boolean; suggested_person_id: number | null; people: { id: number; name: string }[] }
+export interface AlertLogRow { received_at: string; sender: string; outcome: string; transaction_id: number | null }

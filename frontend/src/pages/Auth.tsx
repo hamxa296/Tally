@@ -3,11 +3,12 @@ import { Eye, EyeOff, Lock, Mail, User as UserIcon } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useSession } from '../lib/session';
-import { ErrorNote } from '../components/ui';
+import { ErrorNote, useToast } from '../components/ui';
 import { GoogleButton } from '../components/GoogleButton';
 
 export default function Auth({ mode }: { mode: 'login' | 'register' }) {
   const { signIn } = useSession();
+  const toast = useToast();
   const nav = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,8 +39,9 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
     setError(undefined);
     setBusy(true);
     try {
-      const { access_token, created } = await api.google(credential);
+      const { access_token, created, password_reset } = await api.google(credential);
       await signIn(access_token);
+      if (password_reset) toast('Signed in with Google. Your old password no longer works; use Google, or reset it.');
       nav(created ? '/welcome' : '/', { replace: true });
     } catch (err) {
       setError(err);
@@ -99,6 +101,7 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
           </label>
         )}
 
+        {!register && <Link className="small" to="/reset" style={{ alignSelf: 'flex-end' }}>Forgot password?</Link>}
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Log in'}</button>
 
