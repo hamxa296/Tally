@@ -8,9 +8,9 @@ from app.config import Settings, get_settings
 from app.db import get_db
 from app.deps import current_user
 from app.models import User
-from app.schemas import Credentials, GoogleIn, DeleteAccountIn, RegisterIn, TokenOut, UserOut, UserPatch
+from app.schemas import Credentials, GoogleIn, ResetConfirmIn, ResetRequestIn, DeleteAccountIn, RegisterIn, TokenOut, UserOut, UserPatch
 from app.security import client_ip, create_token, hash_password, ip_limiter, login_limiter, verify_password
-from app.services import google_auth, ledger
+from app.services import google_auth, ledger, mailer, resets
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -25,7 +25,7 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
         db.add(user)
         db.flush()
         ledger.ensure_system_pots(db, user.id)
-    return TokenOut(access_token=create_token(user.id))
+    return TokenOut(access_token=create_token(user.id, user.token_version))
 
 
 @router.post("/login", response_model=TokenOut)
@@ -37,7 +37,7 @@ def login(body: Credentials, request: Request, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
-    return TokenOut(access_token=create_token(user.id))
+    return TokenOut(access_token=create_token(user.id, user.token_version))
 
 
 @router.get("/google/config")
@@ -62,18 +62,52 @@ def google(body: GoogleIn, request: Request, db: Session = Depends(get_db), sett
     if user is None:
         with ledger.atomic(db):
             # No password: a random one nobody knows. "Forgot password" style flows aren't needed.
-            user = User(email=email, password_hash=hash_password(secrets.token_urlsafe(32)), full_name=name)
+            user = User(email=email, password_hash=hash_password(secrets.token_urlsafe(32)), full_name=name,
+                        email_verified=True)
             db.add(user)
             db.flush()
             ledger.ensure_system_pots(db, user.id)
-        return TokenOut(access_token=create_token(user.id), created=True)
-    return TokenOut(access_token=create_token(user.id))
+        return TokenOut(access_token=create_token(user.id, user.token_version), created=True)
+    reset = not user.email_verified
+    if reset:
+        # Someone may have signed up with this email without owning it (password sign-up doesn't
+        # check the inbox). Google just proved ownership: retire that password and sign out every
+        # session it opened, so a squatter can't keep watching the real owner's money.
+        with ledger.atomic(db):
+            user.password_hash = hash_password(secrets.token_urlsafe(32))
+            user.token_version = (user.token_version or 0) + 1
+            user.email_verified = True
+    return TokenOut(access_token=create_token(user.id, user.token_version), password_reset=reset)
+
+
+@router.post("/reset/request", status_code=202)
+def reset_request(body: ResetRequestIn, request: Request, db: Session = Depends(get_db),
+                  settings: Settings = Depends(get_settings)):
+    """Email a 6-digit code. The answer is the same whether or not the email has an account."""
+    if not ip_limiter.allow(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again later.")
+    try:
+        resets.request(db, settings, body.email)
+    except mailer.MailNotConfigured as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Password reset is not available right now") from exc
+    except OSError as exc:  # SMTP down: say so rather than pretend a code was sent
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Couldn't send the email. Try again soon.") from exc
+    return {"sent": True}
+
+
+@router.post("/reset/confirm", response_model=TokenOut)
+def reset_confirm(body: ResetConfirmIn, request: Request, db: Session = Depends(get_db),
+                  settings: Settings = Depends(get_settings)):
+    if not ip_limiter.allow(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts. Try again later.")
+    user = resets.confirm(db, settings, body.email, body.code, body.password)
+    return TokenOut(access_token=create_token(user.id, user.token_version))
 
 
 @router.post("/refresh", response_model=TokenOut)
 def refresh(user: User = Depends(current_user)):
     """Clients call this on use, so a session only expires after 7 days of inactivity (REQ-AUTH-03)."""
-    return TokenOut(access_token=create_token(user.id))
+    return TokenOut(access_token=create_token(user.id, user.token_version))
 
 
 def _user_out(u: User) -> UserOut:

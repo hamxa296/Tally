@@ -23,18 +23,20 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_token(user_id: int) -> str:
+def create_token(user_id: int, version: int = 0) -> str:
+    """`tv` is the user's token version: bumping it signs out every device at once."""
     s = get_settings()
     now = datetime.now(timezone.utc)
-    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(days=s.session_days)}
+    payload = {"sub": str(user_id), "tv": int(version or 0), "iat": now, "exp": now + timedelta(days=s.session_days)}
     return jwt.encode(payload, s.secret_key, algorithm=ALGORITHM)
 
 
-def decode_token(token: str) -> int | None:
+def decode_token(token: str) -> tuple[int, int] | None:
+    """(user_id, token_version), or None if the token is invalid or expired."""
     try:
         payload = jwt.decode(token, get_settings().secret_key, algorithms=[ALGORITHM])
-        return int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+        return int(payload["sub"]), int(payload.get("tv", 0))
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         return None
 
 
