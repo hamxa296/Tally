@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     # which the backend reads over IMAP when the scheduler calls /internal/poll-inbox.
     inbox_address: str = "tally.inbox@gmail.com"
     imap_host: str = "imap.gmail.com"
+    smtp_host: str = "smtp.gmail.com"  # sends password reset codes from inbox_address (same app password)
     imap_password: str = ""          # Gmail app password for inbox_address; empty disables polling
     poll_batch: int = 200            # max emails per poll, keeps one run well under the function time limit
     cron_secret: str = ""            # shared secret the scheduler sends in X-Cron-Secret; empty disables

@@ -71,6 +71,19 @@ def test_google_signs_into_existing_password_account(client):
     assert r.status_code == 200 and r.json()["created"] is False
 
 
+def test_google_locks_out_whoever_set_an_unverified_password(client):
+    """AF-10: someone signs up with sara@gmail.com without owning it. When Sara signs in with Google,
+    their password stops working and their open session ends."""
+    squat = client.post("/auth/register", json={"email": "sara@gmail.com", "password": "squatter123"}).json()
+    sh = {"Authorization": f"Bearer {squat['access_token']}"}
+    r = client.post("/auth/google", json={"credential": tok()})
+    assert r.json()["password_reset"] is True
+    assert client.get("/auth/me", headers=sh).status_code == 401
+    assert client.post("/auth/login", json={"email": "sara@gmail.com", "password": "squatter123"}).status_code == 401
+    again = client.post("/auth/google", json={"credential": tok()}).json()
+    assert again["password_reset"] is False   # verified now: nothing is reset a second time
+
+
 @pytest.mark.parametrize("bad", [
     {"aud": "someone-else"}, {"iss": "https://evil.example"}, {"email_verified": False},
     {"exp": int(time.time()) - 3600}, {"email": None},

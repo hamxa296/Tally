@@ -124,8 +124,8 @@ def test_unknown_token_is_dropped(db, me, fwd):
 
 
 def test_forged_bank_sender_without_dkim_is_rejected(db, me, fwd):
-    assert mailbox.handle(db, bank_mail(fwd.token, dkim_domain="evil.com"), SETTINGS) == "rejected"
-    assert mailbox.handle(db, bank_mail(fwd.token, dkim_domain=None), SETTINGS) == "rejected"
+    assert mailbox.handle(db, bank_mail(fwd.token, dkim_domain="evil.com"), SETTINGS) == "rejected_unverified"
+    assert mailbox.handle(db, bank_mail(fwd.token, dkim_domain=None), SETTINGS) == "rejected_unverified"
     assert txns(db, me.id) == 0
 
 
@@ -190,8 +190,8 @@ def test_unparseable_confirmation_is_reported(db, me, fwd):
 
 def test_after_confirmation_only_that_gmail_may_forward(db, me, fwd):
     mailbox.handle(db, confirmation(fwd.token), SETTINGS)
-    assert mailbox.handle(db, bank_mail(fwd.token, forwarded_for="attacker@gmail.com"), SETTINGS) == "rejected"
-    assert mailbox.handle(db, bank_mail(fwd.token, forwarded_for=None), SETTINGS) == "rejected"
+    assert mailbox.handle(db, bank_mail(fwd.token, forwarded_for="attacker@gmail.com"), SETTINGS) == "rejected_forwarder"
+    assert mailbox.handle(db, bank_mail(fwd.token, forwarded_for=None), SETTINGS) == "rejected_forwarder"
     assert mailbox.handle(db, bank_mail(fwd.token), SETTINGS) == "posted"
     db.refresh(fwd)
     assert fwd.confirm_code is None  # cleared once forwarding is proven to work
