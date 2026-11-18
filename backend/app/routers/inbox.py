@@ -39,6 +39,21 @@ def get_forwarding(user: User = Depends(current_user), db: Session = Depends(get
     return _out(mailbox.get_or_create(db, user.id), settings)
 
 
+@router.get("/settings/forwarding/log", tags=["settings"])
+def forwarding_log(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The last 30 emails that reached this user's address: when, from which bank, what Tally did."""
+    from app.models import AlertLog
+    rows = db.scalars(select(AlertLog).where(AlertLog.user_id == user.id)
+                      .order_by(AlertLog.received_at.desc(), AlertLog.id.desc()).limit(30))
+    return [{"received_at": _iso(r.received_at), "sender": r.sender, "outcome": r.outcome,
+             "transaction_id": r.transaction_id} for r in rows]
+
+
+def _iso(d):
+    from datetime import timezone
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).isoformat()
+
+
 @router.post("/settings/forwarding/regenerate", tags=["settings"])
 def regenerate_forwarding(user: User = Depends(current_user), db: Session = Depends(get_db),
                           settings: Settings = Depends(get_settings)):

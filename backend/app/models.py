@@ -97,6 +97,10 @@ class User(Base):
     # shown to the user so they can see the protection working.
     security_discards: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Bumped to sign out every device (password reset, first Google sign-in on an unverified account).
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # True once the user proved they own the email (Google sign-in or a reset code).
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class Account(Base):
@@ -395,6 +399,7 @@ class Person(Base):
     # Paired with the other person's own Tally (REQ-P2P-01): their Person row for this user.
     peer_person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id", ondelete="SET NULL"))
     pair_token: Mapped[str | None] = mapped_column(String(64), unique=True)
+    pair_token_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # links expire (REQ-P2P-01)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -452,3 +457,26 @@ class LoanPayment(Base):
     proposed_amount: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     loan: Mapped["Loan"] = relationship(back_populates="payments")
+
+
+class PasswordReset(Base):
+    """A 6-digit code emailed to the user. Only its hash is kept; few tries; short life."""
+    __tablename__ = "password_resets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AlertLog(Base):
+    """What happened to each email that reached a user's forwarding address: when, which bank and
+    the outcome. Never content, so the user can see an alert arrived even when nothing was added."""
+    __tablename__ = "alert_log"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    sender: Mapped[str] = mapped_column(String(120))
+    outcome: Mapped[str] = mapped_column(String(32))
+    transaction_id: Mapped[int | None] = mapped_column(Integer)

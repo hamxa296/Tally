@@ -24,14 +24,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import forwarding as filters
 from app import inbox
 from app.config import Settings
-from app.models import Forwarding, ForwardingStatus, ProcessedMail, ReviewReason, User
+from app.models import AlertLog, Forwarding, ForwardingStatus, ProcessedMail, ReviewReason, User
 from app.services import ingest
 
 log = logging.getLogger("tally.mailbox")
@@ -103,11 +103,14 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
         return "confirmation"
 
     if fwd.source and mail.forwarded_for != fwd.source:
-        return "rejected"
+        return _logged(db, fwd, mail.sender, "rejected_forwarder")
     if mail.sender not in BANK_SENDERS:
-        return "unsupported"
+        return _logged(db, fwd, mail.sender, "unsupported")
     if settings.require_dkim and not inbox.dkim_aligned(mail.sender, mail.dkim_domains):
-        return "rejected"
+        # Header only: which checks failed, never content. Without this a bank changing its email
+        # signing would look exactly like "no alerts arrived".
+        log.warning("mailbox: alert from %s failed sender check; auth-results=%s", mail.sender, mail.auth_results[:300])
+        return _logged(db, fwd, mail.sender, "rejected_unverified")
 
     user = db.get(User, fwd.user_id)
     try:
@@ -125,7 +128,21 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
     fwd.status, fwd.last_alert_at = ForwardingStatus.active, _now()
     fwd.confirm_code = fwd.confirm_url = fwd.confirm_expires_at = None  # forwarding works, the code is no longer needed
     db.commit()
-    return result.outcome.value
+    return _logged(db, fwd, mail.sender, result.outcome.value, result.transaction_id)
+
+
+LOG_KEEP = timedelta(days=30)
+
+
+def _logged(db: Session, fwd: Forwarding, sender: str, outcome: str, txn_id: int | None = None) -> str:
+    """Note what happened to an email that reached this user (REQ-ING-14): sender and outcome only."""
+    try:
+        db.add(AlertLog(user_id=fwd.user_id, sender=(sender or "")[:120], outcome=outcome, transaction_id=txn_id))
+        db.execute(delete(AlertLog).where(AlertLog.user_id == fwd.user_id, AlertLog.received_at < _now() - LOG_KEEP))
+        db.commit()
+    except Exception:  # noqa: BLE001 - the log is a convenience; never let it lose the alert itself
+        db.rollback()
+    return outcome
 
 
 @dataclass

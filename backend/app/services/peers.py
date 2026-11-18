@@ -7,6 +7,7 @@ first side accepts or keeps theirs), or removes their copy. Nothing about either
 the loans with that one person and the name they go by.
 """
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -42,14 +43,26 @@ def invite(db: Session, user_id: int, person_id: int) -> str:
             raise NotFound("Person not found")
         if _peer_person(db, person):
             raise InvalidOperation(f"{person.name} is already linked")
-        if not person.pair_token:
+        if not person.pair_token or _expired(person):
             person.pair_token = secrets.token_urlsafe(18)
+            person.pair_token_at = datetime.now(timezone.utc)
     return person.pair_token
+
+
+LINK_LIFE = timedelta(days=7)  # a link pasted in a group chat must not stay usable for ever
+
+
+def _expired(person: Person) -> bool:
+    at = person.pair_token_at
+    if at is None:
+        return True  # links made before expiry existed
+    at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - at > LINK_LIFE
 
 
 def _by_token(db: Session, token: str) -> Person:
     person = db.scalar(select(Person).where(Person.pair_token == token))
-    if person is None:
+    if person is None or _expired(person):
         raise InvalidOperation("This link is not valid any more. Ask for a new one.")
     return person
 
@@ -91,6 +104,7 @@ def accept(db: Session, user: User, token: str, person_id: int | None) -> Person
             raise InvalidOperation(f"{mine.name} is already linked with someone else.")
         mine.peer_person_id, theirs.peer_person_id = theirs.id, mine.id
         theirs.pair_token = mine.pair_token = None
+        theirs.pair_token_at = mine.pair_token_at = None
         db.flush()
     push(db, owner.id)
     push(db, user.id)
