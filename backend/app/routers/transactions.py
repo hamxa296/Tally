@@ -16,7 +16,7 @@ from app.schemas import (
     AssignIn, SplitIn, SplitPartOut, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
-from app.services import autosort, counterparties, imports, ingest, ledger, loans, rules, splits, suggest
+from app.services import autosort, counterparties, imports, ingest, ledger, loans, notify, rules, splits, suggest
 
 router = APIRouter(tags=["transactions"])
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
@@ -209,6 +209,8 @@ def import_email(body: EmailIn, user: User = Depends(current_user), db: Session 
     Login alerts and failed payments are ignored; emails with OTPs or passwords are discarded unstored.
     """
     r = ingest.ingest_email(db, user, body.sender, body.subject, body.body)
+    notify.after_alert(db, user.id, r)
+    db.commit()
     return EmailResult(outcome=r.outcome.value, detail=r.detail, transaction_id=r.transaction_id,
                        paired_with=r.paired_with)
 

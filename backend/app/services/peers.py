@@ -7,10 +7,11 @@ first side accepts or keeps theirs), or removes their copy. Nothing about either
 the loans with that one person and the name they go by.
 """
 import secrets
+import zlib
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.models import Loan, LoanDirection, LoanPayment, Person, User
 from app.services.ledger import InvalidOperation, NotFound, atomic
@@ -144,6 +145,15 @@ def _cut(loan: Loan, peer: Loan | None) -> None:
 def _notice(loan: Loan, text: str) -> None:
     if loan.review in (None, "notice"):
         loan.review, loan.review_note = "notice", text[:300]
+    db = object_session(loan)
+    if db is not None and loan.id is not None:
+        _tell(db, loan.user_id, text, None, f"notice:{loan.id}:{zlib.crc32(text.encode())}")
+
+
+def _tell(db: Session, user_id: int, title: str, body: str | None, key: str) -> None:
+    """REQ-NOT-07: a linked friend changed a shared loan."""
+    from app.services import notify
+    notify.friend(db, user_id, title, body, key)
 
 
 def _mirror_payment(db: Session, p: LoanPayment, onto: Loan, review: str | None) -> None:
@@ -175,6 +185,9 @@ def push(db: Session, user_id: int) -> None:
                     copy.peer_loan_id, loan.peer_loan_id, loan.shared = loan.id, copy.id, True
                     for p in loan.payments:
                         _mirror_payment(db, p, copy, None)   # confirmed together with the loan
+                    owe = copy.direction == LoanDirection.borrowed
+                    _tell(db, other.user_id, f"{other.name} added a loan: {'you owe them' if owe else 'they owe you'} {_pkr(loan.principal)}",
+                          "Tap to confirm it or say it's not right.", f"peer-loan:{copy.id}")
                     continue
                 peer = db.get(Loan, loan.peer_loan_id)
                 if peer is None:
@@ -182,6 +195,8 @@ def push(db: Session, user_id: int) -> None:
                 for p in loan.payments:
                     if p.peer_payment_id is None and not p.shared:
                         _mirror_payment(db, p, peer, None if peer.review == "confirm" else "confirm")
+                        _tell(db, peer.user_id, f"{peer.person} recorded a repayment of {_pkr(p.amount)}",
+                              "Tap to confirm it.", f"peer-pay:{p.id}")
 
 
 def loan_edited(db: Session, loan: Loan, old_principal: int) -> None:
@@ -197,6 +212,7 @@ def loan_edited(db: Session, loan: Loan, old_principal: int) -> None:
         peer.proposed_amount = None
         peer.review = "confirm"
         peer.review_note = f"{peer.person} changed the amount from {_pkr(old_principal)} to {_pkr(loan.principal)}"
+        _tell(db, peer.user_id, peer.review_note, "Tap to confirm the new amount.", f"peer-edit:{peer.id}:{loan.principal}")
         loan.review = loan.review if loan.review == "notice" else None
         loan.proposed_amount = None
 

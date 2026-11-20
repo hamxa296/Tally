@@ -11,7 +11,7 @@ from app.db import SessionLocal, get_db
 from app.deps import current_user
 from app.models import User
 from app.schemas import _utc
-from app.services import autosort, gmail_push, mailbox
+from app.services import autosort, gmail_push, mailbox, notify
 
 router = APIRouter()
 log = logging.getLogger("tally.inbox")
@@ -87,6 +87,14 @@ def poll_inbox(x_cron_secret: str = Header(default=""), settings: Settings = Dep
     except Exception as exc:  # noqa: BLE001 - never let this break mail polling
         db.rollback()
         log.warning("auto-sort failed: %s", exc)
+    finally:
+        db.close()
+    db = SessionLocal()  # REQ-NOT-08: bills and loans due today or tomorrow (each announced once)
+    try:
+        out["due_notices"] = notify.tick(db)
+    except Exception as exc:  # noqa: BLE001 - never let this break mail polling
+        db.rollback()
+        log.warning("notification tick failed: %s", exc)
     finally:
         db.close()
     return out

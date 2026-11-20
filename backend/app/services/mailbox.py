@@ -34,7 +34,7 @@ from app.config import Settings
 from app import sensitive
 from app.parsers.base import html_to_text
 from app.models import AlertLog, Forwarding, ForwardingStatus, ProcessedMail, ReviewReason, User
-from app.services import ingest
+from app.services import ingest, notify
 
 log = logging.getLogger("tally.mailbox")
 
@@ -128,6 +128,10 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
         result = ingest._review(db, user.id, ReviewReason.unknown_format,
                                 f"An alert from {mail.sender} couldn't be added. Please add it by hand.",
                                 readable_copy(mail.sender, mail.subject, mail.body))
+    try:
+        notify.after_alert(db, user.id, result)  # REQ-NOT-05
+    except Exception:  # noqa: BLE001 - a notification must never cost the alert itself
+        log.exception("mailbox: notification failed")
     fwd.status, fwd.last_alert_at = ForwardingStatus.active, _now()
     fwd.confirm_code = fwd.confirm_url = fwd.confirm_expires_at = None  # forwarding works, the code is no longer needed
     db.commit()

@@ -237,8 +237,10 @@ def delete_user(db: Session, user_id: int) -> None:
         db.execute(delete(Counterparty).where(Counterparty.user_id == user_id))
         db.execute(delete(ReviewItem).where(ReviewItem.user_id == user_id))
         db.execute(delete(Forwarding).where(Forwarding.user_id == user_id))
-        from app.models import AlertLog, PasswordReset
+        from app.models import AlertLog, Notification, PasswordReset, PushSubscription
         db.execute(delete(AlertLog).where(AlertLog.user_id == user_id))
+        db.execute(delete(Notification).where(Notification.user_id == user_id))
+        db.execute(delete(PushSubscription).where(PushSubscription.user_id == user_id))
         db.execute(delete(PasswordReset).where(PasswordReset.user_id == user_id))
         db.execute(delete(Commitment).where(Commitment.user_id == user_id))
         db.execute(delete(SpendingLimit).where(SpendingLimit.user_id == user_id))
@@ -463,6 +465,9 @@ def assign_transaction(
         if belongs is not None:
             from app.services import moves
             moves.plan(db, user_id, txn, [(belongs, txn.amount)])
+        if s < 0 and intent in (Intent.purchase, Intent.other):
+            from app.services import notify
+            notify.check_limits(db, user_id)  # REQ-NOT-06: close to or over a spending limit
     return txn
 
 
