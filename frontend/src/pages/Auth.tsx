@@ -54,7 +54,7 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
     <div className="auth">
       <form className="auth-box stack" onSubmit={submit} noValidate>
         <div style={{ textAlign: 'center', marginBottom: 14 }}>
-          <span className="logo">T</span>
+          <img className="logo" src="/favicon.svg" alt="" />
           <h1 style={{ fontSize: 32 }}>Tally</h1>
           <p className="muted" style={{ margin: '4px 0 0' }}>{register ? 'Give every rupee a job.' : 'Know where every rupee goes.'}</p>
         </div>

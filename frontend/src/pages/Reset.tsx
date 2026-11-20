@@ -40,7 +40,7 @@ export default function Reset() {
     <div className="auth">
       <form className="auth-box stack" onSubmit={submit} noValidate>
         <div style={{ textAlign: 'center', marginBottom: 14 }}>
-          <span className="logo">T</span>
+          <img className="logo" src="/favicon.svg" alt="" />
           <h1 style={{ fontSize: 28 }}>Reset password</h1>
           <p className="muted" style={{ margin: '4px 0 0' }}>
             {step === 'email' ? "We'll email you a 6-digit code." : `If ${email.trim()} has an account, a code is on its way. Check spam too.`}
