@@ -84,6 +84,8 @@ class UserPatch(BaseModel):
     llm_opt_in: bool | None = None
     sort_mode: Literal["ask", "auto", "off"] | None = None
     income_day: int | None = Field(default=None, ge=0, le=31, description="Day of the month money arrives; 0 clears it")
+    digests: list[Literal["day", "week", "month"]] | None = Field(default=None, max_length=3,
+                                                                description="Spending reviews to get as notifications")
 
 
 class TokenOut(BaseModel):
@@ -105,6 +107,7 @@ class UserOut(BaseModel):
     security_discards: int
     sort_mode: str = "ask"
     income_day: int | None = None
+    digests: list[str] = []
 
 
 class DeleteAccountIn(BaseModel):
@@ -207,6 +210,7 @@ class TransactionIn(_Positive):
     counterparty: str | None = Field(default=None, max_length=200)
     external_ref: str | None = Field(default=None, max_length=100)
     operation_id: str | None = Field(default=None, max_length=64)
+    label_id: int | None = None   # what it was for (REQ-LBL-02); omitted = Tally guesses from the payee
 
     _when = field_validator("occurred_at")(classmethod(lambda cls, v: _sane_when(v)))
 
@@ -252,6 +256,7 @@ class TransactionOut(BaseModel):
     rule_id: int | None = None
     pot_move_pending: bool = False
     auto_sorted: bool = False
+    label_id: int | None = None
     parts: list[SplitPartOut] = []   # filled when the payment was split into parts (REQ-REV-06)
 
 
@@ -263,6 +268,7 @@ class TransactionCreated(BaseModel):
 class AssignIn(BaseModel):
     intent: Intent
     pot_id: int | None = None
+    label_id: int | None = None     # what it was for (REQ-LBL-02); omitted = keep Tally's guess
     account_id: int | None = None   # "Keep in <account> for now": where the money belongs (REQ-REV-10)
     operation_id: str | None = Field(default=None, max_length=64)
 
@@ -737,6 +743,7 @@ class DraftIO(BaseModel):
     note: str | None = Field(default=None, max_length=300)
     date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     transaction_id: int | None = None
+    label_id: int | None = None
     missing: list[str] = []
     warnings: list[str] = []
 
@@ -806,3 +813,73 @@ class PushSubIn(BaseModel):
 
 class PushUnsubIn(BaseModel):
     endpoint: str = Field(max_length=600)
+
+
+# ---- labels and spending reviews (SRS 4.19, 4.20)
+class LabelOut(BaseModel):
+    id: int
+    name: str
+    color: str
+    archived: bool
+
+
+class LabelIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class LabelPatch(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
+    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    archived: bool | None = None
+
+
+class SetLabelIn(BaseModel):
+    label_id: int | None
+
+
+class ReportLabel(BaseModel):
+    label_id: int | None
+    name: str
+    color: str
+    amount: str
+    count: int
+    previous: str
+
+
+class ReportOut(BaseModel):
+    period: str
+    start: date
+    end: date
+    title: str
+    spent: str
+    money_in: str
+    net: str
+    unsorted: str
+    fees: str
+    count: int
+    by_label: list[ReportLabel]
+    by_pot: list[dict]
+    top_payees: list[dict]
+    days: list[dict]
+    biggest: dict | None
+    loans: dict
+    previous: dict
+    free_now: str | None = None
+
+
+class HomeOut(BaseModel):
+    """Everything Home and the menu need, in one request (REQ-PRF: one round trip on open)."""
+    user: "UserOut"
+    summary: "SummaryOut"
+    accounts: list["AccountOut"]
+    pots: list["PotOut"]
+    labels: list[LabelOut]
+    to_review: int
+    unread: int
+    forwarding_status: str
+    limits: list["LimitOut"]
+    bills: list["CommitmentOut"]
+    loans: dict
+    assistant: dict
+    week: dict
