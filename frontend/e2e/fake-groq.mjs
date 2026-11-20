@@ -10,6 +10,8 @@ const replies = {
     { type: 'loan', direction: 'lent', person: 'Ali', amount: 300 },
   ],
   'how much is in mess?': [{ type: 'ask', question: 'pot', pot: 'Mess' }],
+  'how did i spend this week': [{ type: 'ask', question: 'breakdown', period: 'week' }],
+  'last 2 transactions': [{ type: 'ask', question: 'recent', count: 2 }],
 };
 http.createServer((req, res) => {
   let body = '';

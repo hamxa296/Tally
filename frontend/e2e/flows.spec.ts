@@ -378,7 +378,7 @@ test('a new user is shown around every part of the app and can replay the tour (
     if (!(await next.count())) break;
     await next.click();
   }
-  for (const t of ['Free to spend', 'Review', 'Sorting a transaction', 'Pots', 'Accounts', 'Transactions', 'Loans', 'Bills and limits', 'Rules', 'Summaries', 'Can I afford it?', 'Email forwarding', 'Settings and privacy', 'That’s everything']) expect(seen).toContain(t);
+  for (const t of ['Free to spend', 'Review', 'Sorting a transaction', 'Pots', 'Accounts', 'Transactions', 'Loans', 'Bills and limits', 'Rules', 'Spending', 'Email forwarding', 'Settings and privacy', 'That’s everything']) expect(seen).toContain(t);
   await tour.getByRole('button', { name: 'Start using Tally' }).click();
   await expect(tour).toHaveCount(0);
   await page.reload();
@@ -404,7 +404,7 @@ test('cash spending takes an amount and one tap on a pot (REQ-LED-13)', async ({
   await page.getByRole('button', { name: /Add cash spending/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Cash spending' });
   await sheet.getByPlaceholder('PKR 0').fill('150');
-  await sheet.getByRole('button', { name: /^Fun/ }).click();
+  await sheet.getByRole('button', { name: /^Fun PKR/ }).click();
   await expect(page.getByText('PKR 150 cash from Fun')).toBeVisible();
   // the sheet stays open for the next one; a protected pot needs a second tap
   await sheet.getByPlaceholder('PKR 0').fill('200');
@@ -816,4 +816,77 @@ test('Tally can be installed: manifest, icons and service worker are served (REQ
   expect(m.icons.some((i: { purpose: string }) => i.purpose === 'maskable')).toBe(true);
   expect(await (await request.get('/sw.js')).text()).toContain("addEventListener('push'");
   expect(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')).toBe('/icons/apple-touch-icon.png');
+});
+
+test('labels and the spending review: what money went on, by week (REQ-LBL-01..04, REQ-REP-01..04)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  const acct = (await apiAs(page, 'GET', '/accounts'))[0].id;
+  const mess = (await apiAs(page, 'GET', '/pots')).find((p: { name: string }) => p.name === 'Mess').id;
+  const t = (await apiAs(page, 'POST', '/transactions', { account_id: acct, amount: '450', direction: 'debit', occurred_at: new Date().toISOString(), counterparty: 'Foodpanda' })).transaction;
+  await apiAs(page, 'POST', `/transactions/${t.id}/assign`, { intent: 'purchase', pot_id: mess });
+  // Home: this week at a glance; the afford and balance shortcuts are gone from Home
+  await page.goto('/');
+  const week = page.getByRole('link', { name: 'Spending this week' });
+  await expect(week).toContainText('PKR 450');
+  await expect(week).toContainText('Food');
+  await expect(page.getByRole('link', { name: 'Can I afford it?' })).toHaveCount(0);
+  await week.click();
+  await expect(page.getByRole('heading', { name: 'Spending' })).toBeVisible();
+  const byLabel = page.getByLabel('By label');
+  await expect(byLabel).toContainText('Food');
+  await expect(byLabel).toContainText('PKR 450');
+  // relabel it in Transactions; the review follows
+  await page.goto('/transactions');
+  await page.locator('text=Foodpanda >> visible=true').first().click();
+  await page.getByRole('dialog').getByRole('group', { name: 'What was it for?' }).getByRole('button', { name: 'Laundry' }).click();
+  await expect(page.getByText(/Label saved/)).toBeVisible();
+  await page.goto('/summaries?period=month');
+  await expect(page.getByLabel('By label')).toContainText('Laundry');
+  // reviews as notifications: weekly and monthly are on by default
+  await expect(page.getByRole('button', { name: 'Sunday evening' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Every evening' }).click();
+  await expect(page.getByRole('button', { name: 'Every evening' })).toHaveAttribute('aria-pressed', 'true');
+  expect((await apiAs(page, 'GET', '/auth/me')).digests).toEqual(['day', 'week', 'month']);
+  // check balance now lives with accounts
+  await page.goto('/accounts');
+  await page.getByRole('link', { name: 'Check balance' }).click();
+  await expect(page.getByRole('heading', { name: 'Check balance' })).toBeVisible();
+});
+
+test('a new label is made once and offered everywhere (REQ-LBL-02, -04)', async ({ page }) => {
+  await register(page);
+  await page.goto('/settings');
+  const labels = page.getByLabel('Labels', { exact: true });
+  await labels.getByLabel('New label').fill('Gym');
+  await labels.getByRole('button', { name: 'Add' }).click();
+  await expect(labels.getByRole('button', { name: 'Rename Gym' })).toBeVisible();
+  await labels.getByRole('button', { name: 'Rename Fun' }).click();
+  await labels.getByLabel('New name for Fun').fill('Going out');
+  await labels.getByRole('button', { name: 'Save' }).click();
+  await expect(labels.getByRole('button', { name: 'Rename Going out' })).toBeVisible();
+  const names = (await apiAs(page, 'GET', '/labels')).map((l: { name: string }) => l.name);
+  expect(names).toContain('Gym');
+  expect(names).toContain('Going out');
+});
+
+test('Ask Tally answers how money was spent and lists the last transactions (REQ-AI-11, -12)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
+  test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
+  const acct = (await apiAs(page, 'GET', '/accounts'))[0].id;
+  for (const who of ['Foodpanda', 'Careem']) {
+    await apiAs(page, 'POST', '/transactions', { account_id: acct, amount: '200', direction: 'debit', occurred_at: new Date().toISOString(), counterparty: who });
+  }
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ask Tally' }).click();
+  const box = page.getByLabel('Tell Tally what happened');
+  await box.fill('how did i spend this week');
+  await box.press('Enter');
+  await expect(page.getByText(/You spent PKR 400 this week/)).toBeVisible();
+  await expect(page.getByText(/Food: PKR 200 \(50%\)/)).toBeVisible();
+  await box.fill('last 2 transactions');
+  await box.press('Enter');
+  await expect(page.getByText(/Your last 2:/)).toBeVisible();
 });
