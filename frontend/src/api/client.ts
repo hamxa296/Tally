@@ -1,4 +1,4 @@
-import type { PairPreview, ReviewAction, AlertLogRow,
+import type { PairPreview, ReviewAction, AlertLogRow, Draft,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
@@ -107,6 +107,9 @@ export const api = {
   unassign: (id: number) => request<Transaction>('POST', `/transactions/${id}/unassign`),
 
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
+  assistantStatus: () => request<{ available: boolean; allowed: boolean }>('GET', '/assistant/status'),
+  askTally: (text: string) => request<{ drafts: Draft[]; reply: string | null }>('POST', '/assistant/parse', { text }),
+  applyDrafts: (drafts: Draft[], operation_id: string) => request<{ done: string[]; failed: string[] }>('POST', '/assistant/apply', { drafts, operation_id }),
   review: () => request<ReviewItem[]>('GET', '/review'),
   reviewEmail: (id: number) => request<{ text: string }>('GET', `/review/${id}/email`),
   resolveReview: (id: number) => request<void>('POST', `/review/${id}/resolve`),

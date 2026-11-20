@@ -296,3 +296,19 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .email-copy { margin: 8px 0 0; padding: 10px 12px; max-height: 50vh; overflow: auto; white-space: pre-wrap;
   overflow-wrap: anywhere; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
   background: var(--soft, #f4f6f5); border-radius: 10px; }
+
+.ask-bar { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--line, #dfe5e2); background: var(--card, #fff); color: var(--muted, #6b7a73); font: inherit; text-align: left; cursor: pointer; }
+.ask-bar svg { color: var(--accent); }
+.ask-box { display: flex; align-items: flex-end; gap: 8px; }
+.ask-box > svg { margin-bottom: 12px; color: var(--accent); }
+.ask-box textarea { resize: none; min-height: 44px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line, #dfe5e2); background: transparent; border-radius: 999px; padding: 5px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.draft .field.needs .input { border-color: var(--danger, #c0392b); box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger, #c0392b) 18%, transparent); }
+.ask-box textarea { font: inherit; }
+
+.draft.thinking .sk { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--line, #e3e8e5) 0%, #f3f6f4 50%, var(--line, #e3e8e5) 100%);
+  background-size: 200% 100%; animation: sk 1s linear infinite; }
+@keyframes sk { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .draft.thinking .sk { animation: none; } }
