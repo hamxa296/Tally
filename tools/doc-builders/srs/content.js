@@ -75,6 +75,7 @@ module.exports.features = [
       ['The poll endpoint shall not open a database connection when the inbox is empty.', 'SCL SC-05 (free-tier compute)'],
       ['When the ingestion inbox changes, the system shall be notified by Gmail push (Google Cloud Pub/Sub) and read the inbox at once; it shall act only on notifications signed by Google for the project\'s own service account, and the scheduled read shall continue as a fallback and renew the push subscription daily. Two overlapping reads shall never process the same message twice.', 'SCL SC-07'],
       ['For each email that reaches a user\'s forwarding address the system shall record when it arrived, which bank sent it and what happened to it (added, already in Tally, sent to Review, not a transaction, not kept, refused), without any content, keep it for 30 days and show the latest on the email forwarding page. An alert that fails while being processed shall become a Review item asking the user to add it by hand.', 'SCL SC-14'],
+      ['When an alert email could not be read, the user shall be able to read a plain-text copy of it on its Review item without leaving Tally. The copy shall not be kept when the email may hold a code or password (REQ-SEC-01), shall be visible only to its owner, and shall be deleted when the item is dismissed.', 'SCL SC-14'],
     ],
   },
   {
