@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, Bell, CalendarClock, Check, Download, ChevronRight, CircleHelp, HandCoins, LineChart, LogOut, Mail, Minus, Settings as Cog, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
-import { useLoad } from '../lib/data';
+import { refresh, useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
 import { Avatar, ErrorNote, PageHead, Sheet, Switch, useToast } from '../components/ui';
 import { startTour } from '../components/Tour';
@@ -61,6 +61,59 @@ function NotifySection() {
           }}>Send a test</button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** REQ-LBL-04: the user's own labels, defined once and reused everywhere. */
+function LabelsSection() {
+  const toast = useToast();
+  const all = useLoad(() => api.labels(true), [], 'labels-all');
+  const [name, setName] = useState('');
+  const [editing, setEditing] = useState<number | null>(null);
+  const [draft, setDraft] = useState('');
+  const [showOld, setShowOld] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const run = async (fn: () => Promise<unknown>, msg: string) => {
+    setError(undefined);
+    try { await fn(); refresh(); toast(msg); } catch (e) { setError(e); }
+  };
+  const live = (all.data ?? []).filter((l) => !l.archived);
+  const old = (all.data ?? []).filter((l) => l.archived);
+  return (
+    <section className="card pad stack" aria-label="Labels">
+      <div><b>Labels</b>
+        <div className="small muted">What money was spent on. Tally fills them in from the payee and remembers your changes.</div></div>
+      <ul className="label-admin">
+        {live.map((l) => (
+          <li key={l.id}>
+            <span className="swatch" style={{ background: l.color }} />
+            {editing === l.id ? (
+              <form className="row grow" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); void run(() => api.changeLabel(l.id, { name: draft }), 'Renamed').then(() => setEditing(null)); }}>
+                <input className="input" autoFocus maxLength={40} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={`New name for ${l.name}`} />
+                <button className="btn sm primary">Save</button>
+              </form>
+            ) : (
+              <>
+                <button className="grow link-plain" onClick={() => { setEditing(l.id); setDraft(l.name); }} aria-label={`Rename ${l.name}`}>{l.name}</button>
+                <button className="btn sm" onClick={() => void run(() => api.changeLabel(l.id, { archived: true }), `${l.name} archived`)}>Archive</button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (name.trim()) void run(() => api.createLabel(name.trim()), 'Label added').then(() => setName('')); }}>
+        <input className="input grow" maxLength={40} placeholder="New label, e.g. Gym" value={name} onChange={(e) => setName(e.target.value)} aria-label="New label" />
+        <button className="btn primary" disabled={!name.trim()}>Add</button>
+      </form>
+      {old.length > 0 && (
+        <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setShowOld((v) => !v)}>{showOld ? 'Hide' : 'Show'} archived ({old.length})</button>
+      )}
+      {showOld && old.map((l) => (
+        <div key={l.id} className="row small"><span className="swatch" style={{ background: l.color }} /><span className="grow muted">{l.name}</span>
+          <button className="btn sm" onClick={() => void run(() => api.changeLabel(l.id, { archived: false }), `${l.name} is back`)}>Restore</button></div>
+      ))}
+      <ErrorNote error={error} />
     </section>
   );
 }
@@ -129,6 +182,7 @@ export default function Settings() {
 
           <InstallSection />
           <NotifySection />
+          <LabelsSection />
 
           <section className="card pad row" style={{ alignItems: 'flex-start' }}>
             <span className="tile-icon"><Sparkles size={19} /></span>
@@ -231,7 +285,7 @@ export function More() {
         <div className="card list">
           <Row to="/transactions" icon={ArrowLeftRight} label="Transactions" />
           <Row to="/rules" icon={Wand2} label="Rules" extra={rules.data?.length ? <span className="pill">{rules.data.length} rule{rules.data.length === 1 ? '' : 's'}</span> : undefined} />
-          <Row to="/summaries" icon={LineChart} label="Summaries" />
+          <Row to="/summaries" icon={LineChart} label="Spending" />
           <Row to="/plan" icon={CalendarClock} label="Bills & limits" />
           <Row to="/loans" icon={HandCoins} label="Loans" />
           <Row to="/afford" icon={CircleHelp} label="Can I afford it?" />

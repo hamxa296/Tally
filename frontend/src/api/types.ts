@@ -4,7 +4,7 @@ export type Direction = 'debit' | 'credit';
 export type Intent = 'purchase' | 'own_transfer' | 'reversal' | 'income' | 'loan_given' | 'loan_repayment' | 'other';
 export type Institution = 'meezan' | 'nayapay' | 'askari' | 'other';
 
-export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'auto' | 'off'; income_day: number | null }
+export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'auto' | 'off'; income_day: number | null; digests: Period[] }
 export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string }
 export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string; account_id: number | null; owed: string; free: string }
 export interface Summary { combined_balance: string; reserved: string; available: string; pending: string; review_items: number }
@@ -12,7 +12,7 @@ export interface Transaction {
   id: number; account_id: number; amount: string; direction: Direction; occurred_at: string;
   counterparty: string | null; source: string; status: 'pending' | 'assigned'; intent: Intent | null;
   pot_id: number | null; fee: string; category: string | null; counterparty_id: number | null; related_txn_id: number | null;
-  rule_id?: number | null; pot_move_pending?: boolean; auto_sorted?: boolean; parts?: SplitPart[];
+  rule_id?: number | null; pot_move_pending?: boolean; auto_sorted?: boolean; parts?: SplitPart[]; label_id?: number | null;
 }
 export interface SplitPart { id: number; amount: string; intent: Intent | null; pot_id: number | null; loan_id: number | null; loan_person: string | null; account_id?: number | null }
 export interface SplitPartIn { amount: string; intent: Intent; pot_id: number; loan_id?: number | null; account_id?: number | null }
@@ -62,7 +62,7 @@ export interface Draft {
   kind: 'spend' | 'income' | 'loan' | 'repayment' | 'move' | 'transfer' | 'sort';
   amount: string | null; account_id: number | null; to_account_id: number | null; pot_id: number | null; to_pot_id: number | null;
   person: string | null; direction: string | null; payee: string | null; note: string | null; date: string | null;
-  transaction_id: number | null; missing: string[]; warnings: string[];
+  transaction_id: number | null; label_id?: number | null; missing: string[]; warnings: string[];
 }
 
 export interface AppNotification {
@@ -70,3 +70,21 @@ export interface AppNotification {
   link: string | null; created_at: string; read_at: string | null;
 }
 export interface NotifySettings { push_key: string | null; devices: number; kinds: { kind: string; label: string; push: boolean }[] }
+
+export type Period = 'day' | 'week' | 'month';
+export interface Label { id: number; name: string; color: string; archived: boolean }
+export interface ReportLabel { label_id: number | null; name: string; color: string; amount: string; count: number; previous: string }
+export interface Report {
+  period: Period; start: string; end: string; title: string; spent: string; money_in: string; net: string; unsorted: string;
+  fees: string; count: number; by_label: ReportLabel[]; by_pot: { pot_id: number | null; name: string; amount: string }[];
+  top_payees: { name: string; amount: string; count: number }[]; days: { date: string; spent: string }[];
+  biggest: { amount: string; payee: string | null; on: string; transaction_id: number } | null;
+  loans: Partial<Record<'lent' | 'borrowed' | 'paid_back_to_you' | 'you_paid_back', string>>;
+  previous: { title: string; start: string; spent: string; money_in: string }; free_now: string | null;
+}
+export interface HomeData {
+  user: User; summary: Summary; accounts: Account[]; pots: Pot[]; labels: Label[]; to_review: number; unread: number;
+  forwarding_status: string; limits: Limit[]; bills: Commitment[]; loans: { owed_to_me: string; i_owe: string };
+  assistant: { available: boolean; allowed: boolean };
+  week: { title: string; start: string; spent: string; previous: string; by_label: { name: string; color: string; amount: string }[] };
+}

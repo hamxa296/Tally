@@ -1,4 +1,4 @@
-import type { AppNotification, NotifySettings, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft,
+import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
@@ -78,7 +78,7 @@ export const api = {
     request<Account>('PATCH', `/accounts/${id}`, patch),
   login: (email: string, password: string) => request<{ access_token: string }>('POST', '/auth/login', { email, password }),
   me: () => request<User>('GET', '/auth/me'),
-  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day'>>) => request<User>('PATCH', '/auth/me', patch),
+  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day' | 'digests'>>) => request<User>('PATCH', '/auth/me', patch),
   deleteMe: () => request<void>('DELETE', '/auth/me', { confirm: 'DELETE' }),
 
   summary: () => request<Summary>('GET', '/summary'),
@@ -98,10 +98,16 @@ export const api = {
 
   transactions: (status?: 'pending' | 'assigned', limit = 200) =>
     request<Transaction[]>('GET', `/transactions?limit=${limit}${status ? `&status=${status}` : ''}`),
-  addTransaction: (t: { account_id: number; amount: string; direction: 'debit' | 'credit'; occurred_at: string; counterparty?: string }) =>
+  addTransaction: (t: { account_id: number; amount: string; direction: 'debit' | 'credit'; occurred_at: string; counterparty?: string; label_id?: number | null }) =>
     request<{ transaction: Transaction; duplicate: boolean }>('POST', '/transactions', { ...t, operation_id: opId() }),
-  assign: (id: number, intent: Intent, pot_id: number | null, account_id?: number) =>
-    request<Transaction>('POST', `/transactions/${id}/assign`, { intent, pot_id, account_id, operation_id: opId() }),
+  assign: (id: number, intent: Intent, pot_id: number | null, account_id?: number, label_id?: number | null) =>
+    request<Transaction>('POST', `/transactions/${id}/assign`, { intent, pot_id, account_id, label_id, operation_id: opId() }),
+  setLabel: (id: number, label_id: number | null) => request<Transaction>('PUT', `/transactions/${id}/label`, { label_id }),
+  labels: (include_archived = false) => request<Label[]>('GET', `/labels${include_archived ? '?include_archived=true' : ''}`),
+  createLabel: (name: string, color?: string) => request<Label>('POST', '/labels', { name, color }),
+  changeLabel: (id: number, patch: Partial<Pick<Label, 'name' | 'color' | 'archived'>>) => request<Label>('PATCH', `/labels/${id}`, patch),
+  report: (period: Period, date?: string) => request<Report>('GET', `/reports?period=${period}${date ? `&date=${date}` : ''}`),
+  home: () => request<HomeData>('GET', '/home'),
   reassign: (id: number, intent: Intent, pot_id: number | null) =>
     request<Transaction>('POST', `/transactions/${id}/reassign`, { intent, pot_id, operation_id: opId() }),
   splitTransaction: (id: number, parts: SplitPartIn[]) =>

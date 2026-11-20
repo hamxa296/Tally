@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowUp, Check, Mic, Square, X } from 'lucide-react';
 import { api } from '../api/client';
-import type { Account, ChatTurn, Draft, Pot } from '../api/types';
+import type { Account, ChatTurn, Draft, Label, Pot } from '../api/types';
+import { LabelPicker, useLabels } from './Labels';
 import { refresh } from '../lib/data';
 import { pkr } from '../lib/money';
 import { Sheet, useToast } from './ui';
 
-const SUGGESTIONS = ['chai 120 from NayaPay, Mess', 'How much is left in my pots?', 'Who owes me money?'];
+const SUGGESTIONS = ['chai 120 from NayaPay, Mess', 'How did I spend my money last month?', 'Show my last 10 transactions', 'Who owes me money?'];
 const MAX_SECONDS = 30;
 
 /** Record a short voice note with the browser's MediaRecorder (webm/opus on Android and desktop, mp4 on iPhone). */
@@ -66,14 +67,15 @@ const FIELD_LABEL: Record<string, string> = {
 };
 
 /** One plain line describing a draft, e.g. "Spent PKR 350 · Chai · NayaPay → Mess". */
-export function describe(d: Draft, accounts: Account[], pots: Pot[]): { title: string; detail: string } {
+export function describe(d: Draft, accounts: Account[], pots: Pot[], labels: Label[] = []): { title: string; detail: string } {
   const acc = (id: number | null) => accounts.find((a) => a.id === id)?.name;
   const pot = (id: number | null) => pots.find((p) => p.id === id)?.name;
   const amt = d.amount ? pkr(d.amount) : 'PKR ?';
+  const lab = labels.find((l) => l.id === d.label_id)?.name;
   const join = (...xs: (string | null | undefined)[]) => xs.filter(Boolean).join(' · ');
   switch (d.kind) {
-    case 'spend': return { title: `Spent ${amt}`, detail: join(d.payee, acc(d.account_id), pot(d.pot_id) && `from ${pot(d.pot_id)}`) };
-    case 'income': return { title: `Received ${amt}`, detail: join(d.payee, acc(d.account_id), pot(d.pot_id) && `into ${pot(d.pot_id)}`) };
+    case 'spend': return { title: `Spent ${amt}${lab ? ` on ${lab}` : ''}`, detail: join(d.payee, acc(d.account_id), pot(d.pot_id) && `from ${pot(d.pot_id)}`) };
+    case 'income': return { title: `Received ${amt}`, detail: join(d.payee, lab, acc(d.account_id), pot(d.pot_id) && `into ${pot(d.pot_id)}`) };
     case 'loan': return {
       title: d.direction === 'borrowed' ? `Borrowed ${amt}${d.person ? ` from ${d.person}` : ''}` : `Lent ${amt}${d.person ? ` to ${d.person}` : ''}`,
       detail: join(acc(d.account_id) ?? 'No money moved through an account', pot(d.pot_id), d.note) };
@@ -143,18 +145,21 @@ function DraftFields({ d, accounts, pots, set, only }: {
       {d.kind === 'income' && pot('pot_id', 'Pot', true)}
       {d.kind === 'loan' && d.account_id != null && pot('pot_id', d.direction === 'lent' ? 'Out of pot' : 'Into pot', d.direction !== 'lent')}
       {d.kind === 'move' && <>{pot('pot_id', 'From pot')}{pot('to_pot_id', 'To pot')}</>}
+      {!only && (d.kind === 'spend' || d.kind === 'sort' || d.kind === 'income') && (
+        <LabelPicker value={d.label_id} onChange={(id) => set('label_id', id)} title="Label" />
+      )}
       {!only && d.date && <div className="tiny muted">Date: {d.date}</div>}
     </div>
   );
 }
 
 /** A draft as one line; tap Edit for the full form. Anything still missing is asked right under the line. */
-function DraftRow({ d, accounts, pots, onChange, onRemove }: {
-  d: Draft; accounts: Account[]; pots: Pot[]; onChange: (d: Draft) => void; onRemove: () => void;
+function DraftRow({ d, accounts, pots, labels, onChange, onRemove }: {
+  d: Draft; accounts: Account[]; pots: Pot[]; labels: Label[]; onChange: (d: Draft) => void; onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const set = (k: keyof Draft, v: unknown) => onChange({ ...d, [k]: v === '' ? null : v, missing: d.missing.filter((m) => m !== k) });
-  const { title, detail } = describe(d, accounts, pots);
+  const { title, detail } = describe(d, accounts, pots, labels);
   const needs = d.missing.length > 0;
   return (
     <li className={`draft-row${needs ? ' needs' : ''}`} aria-label={title}>
@@ -178,6 +183,7 @@ type Msg = { role: 'user' | 'tally'; text: string; tone?: 'error' | 'done' };
 /** Ask Tally (REQ-AI-01..10): a short chat. Say what happened or ask about your money; check the drafts, save. */
 export function AskTallySheet({ accounts, pots, onClose, voice = false }: { accounts: Account[]; pots: Pot[]; onClose: () => void; voice?: boolean }) {
   const toast = useToast();
+  const labels = useLabels();
   const [text, setText] = useState('');
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [history, setHistory] = useState<ChatTurn[]>([]);
@@ -197,7 +203,7 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
     const reply = r.reply ?? (r.drafts.length === 1 ? 'Here it is. Check it and save.' : r.drafts.length ? `${r.drafts.length} changes. Check them and save.` : '');
     if (reply) say({ role: 'tally', text: reply });
     // What the model sees next time: what it was asked and what it proposed, in words.
-    const drafted = r.drafts.map((d) => { const x = describe(d, accounts, pots); return `${x.title}${x.detail ? ` (${x.detail})` : ''}`; });
+    const drafted = r.drafts.map((d) => { const x = describe(d, accounts, pots, labels.data); return `${x.title}${x.detail ? ` (${x.detail})` : ''}`; });
     setHistory((h) => [...h, { role: 'user' as const, content: asked },
       { role: 'assistant' as const, content: [r.reply, drafted.length ? `Drafted: ${drafted.join('; ')}` : ''].filter(Boolean).join(' ') || '(nothing)' }].slice(-8));
   }
@@ -286,7 +292,7 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
             <div className="drafts" aria-label="Changes to check">
               <ul>
                 {drafts.map((d, i) => (
-                  <DraftRow key={`${op.current}-${i}`} d={d} accounts={accounts} pots={pots}
+                  <DraftRow key={`${op.current}-${i}`} d={d} accounts={accounts} pots={pots} labels={labels.data ?? []}
                     onChange={(nd) => setDrafts((ds) => ds.map((x, j) => (j === i ? nd : x)))}
                     onRemove={() => setDrafts((ds) => ds.filter((_, j) => j !== i))} />
                 ))}
