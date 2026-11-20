@@ -120,16 +120,18 @@ TALLY_DATABASE_URL="<direct connection string>" alembic upgrade head
 |---|---|
 | `TALLY_DATABASE_URL` | Pooled connection string |
 | `TALLY_SECRET_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
-| `TALLY_FRONTEND_ORIGIN` | The frontend URL, for example `https://tally-web.vercel.app` |
+| `TALLY_FRONTEND_ORIGIN` | The frontend URL, for example `https://tally-web-eta.vercel.app` |
 | `TALLY_INBOX_ADDRESS` | `tally.inbox@gmail.com` |
 | `TALLY_IMAP_PASSWORD` | The app password from 5.1 |
 | `TALLY_CRON_SECRET` | Another long random string |
+| `TALLY_GOOGLE_CLIENT_ID` | Optional. Web OAuth client ID for Continue with Google (its project needs only the email, profile and openid scopes); empty hides the button |
+| `TALLY_GROQ_API_KEY` | Optional. A free key from console.groq.com for Ask Tally (SRS 4.16); empty hides the assistant |
 
 3. Deploy. Then open `https://<backend>.vercel.app/docs` to check it is running.
 
 ### 5.3b Frontend on Vercel
 1. Create a **second** Vercel project from the same repo and set **Root Directory** to `frontend`. Vercel detects Vite.
-2. Add `VITE_API_URL` = the backend URL from 5.3, for example `https://tally-api.vercel.app`.
+2. Add `VITE_API_URL` = the backend URL from 5.3, for example `https://tally-api-xi.vercel.app`.
 3. Deploy, then set the backend's `TALLY_FRONTEND_ORIGIN` to this frontend URL and redeploy the backend. The API refuses requests from any other site (CORS).
 
 ### 5.4 Scheduler (cron-job.org)
