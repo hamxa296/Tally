@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Mic, Send, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, Check, Mic, Square, X } from 'lucide-react';
 import { api } from '../api/client';
-import type { Account, Draft, Pot } from '../api/types';
+import type { Account, ChatTurn, Draft, Pot } from '../api/types';
 import { refresh } from '../lib/data';
 import { pkr } from '../lib/money';
-import { ErrorNote, Sheet, useToast } from './ui';
+import { Sheet, useToast } from './ui';
 
-const TITLE: Record<Draft['kind'], string> = {
-  spend: 'Spending', income: 'Money in', loan: 'New loan', repayment: 'Repayment',
-  move: 'Move between pots', transfer: 'Transfer between accounts', sort: 'Sort a payment',
-};
-const EXAMPLES = ['spent 350 on chai from NayaPay, Mess', 'lent Hassan 500 from Meezan', 'Ali paid me back 200 into Meezan', 'move 2k from Savings to Mess'];
-
+const SUGGESTIONS = ['chai 120 from NayaPay, Mess', 'How much is left in my pots?', 'Who owes me money?'];
 const MAX_SECONDS = 30;
 
 /** Record a short voice note with the browser's MediaRecorder (webm/opus on Android and desktop, mp4 on iPhone). */
@@ -65,23 +60,49 @@ function opId() {
   return `ask-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** One draft as a small form: everything the assistant filled in can be changed before confirming. */
-function DraftCard({ d, accounts, pots, onChange, onRemove }: {
-  d: Draft; accounts: Account[]; pots: Pot[]; onChange: (d: Draft) => void; onRemove: () => void;
+const FIELD_LABEL: Record<string, string> = {
+  amount: 'Amount', account_id: 'Which account?', to_account_id: 'To which account?', pot_id: 'Which pot?',
+  to_pot_id: 'Into which pot?', person: 'Who?', direction: 'Which way?',
+};
+
+/** One plain line describing a draft, e.g. "Spent PKR 350 · Chai · NayaPay → Mess". */
+export function describe(d: Draft, accounts: Account[], pots: Pot[]): { title: string; detail: string } {
+  const acc = (id: number | null) => accounts.find((a) => a.id === id)?.name;
+  const pot = (id: number | null) => pots.find((p) => p.id === id)?.name;
+  const amt = d.amount ? pkr(d.amount) : 'PKR ?';
+  const join = (...xs: (string | null | undefined)[]) => xs.filter(Boolean).join(' · ');
+  switch (d.kind) {
+    case 'spend': return { title: `Spent ${amt}`, detail: join(d.payee, acc(d.account_id), pot(d.pot_id) && `from ${pot(d.pot_id)}`) };
+    case 'income': return { title: `Received ${amt}`, detail: join(d.payee, acc(d.account_id), pot(d.pot_id) && `into ${pot(d.pot_id)}`) };
+    case 'loan': return {
+      title: d.direction === 'borrowed' ? `Borrowed ${amt}${d.person ? ` from ${d.person}` : ''}` : `Lent ${amt}${d.person ? ` to ${d.person}` : ''}`,
+      detail: join(acc(d.account_id) ?? 'No money moved through an account', pot(d.pot_id), d.note) };
+    case 'repayment': return {
+      title: d.direction === 'i_paid_them' ? `Paid back ${amt}${d.person ? ` to ${d.person}` : ''}` : `${d.person ?? 'Someone'} paid back ${amt}`,
+      detail: join(acc(d.account_id)) };
+    case 'move': return { title: `Move ${amt}`, detail: `${pot(d.pot_id) ?? '?'} → ${pot(d.to_pot_id) ?? '?'}` };
+    case 'transfer': return { title: `Transfer ${amt}`, detail: `${acc(d.account_id) ?? '?'} → ${acc(d.to_account_id) ?? '?'}` };
+    case 'sort': return { title: `Sort ${amt}${d.payee ? ` · ${d.payee}` : ''}`, detail: pot(d.pot_id) ? `into ${pot(d.pot_id)}` : '' };
+  }
+}
+
+/** The fields of one draft. `only` limits it to the ones still missing (the short form). */
+function DraftFields({ d, accounts, pots, set, only }: {
+  d: Draft; accounts: Account[]; pots: Pot[]; set: (k: keyof Draft, v: unknown) => void; only?: string[];
 }) {
-  const set = (k: keyof Draft, v: unknown) => onChange({ ...d, [k]: v === '' ? null : v, missing: d.missing.filter((m) => m !== k) });
-  const miss = (k: string) => (d.missing.includes(k) ? ' needs' : '');
+  const show = (k: string) => !only || only.includes(k);
   const userPots = pots.filter((p) => p.kind === 'user' && !p.archived);
-  const acct = (k: 'account_id' | 'to_account_id', label: string) => (
-    <label className={`field${miss(k)}`}>{label}
+  const lbl = (k: string, fallback: string) => (only ? FIELD_LABEL[k] ?? fallback : fallback);
+  const acct = (k: 'account_id' | 'to_account_id', label: string) => show(k) && (
+    <label className="field" key={k}>{lbl(k, label)}
       <select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
         <option value="">Choose…</option>
         {accounts.filter((a) => !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
       </select>
     </label>
   );
-  const pot = (k: 'pot_id' | 'to_pot_id', label: string, optional = false) => (
-    <label className={`field${miss(k)}`}>{label}
+  const pot = (k: 'pot_id' | 'to_pot_id', label: string, optional = false) => show(k) && (
+    <label className="field" key={k}>{lbl(k, label)}
       <select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
         <option value="">{optional ? 'Not in a pot' : 'Choose…'}</option>
         {userPots.map((p) => <option key={p.id} value={p.id}>{p.name} · {pkr(p.balance)}</option>)}
@@ -89,72 +110,122 @@ function DraftCard({ d, accounts, pots, onChange, onRemove }: {
     </label>
   );
   return (
-    <div className="card pad stack draft" aria-label={TITLE[d.kind]}>
-      <div className="row"><b className="grow">{TITLE[d.kind]}</b>
-        <button type="button" className="icon-btn" onClick={onRemove} aria-label="Remove this change"><X size={16} /></button>
-      </div>
-      {d.kind === 'sort' ? (
-        <div className="small">{d.direction === 'out' ? 'Paid' : 'Received'} {pkr(d.amount ?? '0')} {d.payee ?? ''}</div>
-      ) : (
-        <label className={`field${miss('amount')}`}>Amount (PKR)
+    <div className="draft-fields">
+      {d.kind !== 'sort' && show('amount') && (
+        <label className="field">{lbl('amount', 'Amount (PKR)')}
           <input className="input" inputMode="decimal" value={d.amount ?? ''} onChange={(e) => set('amount', e.target.value.replace(/[^\d.]/g, ''))} />
         </label>
       )}
-      {(d.kind === 'loan' || d.kind === 'repayment') && (
-        <>
-          <label className={`field${miss('person')}`}>Who
-            <input className="input" value={d.person ?? ''} maxLength={120} onChange={(e) => set('person', e.target.value)} />
-          </label>
-          <label className={`field${miss('direction')}`}>Which way
-            <select className="input" value={d.direction ?? ''} onChange={(e) => set('direction', e.target.value)}>
-              <option value="">Choose…</option>
-              {d.kind === 'loan'
-                ? <><option value="lent">I lent it (they owe me)</option><option value="borrowed">I borrowed it (I owe them)</option></>
-                : <><option value="they_paid_me">They paid me back</option><option value="i_paid_them">I paid them back</option></>}
-            </select>
-          </label>
-        </>
+      {(d.kind === 'loan' || d.kind === 'repayment') && show('person') && (
+        <label className="field">{lbl('person', 'Who')}
+          <input className="input" value={d.person ?? ''} maxLength={120} onChange={(e) => set('person', e.target.value)} />
+        </label>
       )}
-      {(d.kind === 'spend' || d.kind === 'income') && (
+      {(d.kind === 'loan' || d.kind === 'repayment') && show('direction') && (
+        <label className="field">{lbl('direction', 'Which way')}
+          <select className="input" value={d.direction ?? ''} onChange={(e) => set('direction', e.target.value)}>
+            <option value="">Choose…</option>
+            {d.kind === 'loan'
+              ? <><option value="lent">I lent it (they owe me)</option><option value="borrowed">I borrowed it (I owe them)</option></>
+              : <><option value="they_paid_me">They paid me back</option><option value="i_paid_them">I paid them back</option></>}
+          </select>
+        </label>
+      )}
+      {(d.kind === 'spend' || d.kind === 'income') && !only && (
         <label className="field">{d.kind === 'spend' ? 'Paid to' : 'From'}
           <input className="input" value={d.payee ?? ''} maxLength={200} onChange={(e) => set('payee', e.target.value)} />
         </label>
       )}
       {['spend', 'income', 'repayment', 'transfer'].includes(d.kind) && acct('account_id', d.kind === 'transfer' ? 'From account' : 'Account')}
-      {d.kind === 'loan' && acct('account_id', 'Account (if money moved)')}
+      {d.kind === 'loan' && (d.account_id != null || only?.includes('account_id')) && acct('account_id', 'Account')}
       {d.kind === 'transfer' && acct('to_account_id', 'To account')}
       {(d.kind === 'spend' || d.kind === 'sort') && pot('pot_id', 'Pot')}
       {d.kind === 'income' && pot('pot_id', 'Pot', true)}
       {d.kind === 'loan' && d.account_id != null && pot('pot_id', d.direction === 'lent' ? 'Out of pot' : 'Into pot', d.direction !== 'lent')}
       {d.kind === 'move' && <>{pot('pot_id', 'From pot')}{pot('to_pot_id', 'To pot')}</>}
-      {d.date && <div className="tiny muted">Date: {d.date}</div>}
+      {!only && d.date && <div className="tiny muted">Date: {d.date}</div>}
     </div>
   );
 }
 
-/** Ask Tally (REQ-AI-01..06): describe money in plain words, check the drafts, confirm. */
+/** A draft as one line; tap Edit for the full form. Anything still missing is asked right under the line. */
+function DraftRow({ d, accounts, pots, onChange, onRemove }: {
+  d: Draft; accounts: Account[]; pots: Pot[]; onChange: (d: Draft) => void; onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const set = (k: keyof Draft, v: unknown) => onChange({ ...d, [k]: v === '' ? null : v, missing: d.missing.filter((m) => m !== k) });
+  const { title, detail } = describe(d, accounts, pots);
+  const needs = d.missing.length > 0;
+  return (
+    <li className={`draft-row${needs ? ' needs' : ''}`} aria-label={title}>
+      <div className="row" style={{ gap: 8 }}>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <b>{title}</b>
+          {detail && <div className="tiny muted ellipsis">{detail}</div>}
+        </div>
+        <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'Done' : 'Edit'}</button>
+        <button type="button" className="icon-btn sm" onClick={onRemove} aria-label="Remove this change"><X size={15} /></button>
+      </div>
+      {open
+        ? <DraftFields d={d} accounts={accounts} pots={pots} set={set} />
+        : needs && <DraftFields d={d} accounts={accounts} pots={pots} set={set} only={d.missing} />}
+    </li>
+  );
+}
+
+type Msg = { role: 'user' | 'tally'; text: string; tone?: 'error' | 'done' };
+
+/** Ask Tally (REQ-AI-01..10): a short chat. Say what happened or ask about your money; check the drafts, save. */
 export function AskTallySheet({ accounts, pots, onClose, voice = false }: { accounts: Account[]; pots: Pot[]; onClose: () => void; voice?: boolean }) {
   const toast = useToast();
   const [text, setText] = useState('');
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [history, setHistory] = useState<ChatTurn[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [reply, setReply] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>();
-  const [failed, setFailed] = useState<string[]>([]);
   const op = useRef(opId());
+  const end = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   // Wake the server while the user types, so the first question doesn't pay for a cold start.
   useEffect(() => { void api.assistantStatus().catch(() => undefined); }, []);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, drafts, busy]);
+
+  const say = (m: Msg) => setMsgs((ms) => [...ms, m]);
+
+  function took(asked: string, r: { drafts: Draft[]; reply: string | null }) {
+    if (r.drafts.length) { setDrafts(r.drafts); op.current = opId(); }
+    const reply = r.reply ?? (r.drafts.length === 1 ? 'Here it is. Check it and save.' : r.drafts.length ? `${r.drafts.length} changes. Check them and save.` : '');
+    if (reply) say({ role: 'tally', text: reply });
+    // What the model sees next time: what it was asked and what it proposed, in words.
+    const drafted = r.drafts.map((d) => { const x = describe(d, accounts, pots); return `${x.title}${x.detail ? ` (${x.detail})` : ''}`; });
+    setHistory((h) => [...h, { role: 'user' as const, content: asked },
+      { role: 'assistant' as const, content: [r.reply, drafted.length ? `Drafted: ${drafted.join('; ')}` : ''].filter(Boolean).join(' ') || '(nothing)' }].slice(-8));
+  }
+
+  async function send(raw: string) {
+    const q = raw.trim();
+    if (q.length < 2 || busy) return;
+    setText('');
+    say({ role: 'user', text: q });
+    setBusy(true);
+    try {
+      took(q, await api.askTally(q, history));
+    } catch (err) {
+      say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error' });
+    } finally {
+      setBusy(false);
+      input.current?.focus();
+    }
+  }
 
   async function sendVoice(audio: Blob) {
-    setError(undefined); setFailed([]); setReply(null); setDrafts([]); setBusy(true);
+    setBusy(true);
     try {
-      const r = await api.askVoice(audio);
-      if (r.heard) setText(r.heard);
-      setDrafts(r.drafts);
-      setReply(r.reply);
-      op.current = opId();
+      const r = await api.askVoice(audio, history);
+      if (r.heard) say({ role: 'user', text: r.heard });
+      took(r.heard ?? '(voice note)', r);
     } catch (err) {
-      setError(err);
+      say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -165,89 +236,94 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
     if (voice && mic.supported && !started.current) { started.current = true; void mic.start(); }
   }, [voice, mic]);
 
-  async function ask(e?: FormEvent) {
-    e?.preventDefault();
-    if (text.trim().length < 2) return;
-    setError(undefined); setFailed([]); setReply(null); setBusy(true);
-    try {
-      const r = await api.askTally(text.trim());
-      setDrafts(r.drafts);
-      setReply(r.reply);
-      op.current = opId();
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function confirm() {
-    setError(undefined); setBusy(true);
+  async function save() {
+    setBusy(true);
     try {
       const r = await api.applyDrafts(drafts, op.current);
       refresh();
-      if (r.failed.length === 0) {
-        toast(r.done.length === 1 ? `${r.done[0]}.` : `${r.done.length} changes saved.`);
-        onClose();
-        return;
+      if (r.done.length) say({ role: 'tally', text: `Saved: ${r.done.join('. ')}.`, tone: 'done' });
+      if (r.failed.length) {
+        say({ role: 'tally', text: r.failed.map((f) => f.replace(/^\w+: /, '')).join(' '), tone: 'error' });
+        setDrafts((ds) => ds.filter((d) => r.failed.some((f) => f.startsWith(`${d.kind}:`))));
+        op.current = opId();
+      } else {
+        setDrafts([]);
+        toast(r.done.length === 1 ? 'Saved.' : `${r.done.length} changes saved.`);
       }
-      setFailed(r.failed);
-      if (r.done.length) toast(`${r.done.length} saved, ${r.failed.length} not.`);
-      setDrafts((ds) => ds.filter((d) => r.failed.some((f) => f.startsWith(`${d.kind}:`))));
-      op.current = opId();
     } catch (err) {
-      setError(err);
+      say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error' });
     } finally {
       setBusy(false);
     }
   }
 
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void send(text);
+  }
+
   const blocked = drafts.some((d) => d.missing.length > 0);
+  const empty = msgs.length === 0 && !busy && !mic.recording;
   return (
     <Sheet title="Ask Tally" onClose={onClose}>
-      <form className="stack" onSubmit={ask}>
-        <div className="ask-box">
-          <Sparkles size={17} className="muted" />
-          <textarea className="input" rows={2} autoFocus={!voice} maxLength={500} value={text}
-            placeholder={mic.recording ? `Listening… ${mic.secs}s (tap ■ when done)` : 'e.g. spent 350 on chai from NayaPay, Mess'}
-            readOnly={mic.recording}
-            aria-label="Tell Tally what happened" onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(); } }} />
+      <div className="chat">
+        <div className="chat-thread" aria-live="polite">
+          {empty && (
+            <div className="chat-empty">
+              <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what you spent, lent or moved, or ask about your money.</p>
+              <ul className="suggest">
+                {SUGGESTIONS.map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
+              </ul>
+            </div>
+          )}
+          {msgs.map((m, i) => (
+            <div key={i} className={`bubble ${m.role}${m.tone ? ` ${m.tone}` : ''}`} role={m.tone === 'error' ? 'alert' : undefined}>
+              {m.tone === 'done' && <Check size={14} />}{m.text}
+            </div>
+          ))}
+          {busy && <div className="bubble tally typing" role="status" aria-label="Thinking"><i /><i /><i /></div>}
+          {drafts.length > 0 && (
+            <div className="drafts" aria-label="Changes to check">
+              <ul>
+                {drafts.map((d, i) => (
+                  <DraftRow key={`${op.current}-${i}`} d={d} accounts={accounts} pots={pots}
+                    onChange={(nd) => setDrafts((ds) => ds.map((x, j) => (j === i ? nd : x)))}
+                    onRemove={() => setDrafts((ds) => ds.filter((_, j) => j !== i))} />
+                ))}
+              </ul>
+              <div className="row" style={{ gap: 8 }}>
+                <button className="btn sm" type="button" disabled={busy} onClick={() => setDrafts([])}>Discard</button>
+                <button className="btn primary sm grow" type="button" disabled={busy || blocked} onClick={() => void save()}>
+                  {blocked ? 'Answer the questions above' : drafts.length === 1 ? 'Save' : `Save ${drafts.length}`}
+                </button>
+              </div>
+            </div>
+          )}
+          {mic.error && <div className="bubble tally error" role="alert">{mic.error}</div>}
+          <div ref={end} />
+        </div>
+
+        <form className="composer" onSubmit={onSubmit}>
+          {mic.recording ? (
+            <div className="grow listening" role="status"><span className="rec-dot" />Listening… {mic.secs}s</div>
+          ) : (
+            <textarea ref={input} className="grow" rows={1} autoFocus={!voice} maxLength={500} value={text}
+              placeholder={drafts.length ? 'Change something, or ask…' : 'Message Tally'}
+              aria-label="Tell Tally what happened" onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
+          )}
           {mic.supported && (
-            <button type="button" className={`btn sm ${mic.recording ? 'rec' : ''}`} disabled={busy && !mic.recording}
+            <button type="button" className={`composer-btn${mic.recording ? ' rec' : ''}`} disabled={busy && !mic.recording}
               aria-label={mic.recording ? 'Stop recording' : 'Speak'} onClick={() => (mic.recording ? mic.stop() : void mic.start())}>
-              {mic.recording ? <Square size={15} /> : <Mic size={16} />}
+              {mic.recording ? <Square size={14} /> : <Mic size={17} />}
             </button>
           )}
-          <button className="btn primary sm" disabled={busy || mic.recording || text.trim().length < 2} aria-label="Ask"><Send size={16} /></button>
-        </div>
-        {!drafts.length && !reply && !busy && !mic.recording && (
-          <div className="chips">{EXAMPLES.map((x) => <button type="button" key={x} className="chip" onClick={() => setText(x)}>{x}</button>)}</div>
-        )}
-      </form>
-      {busy && !drafts.length && (
-        <div className="card pad stack draft thinking" role="status" aria-label="Thinking">
-          <div className="sk" style={{ width: '40%' }} /><div className="sk" /><div className="sk" style={{ width: '70%' }} />
-        </div>
-      )}
-      {reply && <div className="soft small" role="status">{reply}</div>}
-      <ErrorNote error={error} />
-      {mic.error && <div className="soft small" role="alert">{mic.error}</div>}
-      {failed.map((f) => <div key={f} className="soft small" style={{ color: 'var(--danger)' }}>{f}</div>)}
-      {drafts.length > 0 && (
-        <div className="stack">
-          <div className="tiny muted">Check these. Nothing is saved until you confirm.</div>
-          {drafts.map((d, i) => (
-            <DraftCard key={i} d={d} accounts={accounts} pots={pots}
-              onChange={(nd) => setDrafts((ds) => ds.map((x, j) => (j === i ? nd : x)))}
-              onRemove={() => setDrafts((ds) => ds.filter((_, j) => j !== i))} />
-          ))}
-          <button className="btn primary block" disabled={busy || blocked} onClick={() => void confirm()}>
-            {blocked ? 'Fill in the highlighted fields' : drafts.length === 1 ? 'Confirm' : `Confirm ${drafts.length} changes`}
-          </button>
-        </div>
-      )}
-      <p className="tiny muted" style={{ marginTop: 10 }}>Only what you type or say, plus the names of your accounts, pots and people, goes to the AI (Groq). Voice notes aren't kept. Never balances or emails.</p>
+          {!mic.recording && (
+            <button className="composer-btn send" disabled={busy || text.trim().length < 2} aria-label="Ask"><ArrowUp size={17} /></button>
+          )}
+        </form>
+        <p className="tiny muted chat-note">What you type or say, and the names of your accounts, pots and people, go to Groq's AI. Balances and emails never do, and voice notes aren't kept.</p>
+      </div>
     </Sheet>
   );
 }

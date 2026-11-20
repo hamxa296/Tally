@@ -56,9 +56,17 @@ export type LoanReview = 'confirm' | 'waiting' | 'proposal' | 'notice';
 export type ReviewAction = 'confirm' | 'propose' | 'remove' | 'accept' | 'keep' | 'ok';
 export interface PairPreview { owner_name: string; own: boolean; suggested_person_id: number | null; people: { id: number; name: string }[] }
 export interface AlertLogRow { received_at: string; sender: string; outcome: string; transaction_id: number | null }
+export interface ChatTurn { role: 'user' | 'assistant'; content: string }
+
 export interface Draft {
   kind: 'spend' | 'income' | 'loan' | 'repayment' | 'move' | 'transfer' | 'sort';
   amount: string | null; account_id: number | null; to_account_id: number | null; pot_id: number | null; to_pot_id: number | null;
   person: string | null; direction: string | null; payee: string | null; note: string | null; date: string | null;
   transaction_id: number | null; missing: string[]; warnings: string[];
 }
+
+export interface AppNotification {
+  id: number; kind: 'money' | 'review' | 'limit' | 'friend' | 'due' | string; title: string; body: string | null;
+  link: string | null; created_at: string; read_at: string | null;
+}
+export interface NotifySettings { push_key: string | null; devices: number; kinds: { kind: string; label: string; push: boolean }[] }

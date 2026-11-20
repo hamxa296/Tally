@@ -1,4 +1,4 @@
-import type { PairPreview, ReviewAction, AlertLogRow, Draft,
+import type { AppNotification, NotifySettings, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
@@ -38,8 +38,8 @@ function messageFrom(data: unknown, status: number): { msg: string; code?: strin
   return { msg: status >= 500 ? 'Tally could not reach its server. Try again in a moment.' : 'Something went wrong' };
 }
 
-async function request<T>(method: string, path: string, body?: unknown, contentType = 'application/json'): Promise<T> {
-  const headers: Record<string, string> = {};
+async function request<T>(method: string, path: string, body?: unknown, contentType = 'application/json', extra?: Record<string, string>): Promise<T> {
+  const headers: Record<string, string> = { ...extra };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = contentType;
   let res: Response;
@@ -60,6 +60,8 @@ async function request<T>(method: string, path: string, body?: unknown, contentT
   }
   return data as T;
 }
+
+const b64url = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 const opId = () => crypto.randomUUID().replace(/-/g, '');
 
@@ -108,9 +110,20 @@ export const api = {
 
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
   assistantStatus: () => request<{ available: boolean; allowed: boolean }>('GET', '/assistant/status'),
-  askTally: (text: string) => request<{ drafts: Draft[]; reply: string | null }>('POST', '/assistant/parse', { text }),
-  askVoice: (audio: Blob) => request<{ drafts: Draft[]; reply: string | null; heard: string | null }>('POST', '/assistant/voice', audio, audio.type || 'audio/webm'),
+  askTally: (text: string, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null }>('POST', '/assistant/parse', { text, history }),
+  // The body is the recording itself, so the chat so far rides in a header (base64url JSON).
+  askVoice: (audio: Blob, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; heard: string | null }>(
+    'POST', '/assistant/voice', audio, audio.type || 'audio/webm',
+    history.length ? { 'X-Ask-History': b64url(JSON.stringify(history)) } : undefined),
   applyDrafts: (drafts: Draft[], operation_id: string) => request<{ done: string[]; failed: string[] }>('POST', '/assistant/apply', { drafts, operation_id }),
+  notifications: () => request<{ unread: number; items: AppNotification[] }>('GET', '/notifications'),
+  unread: () => request<{ unread: number }>('GET', '/notifications/unread'),
+  markRead: (ids?: number[]) => request<void>('POST', '/notifications/read', ids ? { ids } : {}),
+  notifySettings: () => request<NotifySettings>('GET', '/notifications/settings'),
+  setPushOff: (push_off: string[]) => request<NotifySettings>('PATCH', '/notifications/settings', { push_off }),
+  pushSubscribe: (sub: { endpoint: string; keys: { p256dh: string; auth: string }; device: string }) => request<{ ok: boolean }>('POST', '/notifications/subscribe', sub),
+  pushUnsubscribe: (endpoint: string) => request<void>('POST', '/notifications/unsubscribe', { endpoint }),
+  pushTest: () => request<{ ok: boolean }>('POST', '/notifications/test'),
   review: () => request<ReviewItem[]>('GET', '/review'),
   reviewEmail: (id: number) => request<{ text: string }>('GET', `/review/${id}/email`),
   resolveReview: (id: number) => request<void>('POST', `/review/${id}/resolve`),

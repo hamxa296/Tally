@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Layers, Mic, Plus, Scale, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeftRight, CalendarClock, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Layers, Mic, Plus, Scale } from 'lucide-react';
 import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
 import { AskTallySheet } from '../components/AskTally';
@@ -55,6 +55,12 @@ export default function Home() {
   const bills = useLoad(() => api.commitments());
   const loans = useLoad(api.loans);
   const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice'>(null);
+  // Home-screen shortcuts of the installed app (REQ-PWA-01): /?open=ask or /?open=cash
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const o = params.get('open');
+    if (o === 'ask' || o === 'cash') { setSheet(o); params.delete('open'); setParams(params, { replace: true }); }
+  }, [params, setParams]);
   const ai = useLoad(api.assistantStatus);
 
   const first = user?.full_name?.split(' ')[0];
@@ -105,9 +111,7 @@ export default function Home() {
 
             {ai.data?.available && ai.data.allowed && (
               <div className="ask-bar">
-                <button className="ask-bar-text" onClick={() => setSheet('ask')} aria-label="Ask Tally">
-                  <Sparkles size={17} /><span className="grow">Tell Tally what happened…</span>
-                </button>
+                <button className="ask-bar-text" onClick={() => setSheet('ask')} aria-label="Ask Tally">Ask Tally or tell it what you spent</button>
                 <button className="ask-bar-mic" onClick={() => setSheet('voice')} aria-label="Speak to Tally"><Mic size={18} /></button>
               </div>
             )}
