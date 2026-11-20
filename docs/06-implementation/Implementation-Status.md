@@ -1,16 +1,18 @@
 # Tally: Implementation Status
 
-As of 21 November 2026. Maps every SRS v2.3 feature (Section 4) to what is built and the automated tests that verify it.
+As of 21 November 2026. Maps every SRS v2.4 feature (Section 4) to what is built and the automated tests that verify it.
 SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
 
 **Tests:**
-- 566 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
+- 579 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
 - 8 frontend unit tests.
-- 31 end-to-end browser flows, each run on a phone and a desktop viewport (62 runs). Ask Tally runs against a fake Groq server (`frontend/e2e/fake-groq.mjs`).
+- 34 end-to-end browser flows, each run on a phone and a desktop viewport (68 runs). Ask Tally runs against a fake Groq server (`frontend/e2e/fake-groq.mjs`).
 - Edge-case audit (SC-14, `Audit-Findings.md`, AF-01 to AF-12): `tests/test_hardening.py`, `tests/test_google_auth.py`; e2e: account edit, forgot password.
 - Reading an alert Tally couldn't read, inside Review (REQ-ING-15): `services/mailbox.readable_copy`, `GET /review/{id}/email`, `Review.tsx` EmailCopy; e2e: alert could not read.
 - Ask Tally, typed or spoken (SC-15, SC-16, feature 4.16, REQ-AI-01 to -10): a chat; one JSON answer per message can hold several actions; questions about money answered from the ledger (`assistant._answer`); follow-ups correct the drafts. `services/assistant.py`, `routers/assistant.py`, `components/AskTally.tsx`; `tests/test_assistant.py` (20); e2e: sentence to draft, correction and question, voice note (fake microphone). Needs `TALLY_GROQ_API_KEY` on tally-api; without it the bar is hidden.
 - Notifications (SC-17, feature 4.17, REQ-NOT-01 to -08): bell with unread count, Notifications page, Web Push sent after commit (`services/notify.py`, `routers/notifications.py`, `pages/Notifications.tsx`, Settings → Notifications); triggers in `mailbox.handle`, `ledger.assign_transaction` (limits), `peers` (friends) and the scheduler (`notify.tick`, due dates). `tests/test_notifications.py` (13, incl. real RFC 8291 encryption); e2e: the bell. Push needs the VAPID variables.
+- Labels and spending reviews (SC-19, features 4.19 and 4.20, REQ-LBL-01 to -06, REQ-REP-01 to -06, REQ-AI-11, -12): `services/labels.py` (ready-made set, guessed from the payee, remembered per payee), `services/reports.py`, `routers/insights.py` (`/labels`, `/reports`), `pages/Summaries.tsx` (Spending), `components/Labels.tsx`; review notifications in `notify.digests` (9 pm, from the scheduler). `tests/test_labels_reports.py` (13); e2e: labels and the spending review, a new label offered everywhere, Ask Tally on spending.
+- Faster start (SC-20, NFR-PRF-04): `GET /home` replaces about fifteen requests; `lib/data.ts` keeps loaded data in memory and the last Home on the device (cleared on sign-out); the saved user skips the wait for `/auth/me`; screens load their code when opened (main bundle 145 KB → 90 KB gzipped). Can I afford it? and Check balance left Home (Check balance is on Accounts).
 - Installable app (SC-18, feature 4.18, REQ-PWA-01 to -04): `public/manifest.webmanifest`, `public/icons/`, `public/sw.js`, `lib/pwa.ts`, Settings → Install Tally. Checked in Chrome: installable with no errors, opens offline, push shows a notification; e2e: manifest, icons and service worker served.
 - Guided tour for new users (NFR-QUA-08): `frontend/src/components/Tour.tsx`, 20 stops across every screen, shown once and replayable from Settings; e2e: tour.
 - From interviews INT-01 to INT-05 (SC-08): suggestion modes with opt-in automatic sorting (REQ-SUG-09, `services/autosort.py`), daily safe-to-spend amount (REQ-AFF-05, `lib/allowance.ts`), quick cash entry (REQ-LED-13, `components/QuickCash.tsx`).
@@ -38,6 +40,8 @@ SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v
 | 4.13 | Recurring-pattern suggestions | Could | Not started | – | – |
 | 4.16 | Ask Tally | Should | Built (SC-15, SC-16) | `services/assistant.py`; Ask Tally chat from Home | `test_assistant.py`; e2e: Ask Tally (3 flows) |
 | 4.17 | Notifications | Must | Built (SC-17) | `services/notify.py`; bell, Notifications page, Settings | `test_notifications.py`; e2e: the bell |
+| 4.19 | Labels | Must | Built (SC-19) | `services/labels.py`; pickers in cash, Review, Transactions, Ask Tally; Settings → Labels | `test_labels_reports.py`; e2e: labels |
+| 4.20 | Spending reviews | Must | Built (SC-19) | `services/reports.py`; Spending page, Home week card, review notifications | `test_labels_reports.py`; e2e: spending review |
 | 4.18 | Installable app | Should | Built (SC-18) | `public/sw.js`, `public/manifest.webmanifest`, `lib/pwa.ts` | e2e: install files served |
 | 4.14 | Counterparties and own-transfer detection | Must | Built, incl. pot moves on own transfers (REQ-CPY-06 to -08, SC-06) and both sides required for an own transfer, with late alerts matched to the side Tally recorded (REQ-CPY-09, -10) | `services/counterparties.py`, `ingest.py`, `ledger.move_transfer_pots`; Review transfer card | `test_ingest.py`, `test_pots_transfers_loans.py`; e2e: transfer pot question, transfer with no alert from the other account |
 
