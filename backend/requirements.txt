@@ -8,3 +8,4 @@ pyjwt[crypto]>=2.8
 bcrypt>=4.1
 psycopg[binary]>=3.2
 alembic>=1.13
+pywebpush>=2.0
