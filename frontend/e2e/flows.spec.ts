@@ -435,7 +435,7 @@ test('Home shows what is safe to spend per day until money arrives (REQ-AFF-05);
   const modes = page.getByRole('region', { name: 'How much Tally decides' });
   await expect(modes.getByRole('radio', { name: /Always ask me/ })).toBeChecked();
   await modes.getByRole('radio', { name: /Apply the suggestion/ }).click();
-  await expect(page.getByText('Saved')).toBeVisible();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.reload();
   await expect(modes.getByRole('radio', { name: /Apply the suggestion/ })).toBeChecked();
   expect((await apiAs(page, 'GET', '/auth/me')).sort_mode).toBe('auto');
@@ -726,7 +726,7 @@ test('an alert Tally could not read can be read in Review (REQ-ING-15)', async (
   await expect(page.getByLabel('Email text')).toHaveCount(0);
 });
 
-test('Ask Tally turns a sentence into a draft to check and confirm (REQ-AI-01..04)', async ({ page }) => {
+test('Ask Tally turns a sentence into a draft to check and save (REQ-AI-01..04)', async ({ page }) => {
   await register(page);
   await setUp(page); // Meezan 20,000; Mess 5,000
   await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
@@ -736,14 +736,35 @@ test('Ask Tally turns a sentence into a draft to check and confirm (REQ-AI-01..0
   await page.getByRole('button', { name: 'Ask Tally' }).click();
   await page.getByLabel('Tell Tally what happened').fill('lent hassan 500 from meezan');
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
-  const card = page.getByLabel('New loan');
-  await expect(card.getByLabel('Who')).toHaveValue('Hassan');
-  await expect(page.getByRole('button', { name: 'Fill in the highlighted fields' })).toBeDisabled(); // which pot?
-  await pick(card.getByLabel('Out of pot'), 'Mess');
-  await page.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByText(/Lent PKR 500/)).toBeVisible();
+  const row = page.getByRole('listitem', { name: /Lent PKR 500 to Hassan/ });
+  await expect(row).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Answer the questions above' })).toBeDisabled(); // which pot?
+  await pick(row.getByLabel('Which pot?'), 'Mess');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(/Saved: Lent PKR 500/)).toBeVisible();
   await page.goto('/loans');
   await expect(page.getByText('Hassan').first()).toBeVisible();
+});
+
+test('Ask Tally keeps the chat: a correction redoes the draft, a question gets an answer (REQ-AI-08..10)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await apiAs(page, 'POST', '/accounts', { name: 'NayaPay', kind: 'wallet', opening_balance: '1000' });
+  await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
+  test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ask Tally' }).click();
+  const box = page.getByLabel('Tell Tally what happened');
+  await box.fill('spent 350 on chai from meezan, mess');
+  await box.press('Enter');
+  await expect(page.getByRole('listitem', { name: /Spent PKR 350/ })).toContainText('Meezan');
+  await box.fill('actually it was from nayapay');
+  await box.press('Enter');
+  await expect(page.getByRole('listitem', { name: /Spent PKR 350/ })).toContainText('NayaPay');
+  await box.fill('how much is in mess?');
+  await box.press('Enter');
+  await expect(page.getByText(/^Mess has PKR/)).toBeVisible();
+  await expect(page.getByRole('listitem', { name: /Spent PKR 350/ })).toBeVisible(); // the draft waits
 });
 
 test.describe('voice', () => {
@@ -759,7 +780,40 @@ test.describe('voice', () => {
     await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
     await page.waitForTimeout(1200);
     await page.getByRole('button', { name: 'Stop recording' }).click();
-    await expect(page.getByLabel('Tell Tally what happened')).toHaveValue('lent hassan 500 from meezan');
-    await expect(page.getByLabel('New loan').getByLabel('Who')).toHaveValue('Hassan');
+    await expect(page.getByText('lent hassan 500 from meezan')).toBeVisible();   // what Tally heard
+    await expect(page.getByRole('listitem', { name: /Lent PKR 500 to Hassan/ })).toBeVisible();
   });
+});
+
+test('the bell shows what happened and takes you there (REQ-NOT-01..02)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  // An alert Tally can't read becomes a review item and a notification.
+  await apiAs(page, 'POST', '/imports/email', {
+    sender: 'no-reply@meezanbank.com', subject: 'Debit Transaction Alert',
+    body: 'Dear Customer, a debit of PKR 1,250.00 was made at a new kind of terminal. Branch: X',
+  });
+  await page.goto('/');
+  const bell = page.getByRole('link', { name: /Notifications,? 1 unread/ }).first();
+  await expect(bell).toBeVisible();
+  await bell.click();
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  await page.getByRole('button', { name: /A bank alert needs a look/ }).click();
+  await expect(page).toHaveURL(/\/review$/);
+  await expect(page.getByRole('link', { name: 'Notifications', exact: true }).first()).toBeVisible(); // nothing unread
+  await apiAs(page, 'POST', '/notifications/test');
+  await page.goto('/notifications');
+  await page.getByRole('button', { name: 'Mark all read' }).click();
+  await expect(page.getByRole('button', { name: 'Mark all read' })).toHaveCount(0);
+});
+
+test('Tally can be installed: manifest, icons and service worker are served (REQ-PWA-01..02)', async ({ page, request }) => {
+  await page.goto('/login');
+  const href = await page.locator('link[rel="manifest"]').getAttribute('href');
+  const m = await (await request.get(href!)).json();
+  expect(m).toMatchObject({ name: 'Tally', display: 'standalone', start_url: '/?source=app' });
+  for (const icon of m.icons) expect((await request.get(icon.src)).status()).toBe(200);
+  expect(m.icons.some((i: { purpose: string }) => i.purpose === 'maskable')).toBe(true);
+  expect(await (await request.get('/sw.js')).text()).toContain("addEventListener('push'");
+  expect(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')).toBe('/icons/apple-touch-icon.png');
 });
