@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 2.2', { align: AlignmentType.CENTER }),
+  p('Version 2.3', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -101,6 +101,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '17 November 2026', 'Sequence diagrams now separate synchronous calls, asynchronous messages and return values (with the value returned) and carry a legend; added a table of synchronous and asynchronous processes in B.5 and SD-04 (repayment reaching a paired friend, Figure B.6). Later figures renumbered.', '2.0'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '18 November 2026', 'Applied SC-14 from an edge-case audit after an outside review: Google sign-in, password reset by emailed code, ending all sessions at once, account rename and archive, date and name checks, typed-in duplicates and overdrafts, a per-user log of received alert emails, reading an unreadable alert inside Review, and 7-day pairing links (REQ-AUTH-07 to -09, REQ-LED-18 to -20, REQ-ING-14 and -15, REQ-P2P-07).', '2.1'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '20 November 2026', 'Added SC-15: feature 4.16 Ask Tally, a plain-language assistant, typed or spoken, that proposes changes through tools for the user to check and confirm (REQ-AI-01 to -07). Settles TBD-2 for the assistant: Groq, gpt-oss-20b with llama-3.1-8b-instant as backup.', '2.2'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Added SC-16, SC-17 and SC-18, raised by a team member from live use (not from interviews). SC-16: Ask Tally becomes a short chat that also answers questions about the user\'s money from the ledger, keeps the conversation for corrections, and reads one JSON answer holding several actions; gpt-oss-120b with gpt-oss-20b as backup, because Groq shut down llama-3.1-8b-instant (4.16 revised, REQ-AI-08 to -10). SC-17: notifications in the app and as Web Push (new feature 4.17, REQ-NOT-01 to -08). SC-18: Tally installable as an app with its own icon and an offline shell (new feature 4.18, REQ-PWA-01 to -04). Updated 3.3, 3.4, B.5, Appendix C (TBD-2) and Appendix D.', '2.3'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -278,7 +279,8 @@ C.push(
     ['SQLite', '3.x', 'Local development and automated tests.'],
     ['Gmail (ingestion inbox)', 'IMAP over TLS, imap.gmail.com:993', 'Holds forwarded alerts; the API fetches, then permanently deletes, each message. Authentication by app password held only in server environment variables.'],
     ['Scheduler', 'cron-job.org (free)', 'Calls POST /internal/poll-inbox every 5 minutes with a shared secret header.'],
-    ['LLM provider', 'Groq (gpt-oss-20b; llama-3.1-8b-instant backup), HTTPS', 'Ask Tally (4.16). Outbound: the sentence, today\'s date and the names of accounts, pots and people (REQ-AI-05). Inbound: tool calls in a fixed schema, turned into drafts the user confirms.'],
+    ['LLM provider', 'Groq (gpt-oss-120b; gpt-oss-20b backup; Whisper large-v3-turbo for voice), HTTPS', 'Ask Tally (4.16). Outbound: the message, earlier messages of the open chat, today\'s date and the names of accounts, pots and people (REQ-AI-05). Inbound: one JSON object with a reply and a list of actions, each checked before it becomes a draft the user saves.'],
+    ['Web Push services', 'Whichever the browser uses (Google FCM, Apple, Mozilla), HTTPS', 'Notifications (4.17). Outbound: a VAPID-signed POST with the notification encrypted for the device (RFC 8291): title, one line, link. Inbound: 201, or 404/410 when the device is gone.'],
     ['ML classifier', 'scikit-learn', 'Trained on the user\'s confirmed history; returns the same proposal schema.'],
     ['Vercel', 'Hobby plan', 'Hosts the built React client and runs the FastAPI service as a function, with environment secrets.'],
   ]),
@@ -289,13 +291,15 @@ C.push(
     'Scheduler to API: HTTPS POST with a shared secret in the X-Cron-Secret header, compared in constant time; any other request receives 404.',
     'API to ingestion inbox: IMAP over TLS (port 993). Inbound email reaches the inbox by Gmail forwarding; Tally sends no email in release 1.0.',
     'API to LLM provider: HTTPS with an API key held only on the server.',
+    'API to Web Push services: HTTPS POST signed with the server\'s VAPID key (RFC 8292), body encrypted with aes128gcm for the receiving device (RFC 8291); sent only after the database change that caused it has committed.',
+    'Browser to service worker: the installed app\'s service worker serves the app shell and shows push notifications; it never handles API requests.',
   ].map(t => bullet(t)),
 );
 
 // ================= 4. SYSTEM FEATURES =================
 C.push(
   h1('4. System Features'),
-  p('Requirements are organised by system feature. Features 4.2 and 4.4 to 4.13 correspond to Scope Document features F1 to F11; features 4.1 and 4.3 are introduced by change requests SC-02 and SC-03, feature 4.14 by the alert email analysis, and feature 4.15 by change request SC-11 (DOC-01 to DOC-03).'),
+  p('Requirements are organised by system feature. Features 4.2 and 4.4 to 4.13 correspond to Scope Document features F1 to F11; features 4.1 and 4.3 are introduced by change requests SC-02 and SC-03, feature 4.14 by the alert email analysis, feature 4.15 by change request SC-11, feature 4.16 by SC-15 (revised by SC-16), and features 4.17 and 4.18 by SC-17 and SC-18 (DOC-01 to DOC-03).'),
 );
 const allReqs = [];
 features.forEach((f, idx) => {
@@ -342,7 +346,7 @@ C.push(
     ['NFR-SEC-01', 'All traffic between client, API, email handler and third-party services shall use HTTPS (TLS 1.2 or later).', 'SCL SC-02'],
     ['NFR-SEC-02', 'Data at rest shall be encrypted by the database provider.', 'SCL SC-02'],
     ['NFR-SEC-03', 'Every API endpoint except registration, sign-in and the signed ingestion endpoint shall require authentication; per-user isolation shall be covered by automated tests.', 'SCL SC-02'],
-    ['NFR-SEC-04', 'Secrets (database URL, API keys, inbox app password, scheduler secret) shall be held in environment variables and never committed to the repository.', 'BRN-01; SCP 7'],
+    ['NFR-SEC-04', 'Secrets (database URL, API keys, inbox app password, scheduler secret, VAPID private key) shall be held in environment variables and never committed to the repository.', 'BRN-01; SCP 7'],
     ['NFR-SEC-05', 'Logs shall not contain raw alert content, full account numbers, passwords or session tokens.', 'FSR R5'],
     ['NFR-SEC-06', 'Hosted model calls shall require user opt-in, send minimised context, and use a provider whose data-retention terms have been reviewed.', 'SCP 7; FSR 4.3'],
     ['NFR-SEC-07', 'Real participant data shall be used only with the owner\'s consent, redacted before any sharing, and excluded from the repository, reports and screenshots.', 'SCP 7; FSR 4.3'],
@@ -463,6 +467,8 @@ C.push(
     ['Bank alert email reaches Tally', 'Asynchronous: bank and mail provider push, the scheduler polls every minute', 'Nobody; the transaction appears in Review later', 'SD-01'],
     ['Repayment reaches a paired friend', 'Synchronous for the payer, asynchronous to the friend', 'The payer only until it is saved', 'SD-04'],
     ['Auto-sort after a day, Gmail watch renewal', 'Asynchronous, run by the scheduler', 'Nobody', 'AD-01'],
+    ['Notification reaches the phone', 'Asynchronous: sent after the change commits; the push service delivers when the phone is reachable', 'Nobody', 'feature 4.17'],
+    ['Ask Tally message', 'Synchronous: one model call, then the user saves', 'The user, a few seconds', 'feature 4.16'],
   ]),
   ...figure('uml/03-sequence-ingest-alert.png', 'Figure B.3: SD-01 Ingest Alert Email (UC-06), including the secret discard path', 900),
   ...figure('uml/04-sequence-review-assign.png', 'Figure B.4: SD-02 Review and Assign (UC-07, UC-08)', 900),
@@ -486,7 +492,7 @@ C.push(
   table([1000, 5526, 2500], [
     ['ID', 'Item', 'Owner / due'],
     ['TBD-1', 'Closed 13 Nov 2026: Vercel (frontend and API) with PostgreSQL on Neon or Supabase; limits and measured capacity in docs/05-deployment (SCL SC-05).', 'Done'],
-    ['TBD-2', 'Resolved 20 Nov 2026 (SC-15) for Ask Tally: Groq free tier. Still open: whether review suggestions also use it.', 'AI and import lead / Week 3'],
+    ['TBD-2', 'Resolved 20 Nov 2026 (SC-15) for Ask Tally: Groq free tier; models changed 21 Nov 2026 (SC-16) to gpt-oss-120b with gpt-oss-20b as backup. Still open: whether review suggestions also use it.', 'AI and import lead / Week 3'],
     ['TBD-3', 'Closed for Meezan Bank and NayaPay 14 Nov 2026: real alerts forwarded through Gmail kept a passing DKIM signature and were posted (AS-2 holds for both). Askari Bank: still to confirm with its first live alert.', 'AI and import lead / Week 3'],
     ['TBD-4', 'Closed 12 Nov 2026: alerts analysed (DOC-01 to DOC-03); required fields confirmed (AS-1).', 'Done'],
     ['TBD-5', 'Five interviews (INT-01 to INT-05) are done and applied through SC-08. Still to do: five to seven further interviews, the questionnaire (QST-01), and filing the raw notes and consent records; update the Source column where they confirm or change requirements.', 'QA and product lead / Week 3'],
@@ -496,7 +502,7 @@ C.push(
 );
 
 // Traceability matrix
-const tm = [['Objective / Change', 'Feature', 'Requirements', 'Status (14 Nov)', 'Verified by (backend/tests, frontend/e2e)']];
+const tm = [['Objective / Change', 'Feature', 'Requirements', 'Status (21 Nov)', 'Verified by (backend/tests, frontend/e2e)']];
 const verify = {
   AUTH: ['Built and deployed', 'test_api.py (auth, rate limit, delete); test_pentest.py (forged tokens, IDOR)'],
   LED: ['Built and deployed, incl. home accounts (SC-06)', 'test_ledger.py (invariant, purchase, transfers, idempotency); test_pots_transfers_loans.py; e2e flows'],
@@ -510,7 +516,9 @@ const verify = {
   REC: ['Built', 'test_ledger.py (reconciliation with adjustment); e2e'],
   CPY: ['Built, incl. transfer pot moves (SC-06)', 'test_ingest.py; test_pots_transfers_loans.py; e2e (transfer pot question)'],
   CNV: ['Not started', 'Planned: preview-before-apply test'],
-  AI: ['Built (SC-15)', 'test_assistant.py (13 tests); e2e: Ask Tally turns a sentence into a draft; a voice note becomes a draft'],
+  AI: ['Built (SC-15, SC-16)', 'test_assistant.py (20 tests: several actions, questions from the ledger, chat history, JSON request); e2e: a sentence becomes a draft to save; a correction redoes the draft and a question is answered; a voice note becomes a draft'],
+  NOT: ['Built (SC-17); push needs VAPID keys on the server', 'test_notifications.py (13 tests, incl. real RFC 8291 encryption, no push on rollback, once per key); e2e: the bell shows what happened and takes you there'],
+  PWA: ['Built (SC-18)', 'e2e: manifest, icons and service worker served; checked in Chrome: installable with no errors, opens offline, a push message shows a notification'],
   P2P: ['Built (SC-11)', 'test_peers.py (5 tests); e2e: pair once, then loans and repayments reach the other side'],
   LON: ['Built (SC-06)', 'test_pots_transfers_loans.py (register, repayments, owed per pot, sorting as a loan, repayment guesses, older loans); e2e (loans; loan details and repayment guess)'],
   RCP: ['Not started (Could)', 'Planned'],
@@ -524,7 +532,7 @@ tm.push(['NFR', 'Security and privacy', 'NFR-SEC-01 to -10', 'Built except HTTPS
 tm.push(['O5', 'Pilot (all core features)', 'NFR-QUA-04', 'Weeks 4-6', 'Task-based pilot with 3+ students']);
 C.push(
   h1('Appendix D: Requirements Traceability Matrix'),
-  p('Forward traceability from objectives and change requests to features, requirements, implementation status and the automated tests that verify them. The backend suite has 459 tests, all passing on SQLite and PostgreSQL 16 on 14 Nov 2026, and 11 end-to-end flows pass on mobile and desktop browsers. Acceptance test case IDs will be added in the test plan (D6).'),
+  p('Forward traceability from objectives and change requests to features, requirements, implementation status and the automated tests that verify them. The backend suite has 566 tests, all passing on SQLite and PostgreSQL 16 on 21 Nov 2026 (the new migration was also checked up and down on PostgreSQL), and 31 end-to-end flows pass on mobile and desktop browsers. Acceptance test case IDs will be added in the test plan (D6).'),
   table([1500, 2000, 1500, 1726, 2300], tm),
 );
 
@@ -625,5 +633,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v2.2.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v2.3.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
