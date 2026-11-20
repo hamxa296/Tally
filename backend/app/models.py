@@ -101,6 +101,8 @@ class User(Base):
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # True once the user proved they own the email (Google sign-in or a reset code).
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Kinds of notification NOT pushed to the phone, comma-separated (REQ-NOT-04). They still appear in the app.
+    push_off: Mapped[str] = mapped_column(String(120), default="", server_default="")
 
 
 class Account(Base):
@@ -480,3 +482,32 @@ class AlertLog(Base):
     sender: Mapped[str] = mapped_column(String(120))
     outcome: Mapped[str] = mapped_column(String(32))
     transaction_id: Mapped[int | None] = mapped_column(Integer)
+
+
+class Notification(Base):
+    """Something the user should know about (REQ-NOT-01): a bank alert came in, an alert couldn't be
+    read, a limit is close, a friend added a loan, a bill or loan is due. Shown in the app and, if the
+    user turned it on, pushed to their phone. `key` stops the same event being announced twice."""
+    __tablename__ = "notifications"
+    __table_args__ = (UniqueConstraint("user_id", "key"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(120))
+    body: Mapped[str | None] = mapped_column(String(300))
+    link: Mapped[str | None] = mapped_column(String(200))
+    key: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PushSubscription(Base):
+    """One browser or installed app that agreed to receive push notifications (Web Push, RFC 8030)."""
+    __tablename__ = "push_subscriptions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(600), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(60))
+    device: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
