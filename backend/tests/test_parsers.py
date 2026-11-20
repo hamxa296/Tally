@@ -141,6 +141,16 @@ def test_askari_raast_transfer():
     assert a.occurred_at == t(2026, 11, 7, 22, 42, 8)
 
 
+def test_askari_internal_transfer():
+    # Askari-to-Askari transfers use a different subject and an unmasked "A/C No" (AF-13).
+    a = parse("askari_internal_transfer")
+    assert (a.institution, a.direction, a.amount) == ("askari", Direction.debit, 150_000)
+    assert a.account_last_digits == "6666"
+    assert (a.counterparty.name, a.counterparty.last_digits) == ("OTHER PERSON", "8888")
+    assert a.reference == "000000000002"
+    assert a.occurred_at == t(2026, 11, 20, 21, 5, 55)
+
+
 # ---------------------------------------------------------------- misc
 def test_unknown_sender_returns_none():
     assert parse_alert("promo@shop.com", "Sale!", "Rs. 500 off") is None

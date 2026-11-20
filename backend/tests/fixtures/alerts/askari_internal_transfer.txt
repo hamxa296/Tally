@@ -1,0 +1,21 @@
+From: askari.inet@askaribank.com.pk
+Subject: Internal Funds Transfer
+
+ Askari Bank Limited
+| Dear TEST USER |
+| This is to confirm that the following Account Funds Transfer Transaction has been carried out by you: |
+| Date : | 20 Nov 2026 |
+| Time : | 21:05:55 |
+| Amount in PKR: | 1,500.00 |
+| Sender Details |
+| Name: | TEST USER |
+| Bank: | Askari Bank Limited |
+| A/C No: | 0000-3230006666 |
+| Beneficiary Details |
+| Name: | OTHER PERSON |
+| Bank: | Askari Bank Limited |
+| A/C No: | 0000-3230008888 |
+| Your Reference No: | N/A |
+| Transaction Reference: | 000000000002 |
+| Purpose: | N/A |
+| For assistance, please call our Contact Center at 111-000-787 |

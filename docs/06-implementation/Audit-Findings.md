@@ -20,6 +20,7 @@ with a regression test in `backend/tests/test_hardening.py` or `test_google_auth
 | AF-10 | Password sign-up doesn't verify the email, so someone could sign up with another person's Gmail first. When the real owner later used "Continue with Google" they landed in that account while the squatter still knew the password. | Squatter could watch the real owner's money | The first Google sign-in on an unverified account retires the old password and ends every session it opened. The owner is told to use Google or reset the password. |
 | AF-11 | Sessions couldn't be revoked: a token stayed valid for 7 days whatever happened. | Nothing could sign out a stolen session | Tokens carry a version; password reset and AF-10 bump it, which signs out every device at once. |
 | AF-12 | A test depended on today's date (written for 16 Nov) and started failing on 18 Nov. | False alarm in CI | The test now uses the current time. |
+| AF-13 | Askari-to-Askari transfers arrive as "Internal Funds Transfer", which wasn't on the subject allow-list, so they were ignored as non-transactions (found 20 Nov). | A real transfer missing from Tally | The allow-list now accepts Internal, Raast, IBFT and Interbank funds transfers; a new fixture and test cover the Askari-to-Askari format. |
 
 ## Checked and found sound
 

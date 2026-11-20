@@ -1,7 +1,7 @@
 """Askari Bank alert emails (DOC-03).
 
 Seen (askari.inet@askaribank.com.pk): "Raast Fund Transfer" confirmations for transfers the
-user made, with sender/beneficiary name, bank, masked IBAN and a transaction reference.
+user made ("Internal Funds Transfer" for Askari-to-Askari), with sender/beneficiary name, bank, masked IBAN and a transaction reference.
 Login, password, device-registration and marketing emails are ignored. The account-opening
 email contains a plain-text password and is caught as Sensitive before reaching this parser.
 """
@@ -40,7 +40,8 @@ def _section(text: str, start: str, end: str | None) -> str:
 # Transactions come from askari.inet@. Account opening (with a plain-text password) comes from
 # askari.dobapp@, documents from dobc@, marketing from updates@: none of those are accepted.
 SENDERS = {"askari.inet@askaribank.com.pk"}
-SUBJECT_ALLOW = re.compile(r"^(raast )?funds? transfer", re.I)
+# "Raast Fund Transfer" (other banks/wallets) and "Internal Funds Transfer" (Askari to Askari).
+SUBJECT_ALLOW = re.compile(r"^(raast |internal |ibft |inter ?bank )?funds? transfer", re.I)
 
 
 class AskariParser:
