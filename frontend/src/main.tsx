@@ -9,6 +9,8 @@ import './styles.css';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ui';
 import { SessionProvider, useSession } from './lib/session';
+import { startPwa } from './lib/pwa';
+import Notifications from './pages/Notifications';
 import Accounts, { CheckBalancePage } from './pages/Accounts';
 import Afford from './pages/Afford';
 import Auth from './pages/Auth';
@@ -66,6 +68,7 @@ export function App() {
             <Route path="plan" element={<Plan />} />
             <Route path="loans" element={<Loans />} />
             <Route path="pair/:token" element={<PairLink />} />
+            <Route path="notifications" element={<Notifications />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -73,6 +76,8 @@ export function App() {
     </SessionProvider>
   );
 }
+
+startPwa();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
