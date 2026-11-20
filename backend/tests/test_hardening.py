@@ -147,3 +147,34 @@ def test_every_email_that_reaches_a_user_is_logged_without_content(db, fwd):
     rows = list(db.scalars(select(AlertLog).where(AlertLog.user_id == fwd.user_id).order_by(AlertLog.id)))
     assert [r.outcome for r in rows] == ["posted", "rejected_unverified"]
     assert rows[0].transaction_id is not None and rows[0].sender.endswith("meezanbank.com")
+
+
+# REQ-ING-15
+def test_an_alert_that_fails_keeps_a_readable_copy_unless_it_looks_secret(db, fwd, monkeypatch):
+    from app.models import ReviewItem
+    from app.services import ingest
+    monkeypatch.setattr(ingest, "ingest_email", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("x")))
+    mailbox.handle(db, bank_mail(fwd.token), SETTINGS)
+    item = db.scalars(select(ReviewItem)).one()
+    assert item.raw_text.startswith("From: ") and "<" not in item.raw_text and "PKR" in item.raw_text
+    mailbox.handle(db, bank_mail(fwd.token, "meezan_otp"), SETTINGS)
+    secret = db.scalars(select(ReviewItem).order_by(ReviewItem.id.desc())).first()
+    assert secret.id != item.id and secret.raw_text is None
+
+
+def test_review_email_endpoint_shows_own_copy_and_forgets_it_on_dismiss(client, engine):
+    from sqlalchemy.orm import sessionmaker
+    from app.models import ReviewItem, ReviewReason
+    h, h2 = signup(client), signup(client, "other@example.com")
+    uid = client.get("/auth/me", headers=h).json()["id"]
+    s = sessionmaker(bind=engine)()
+    s.add(ReviewItem(user_id=uid, reason=ReviewReason.unknown_format, detail="x",
+                     raw_text="From: a@b\\nSubject: s\\n\\nPKR 500 sent"))
+    s.commit()
+    s.close()
+    item = client.get("/review", headers=h).json()[0]
+    assert item["has_email"] is True
+    assert "PKR 500" in client.get(f"/review/{item['id']}/email", headers=h).json()["text"]
+    assert client.get(f"/review/{item['id']}/email", headers=h2).status_code == 404
+    client.post(f"/review/{item['id']}/resolve", headers=h)
+    assert client.get(f"/review/{item['id']}/email", headers=h).status_code == 404

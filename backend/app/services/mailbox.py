@@ -31,6 +31,8 @@ from sqlalchemy.orm import Session
 from app import forwarding as filters
 from app import inbox
 from app.config import Settings
+from app import sensitive
+from app.parsers.base import html_to_text
 from app.models import AlertLog, Forwarding, ForwardingStatus, ProcessedMail, ReviewReason, User
 from app.services import ingest
 
@@ -124,11 +126,24 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
         log.warning("mailbox: alert from %s failed: %s at %s", mail.sender, type(exc).__name__, " < ".join(frames[-4:]))
         user = db.get(User, fwd.user_id)
         result = ingest._review(db, user.id, ReviewReason.unknown_format,
-                                f"An alert from {mail.sender} couldn't be added. Please add it by hand.", None)
+                                f"An alert from {mail.sender} couldn't be added. Please add it by hand.",
+                                readable_copy(mail.sender, mail.subject, mail.body))
     fwd.status, fwd.last_alert_at = ForwardingStatus.active, _now()
     fwd.confirm_code = fwd.confirm_url = fwd.confirm_expires_at = None  # forwarding works, the code is no longer needed
     db.commit()
     return _logged(db, fwd, mail.sender, result.outcome.value, result.transaction_id)
+
+
+def readable_copy(sender: str, subject: str, body: str) -> str | None:
+    """Plain-text copy of an alert Tally couldn't read, so the user can read it in Review instead of
+    opening Gmail (REQ-ING-15). Never kept when it may hold a code or password (REQ-SEC-01); numbers
+    that look like account or card numbers are masked; deleted when the item is dismissed."""
+    if sensitive.looks_sensitive(subject or "", body or ""):
+        return None
+    text = html_to_text(body) if "<" in (body or "") else (body or "")
+    text = "\n".join(line.strip() for line in text.splitlines())
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    return f"From: {sender}\nSubject: {subject}\n\n{text}"
 
 
 LOG_KEEP = timedelta(days=30)

@@ -293,6 +293,7 @@ class ReviewOut(BaseModel):
     reason: ReviewReason
     detail: str | None
     created_at: UTCDateTime
+    has_email: bool = False  # a readable copy of the email is kept (GET /review/{id}/email)
 
 
 # ---- previews & reconciliation

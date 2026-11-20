@@ -175,7 +175,21 @@ def review_inbox(user: User = Depends(current_user), db: Session = Depends(get_d
     """Items that could not be posted. Pending transactions are listed via /transactions?status=pending."""
     rows = db.scalars(select(ReviewItem).where(ReviewItem.user_id == user.id, ReviewItem.resolved.is_(False))
                       .order_by(ReviewItem.created_at))
-    return [ReviewOut(id=r.id, reason=r.reason, detail=r.detail, created_at=r.created_at) for r in rows]
+    return [ReviewOut(id=r.id, reason=r.reason, detail=r.detail, created_at=r.created_at,
+                      has_email=bool(r.raw_text)) for r in rows]
+
+
+@router.get("/review/{item_id}/email")
+def review_email(item_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The kept copy of an email Tally couldn't read, so the user can read it here (REQ-ING-15)."""
+    item = db.get(ReviewItem, item_id)
+    if item is None or item.user_id != user.id or item.resolved or not item.raw_text:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No email kept for this item")
+    text = item.raw_text
+    if "<" in text and ">" in text:  # older items kept the HTML: show it as text
+        from app.parsers.base import html_to_text
+        text = "\n".join(line.strip() for line in html_to_text(text).splitlines() if line.strip())
+    return {"text": text}
 
 
 @router.post("/review/{item_id}/resolve", status_code=204)
