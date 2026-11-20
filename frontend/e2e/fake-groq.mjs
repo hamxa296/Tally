@@ -1,4 +1,4 @@
-// A stand-in for Groq's chat completions API in e2e tests: turns a few known sentences into tool calls.
+// A stand-in for Groq in e2e tests: any voice note 'says' one fixed sentence, and a few known sentences become tool calls.
 import http from 'node:http';
 
 const replies = {
@@ -9,6 +9,11 @@ http.createServer((req, res) => {
   let body = '';
   req.on('data', (c) => (body += c));
   req.on('end', () => {
+    if (req.url.endsWith('/audio/transcriptions')) {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ text: 'lent hassan 500 from meezan' }));
+      return;
+    }
     const msgs = JSON.parse(body || '{}').messages ?? [];
     const said = (msgs.at(-1)?.content ?? '').toLowerCase().trim();
     const calls = replies[said] ?? [];

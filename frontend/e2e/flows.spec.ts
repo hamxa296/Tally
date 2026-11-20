@@ -745,3 +745,21 @@ test('Ask Tally turns a sentence into a draft to check and confirm (REQ-AI-01..0
   await page.goto('/loans');
   await expect(page.getByText('Hassan').first()).toBeVisible();
 });
+
+test.describe('voice', () => {
+  test.use({ permissions: ['microphone'] });
+  test('a voice note becomes a draft to check (REQ-AI-07)', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'fake microphone is a Chromium flag');
+    await register(page);
+    await setUp(page);
+    await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
+    test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Speak to Tally' }).click();   // opens and starts listening
+    await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+    await page.waitForTimeout(1200);
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await expect(page.getByLabel('Tell Tally what happened')).toHaveValue('lent hassan 500 from meezan');
+    await expect(page.getByLabel('New loan').getByLabel('Who')).toHaveValue('Hassan');
+  });
+});
