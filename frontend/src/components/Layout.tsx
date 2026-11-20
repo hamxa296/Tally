@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, LineChart, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
-import { useLoad } from '../lib/data';
+import { useHome } from '../lib/home';
 import { useSession } from '../lib/session';
-import { Avatar } from './ui';
+import { Avatar, Skeleton } from './ui';
 import Tour from './Tour';
 
 const SIDE = [
@@ -16,7 +16,7 @@ const SIDE = [
   { to: '/loans', label: 'Loans', icon: HandCoins },
   { to: '/plan', label: 'Bills & limits', icon: CalendarClock },
   { to: '/rules', label: 'Rules', icon: Wand2 },
-  { to: '/summaries', label: 'Summaries', icon: LineChart },
+  { to: '/summaries', label: 'Spending', icon: LineChart },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
@@ -30,8 +30,9 @@ const TABS = [
 ];
 
 /** Unread notifications for the bell (REQ-NOT-02): checked every minute and whenever the app comes back. */
-function useUnread() {
-  const [n, setN] = useState(0);
+function useUnread(initial: number | undefined) {
+  const [n, setN] = useState(initial ?? 0);
+  useEffect(() => { if (initial !== undefined) setN(initial); }, [initial]);
   const loc = useLocation();
   const nav = useNavigate();
   useEffect(() => {
@@ -44,7 +45,7 @@ function useUnread() {
       const q = new URLSearchParams(loc.search);
       q.delete('n');
       nav({ pathname: loc.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true });
-    } else void load();
+    }
     const t = window.setInterval(load, 60_000);
     const vis = () => { if (document.visibilityState === 'visible') void load(); };
     document.addEventListener('visibilitychange', vis);
@@ -61,12 +62,9 @@ function useUnread() {
 
 export default function Layout() {
   const { user } = useSession();
-  const { data: s } = useLoad(api.summary);
-  const { data: pending } = useLoad(() => api.transactions('pending', 500));
-  const { data: transfers } = useLoad(api.transfersNeedingPots);
-  const { data: unpaired } = useLoad(api.transfersUnpaired);
-  const count = (pending?.length ?? 0) + (s?.review_items ?? 0) + (transfers?.length ?? 0) + (unpaired?.length ?? 0);
-  const unread = useUnread();
+  const { data: home } = useHome();
+  const count = home?.to_review ?? 0;
+  const unread = useUnread(home?.unread);
   const here = useLocation();
 
   return (
@@ -99,7 +97,7 @@ export default function Layout() {
             <Bell size={20} />{unread > 0 && <span className="bell-dot">{unread > 9 ? '9+' : unread}</span>}
           </Link>
         )}
-        <Outlet />
+        <Suspense fallback={<div className="page"><Skeleton h={90} n={3} /></div>}><Outlet /></Suspense>
       </main>
       <nav className="tabbar" aria-label="Main">
         {TABS.map(({ to, label, icon: I, end, badge }) => (

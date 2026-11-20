@@ -1,4 +1,4 @@
-import { StrictMode, type ReactNode } from 'react';
+import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import '@fontsource/plus-jakarta-sans/400.css';
@@ -10,22 +10,29 @@ import Layout from './components/Layout';
 import { ToastProvider } from './components/ui';
 import { SessionProvider, useSession } from './lib/session';
 import { startPwa } from './lib/pwa';
-import Notifications from './pages/Notifications';
-import Accounts, { CheckBalancePage } from './pages/Accounts';
-import Afford from './pages/Afford';
 import Auth from './pages/Auth';
-import Reset from './pages/Reset';
-import Forwarding from './pages/Forwarding';
 import Home from './pages/Home';
-import Plan from './pages/Plan';
-import Loans from './pages/Loans';
-import PairLink from './pages/PairLink';
-import Pots from './pages/Pots';
-import Review from './pages/Review';
-import Rules from './pages/Rules';
-import Settings, { More } from './pages/Settings';
-import Summaries from './pages/Summaries';
-import Transactions from './pages/Transactions';
+import { prefetch, setCacheOwner } from './lib/data';
+import { savedUser } from './lib/session';
+import { api, auth } from './api/client';
+
+// Screens other than Home and sign-in load when first opened, so the app starts with less code (NFR-PRF-04).
+const Accounts = lazy(() => import('./pages/Accounts'));
+const CheckBalancePage = lazy(() => import('./pages/Accounts').then((m) => ({ default: m.CheckBalancePage })));
+const Afford = lazy(() => import('./pages/Afford'));
+const Reset = lazy(() => import('./pages/Reset'));
+const Forwarding = lazy(() => import('./pages/Forwarding'));
+const Plan = lazy(() => import('./pages/Plan'));
+const Loans = lazy(() => import('./pages/Loans'));
+const PairLink = lazy(() => import('./pages/PairLink'));
+const Pots = lazy(() => import('./pages/Pots'));
+const Review = lazy(() => import('./pages/Review'));
+const Rules = lazy(() => import('./pages/Rules'));
+const Settings = lazy(() => import('./pages/Settings'));
+const More = lazy(() => import('./pages/Settings').then((m) => ({ default: m.More })));
+const Summaries = lazy(() => import('./pages/Summaries'));
+const Transactions = lazy(() => import('./pages/Transactions'));
+const Notifications = lazy(() => import('./pages/Notifications'));
 
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
@@ -47,6 +54,7 @@ export function App() {
   return (
     <SessionProvider>
       <ToastProvider>
+        <Suspense fallback={null}>
         <Routes>
           <Route path="/login" element={<Public><Auth mode="login" /></Public>} />
           <Route path="/register" element={<Public><Auth mode="register" /></Public>} />
@@ -72,12 +80,19 @@ export function App() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </ToastProvider>
     </SessionProvider>
   );
 }
 
 startPwa();
+// Start loading Home before React has even drawn anything: on a phone that overlaps the two (NFR-PRF-04).
+{
+  const u = savedUser();
+  setCacheOwner(u ? String(u.id) : null);
+  if (auth.token && window.location.pathname === '/') prefetch('home', api.home);
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
