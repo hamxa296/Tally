@@ -91,6 +91,7 @@ children.push(
     ['1.6', '16 November 2026', 'Added SC-09 (splitting one payment into parts, each with its own pot or loan).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.7', '16 November 2026', 'Added SC-10 (people, accounts for parts, money to move, guards) and SC-11 (loans kept in step between linked users) SC-12 (settle up in one payment) and SC-13 (pots cannot pay what they do not hold).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
     ['1.8', '18 November 2026', 'Added SC-14 (hardening from an edge-case audit, plus Google sign-in).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
+    ['1.9', '20 November 2026', 'Added SC-15 (Ask Tally, a plain-language assistant).', 'Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz'],
   ]),
 );
 
@@ -139,6 +140,7 @@ children.push(
     ['SC-10', 'People with netted loans; account for every pot and part; money to move; guards', 'Scope 4.2 (F1, F10); SRS 4.2, 4.6, 4.12', '16 Nov 2026', 'Proposed'],
     ['SC-13', 'Pots cannot pay what they do not hold', 'SRS 4.1 (REQ-LED-17)', '17 Nov 2026', 'Approved and implemented (17 Nov 2026)'],
     ['SC-14', 'Hardening from an edge-case audit; Google sign-in', 'SRS 4.1, 4.2, 4.3, 4.15', '18 Nov 2026', 'Approved and implemented (18 Nov 2026)'],
+    ['SC-15', 'Ask Tally: describe money in plain words', 'SRS 4.16 (new), 7.2', '20 Nov 2026', 'Approved and implemented (20 Nov 2026)'],
     ['SC-12', 'Settle up with a person in one payment', 'SRS 4.12 (REQ-LON-14)', '16 Nov 2026', 'Approved and implemented (16 Nov 2026)'],
     ['SC-11', 'Loans kept in step between two linked Tally users', 'Scope 4.2 (F10, new); SRS 4.15', '16 Nov 2026', 'Approved and implemented (16 Nov 2026)'],
   ]),
@@ -319,6 +321,17 @@ children.push(
     ['Cost impact', 'PKR 0.'],
     ['Risks', 'More screens to learn. Mitigation: the single-account case sets everything automatically.'],
   ]),
+  h2('SC-15: Ask Tally, a Plain-Language Assistant'),
+  crTable([
+    ['Requested by', 'Team member (product owner), 20 November 2026'],
+    ['Date', '20 November 2026'],
+    ['Status', 'Approved and implemented, 20 November 2026.'],
+    ['Description', 'A small language model with tools: the user types what happened ("lent Hassan 500 from Meezan"), the model proposes tool calls, and Tally shows each as a filled-in form to check, edit and confirm. Nothing is saved before the user confirms, and confirmed changes go through the normal checks. New feature 4.16, REQ-AI-01 to -06. Settles TBD-2 for the assistant.'],
+    ['Rationale', 'Typing amounts, picking accounts and pots for every cash payment or loan is the slowest part of using Tally on a phone; the assistant fills the forms from one sentence while the user stays in control.'],
+    ['Effort impact', 'About 6 person-hours.'],
+    ['Cost impact', 'PKR 0 on the Groq free tier (roughly 30 requests a minute); a per-user limit of 20 a minute keeps within it.'],
+    ['Risks', 'The model misreading a sentence (mitigated: every field is shown and editable, unknown names are highlighted, nothing is saved without Confirm); the provider being slow or down (mitigated: backup model, time limit, forms still work); privacy (mitigated: only names and the sentence are sent, and only with AI help turned on).'],
+  ]),
   h2('SC-14: Hardening From an Edge-Case Audit, and Google Sign-In'),
   crTable([
     ['Requested by', 'Team member, after an outside review of the live app (17 and 18 November 2026)'],
@@ -371,7 +384,7 @@ children.push(
   h1('4. Cumulative Impact Assessment'),
   table([2600, 2200, 2200, W - 7000], [
     ['Resource', 'Baseline', 'Proposed Changes', 'Position'],
-    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7\nSC-10: 10 to 14\nSC-11: 14 to 18\nSC-12: 2 to 3\nSC-13: 2\nSC-14: 6 to 8', '90 to 121 hours against a 20-hour contingency'],
+    ['Person-hours', '160 planned + 20 contingency', 'SC-02: 10 to 15\nSC-03: 8 to 12\nSC-04: 6 to 8\nSC-05: 4 to 6\nSC-06: 13 to 15\nSC-07: 4 to 5\nSC-08: 6 to 8\nSC-09: 5 to 7\nSC-10: 10 to 14\nSC-11: 14 to 18\nSC-12: 2 to 3\nSC-13: 2\nSC-14: 6 to 8\nSC-15: 6', '96 to 127 hours against a 20-hour contingency'],
     ['Cash', 'Up to PKR 3,000 (LLM inference)', 'None (SC-05 removed the domain cost; SC-07 uses free tiers; hosting stays on free tiers)', 'Full PKR 3,000 remains for inference'],
     ['Feature freeze', 'End of Week 4', 'No change', 'Unchanged'],
   ]),

@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 2.1', { align: AlignmentType.CENTER }),
+  p('Version 2.2', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -100,6 +100,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '16 November 2026', 'Added SC-10 (a list of people with loans grouped and netted per person, an account for every pot and every part, money-to-move reminders, a Keep in account choice, guards on moving money and on Reversal; REQ-LED-14 to -16, REQ-REV-09 to -11, REQ-LON-11 to -13) and SC-11 (loans kept in step between two users who link once, new feature 4.15, REQ-P2P-01 to -06).', '1.9'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '17 November 2026', 'Sequence diagrams now separate synchronous calls, asynchronous messages and return values (with the value returned) and carry a legend; added a table of synchronous and asynchronous processes in B.5 and SD-04 (repayment reaching a paired friend, Figure B.6). Later figures renumbered.', '2.0'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '18 November 2026', 'Applied SC-14 from an edge-case audit after an outside review: Google sign-in, password reset by emailed code, ending all sessions at once, account rename and archive, date and name checks, typed-in duplicates and overdrafts, a per-user log of received alert emails, reading an unreadable alert inside Review, and 7-day pairing links (REQ-AUTH-07 to -09, REQ-LED-18 to -20, REQ-ING-14 and -15, REQ-P2P-07).', '2.1'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '20 November 2026', 'Added SC-15: feature 4.16 Ask Tally, a plain-language assistant that proposes changes through tools for the user to check and confirm (REQ-AI-01 to -06). Settles TBD-2 for the assistant: Groq, gpt-oss-20b with llama-3.1-8b-instant as backup.', '2.2'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -277,7 +278,7 @@ C.push(
     ['SQLite', '3.x', 'Local development and automated tests.'],
     ['Gmail (ingestion inbox)', 'IMAP over TLS, imap.gmail.com:993', 'Holds forwarded alerts; the API fetches, then permanently deletes, each message. Authentication by app password held only in server environment variables.'],
     ['Scheduler', 'cron-job.org (free)', 'Calls POST /internal/poll-inbox every 5 minutes with a shared secret header.'],
-    ['LLM provider', 'TBD-2 (via adapter)', 'Outbound: minimised transaction context and computed totals. Inbound: JSON proposal (intent, pot, explanation, evidence IDs) in a fixed schema.'],
+    ['LLM provider', 'Groq (gpt-oss-20b; llama-3.1-8b-instant backup), HTTPS', 'Ask Tally (4.16). Outbound: the sentence, today\'s date and the names of accounts, pots and people (REQ-AI-05). Inbound: tool calls in a fixed schema, turned into drafts the user confirms.'],
     ['ML classifier', 'scikit-learn', 'Trained on the user\'s confirmed history; returns the same proposal schema.'],
     ['Vercel', 'Hobby plan', 'Hosts the built React client and runs the FastAPI service as a function, with environment secrets.'],
   ]),
@@ -485,7 +486,7 @@ C.push(
   table([1000, 5526, 2500], [
     ['ID', 'Item', 'Owner / due'],
     ['TBD-1', 'Closed 13 Nov 2026: Vercel (frontend and API) with PostgreSQL on Neon or Supabase; limits and measured capacity in docs/05-deployment (SCL SC-05).', 'Done'],
-    ['TBD-2', 'Choose LLM provider and model; review data-retention terms and pricing.', 'AI and import lead / Week 3'],
+    ['TBD-2', 'Resolved 20 Nov 2026 (SC-15) for Ask Tally: Groq free tier. Still open: whether review suggestions also use it.', 'AI and import lead / Week 3'],
     ['TBD-3', 'Closed for Meezan Bank and NayaPay 14 Nov 2026: real alerts forwarded through Gmail kept a passing DKIM signature and were posted (AS-2 holds for both). Askari Bank: still to confirm with its first live alert.', 'AI and import lead / Week 3'],
     ['TBD-4', 'Closed 12 Nov 2026: alerts analysed (DOC-01 to DOC-03); required fields confirmed (AS-1).', 'Done'],
     ['TBD-5', 'Five interviews (INT-01 to INT-05) are done and applied through SC-08. Still to do: five to seven further interviews, the questionnaire (QST-01), and filing the raw notes and consent records; update the Source column where they confirm or change requirements.', 'QA and product lead / Week 3'],
@@ -509,6 +510,7 @@ const verify = {
   REC: ['Built', 'test_ledger.py (reconciliation with adjustment); e2e'],
   CPY: ['Built, incl. transfer pot moves (SC-06)', 'test_ingest.py; test_pots_transfers_loans.py; e2e (transfer pot question)'],
   CNV: ['Not started', 'Planned: preview-before-apply test'],
+  AI: ['Built (SC-15)', 'test_assistant.py (11 tests); e2e: Ask Tally turns a sentence into a draft'],
   P2P: ['Built (SC-11)', 'test_peers.py (5 tests); e2e: pair once, then loans and repayments reach the other side'],
   LON: ['Built (SC-06)', 'test_pots_transfers_loans.py (register, repayments, owed per pot, sorting as a loan, repayment guesses, older loans); e2e (loans; loan details and repayment guess)'],
   RCP: ['Not started (Could)', 'Planned'],
@@ -623,5 +625,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v2.1.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v2.2.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });

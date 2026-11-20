@@ -286,4 +286,21 @@ module.exports.features = [
       ['A link or QR code for linking shall stop working 7 days after it was made, or once used; asking again shall make a new one.', 'SCL SC-14'],
     ],
   },
+  {
+    id: '4.16', name: 'Ask Tally (Plain-Language Assistant)', area: 'AI', priority: 'Medium (Should)', trace: 'SCL SC-15',
+    desc: 'The user describes what happened in their own words (English or Roman Urdu). A small language model reads it and proposes changes by calling a fixed set of tools; Tally turns those calls into filled-in forms, matched to the user\'s own accounts, pots and people, which the user checks, edits and confirms. The model never writes anything itself.',
+    stim: [
+      'User types "spent 350 on chai from meezan, mess" → one Spending card: PKR 350, paid to Chai, Meezan, Mess pot → Confirm → recorded and sorted.',
+      'User types "lent hassan 500 from meezan" → a New loan card with Hassan, PKR 500, I lent it, Meezan, and the pot highlighted to choose → user picks Mess → Confirm → the loan is on the Loans page (and reaches Hassan if linked).',
+      'User types "can I afford 2000 from Mess" → a one-line answer from the ledger, nothing to confirm.',
+    ],
+    reqs: [
+      ['The user shall be able to describe one or more money events in a sentence and receive, from a single model call, a card for each proposed change (spending, money in, new loan, repayment, move between pots, transfer between own accounts, or sorting an unsorted payment), with every field filled in that the sentence and the user\'s own names allow.', 'SCL SC-15'],
+      ['No change shall be saved until the user confirms. Every field shall be editable before confirming; fields the model left out or that match none of the user\'s accounts, pots or people shall be highlighted, and confirming shall stay disabled until they are filled.', 'SCL SC-15'],
+      ['Confirmed changes shall go through the same services and checks as the normal forms (pots cannot pay what they do not hold, typed-in transfers cannot overdraw, dates and names are checked); each change shall be saved at most once even if Confirm is tapped twice, and any change that fails shall be listed with its reason while the rest are saved.', 'SCL SC-15'],
+      ['A question such as "can I afford X" shall be answered from the ledger without changing anything and without a second model call.', 'SCL SC-15'],
+      ['Only the sentence, today\'s date and the names of the user\'s accounts, pots and people, plus the payee, amount and date of up to 15 unsorted payments, shall be sent to the model; never balances, account numbers or emails. The assistant shall be used only when the user has turned on AI help, and a call the model makes to an unknown tool, an unknown payment or with malformed input shall be dropped.', 'SCL SC-15'],
+      ['The assistant shall answer within a few seconds: one call to a fast hosted model with a backup model when the first is busy or down, a time limit, and a per-user limit of 20 requests a minute. When neither model is available the user shall be told and the normal forms shall still work.', 'SCL SC-15'],
+    ],
+  },
 ];
