@@ -326,7 +326,7 @@ children.push(
     ['Requested by', 'Team member (product owner), 20 November 2026'],
     ['Date', '20 November 2026'],
     ['Status', 'Approved and implemented, 20 November 2026.'],
-    ['Description', 'A small language model with tools: the user types what happened ("lent Hassan 500 from Meezan"), the model proposes tool calls, and Tally shows each as a filled-in form to check, edit and confirm. Nothing is saved before the user confirms, and confirmed changes go through the normal checks. New feature 4.16, REQ-AI-01 to -06. Settles TBD-2 for the assistant.'],
+    ['Description', 'A small language model with tools: the user types what happened ("lent Hassan 500 from Meezan"), the model proposes tool calls, and Tally shows each as a filled-in form to check, edit and confirm. Nothing is saved before the user confirms, and confirmed changes go through the normal checks. New feature 4.16, REQ-AI-01 to -07, including voice notes transcribed with Groq Whisper. Settles TBD-2 for the assistant.'],
     ['Rationale', 'Typing amounts, picking accounts and pots for every cash payment or loan is the slowest part of using Tally on a phone; the assistant fills the forms from one sentence while the user stays in control.'],
     ['Effort impact', 'About 6 person-hours.'],
     ['Cost impact', 'PKR 0 on the Groq free tier (roughly 30 requests a minute); a per-user limit of 20 a minute keeps within it.'],

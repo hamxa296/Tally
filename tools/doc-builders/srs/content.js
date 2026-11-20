@@ -293,6 +293,7 @@ module.exports.features = [
       'User types "spent 350 on chai from meezan, mess" → one Spending card: PKR 350, paid to Chai, Meezan, Mess pot → Confirm → recorded and sorted.',
       'User types "lent hassan 500 from meezan" → a New loan card with Hassan, PKR 500, I lent it, Meezan, and the pot highlighted to choose → user picks Mess → Confirm → the loan is on the Loans page (and reaches Hassan if linked).',
       'User types "can I afford 2000 from Mess" → a one-line answer from the ledger, nothing to confirm.',
+      'User taps the mic on Home and says "Ali ko 500 diye NayaPay se" → the words appear in the box and a New loan card is filled in to check.',
     ],
     reqs: [
       ['The user shall be able to describe one or more money events in a sentence and receive, from a single model call, a card for each proposed change (spending, money in, new loan, repayment, move between pots, transfer between own accounts, or sorting an unsorted payment), with every field filled in that the sentence and the user\'s own names allow.', 'SCL SC-15'],
@@ -301,6 +302,7 @@ module.exports.features = [
       ['A question such as "can I afford X" shall be answered from the ledger without changing anything and without a second model call.', 'SCL SC-15'],
       ['Only the sentence, today\'s date and the names of the user\'s accounts, pots and people, plus the payee, amount and date of up to 15 unsorted payments, shall be sent to the model; never balances, account numbers or emails. The assistant shall be used only when the user has turned on AI help, and a call the model makes to an unknown tool, an unknown payment or with malformed input shall be dropped.', 'SCL SC-15'],
       ['The assistant shall answer within a few seconds: one call to a fast hosted model with a backup model when the first is busy or down, a time limit, and a per-user limit of 20 requests a minute. When neither model is available the user shall be told and the normal forms shall still work.', 'SCL SC-15'],
+      ['The user shall be able to speak instead of typing: a voice note of up to 30 seconds shall be transcribed (Groq Whisper large-v3-turbo, given the user\'s account, pot and people names as a spelling hint) and turned into drafts in the same request; the words heard shall appear in the text box so they can be corrected and asked again. Voice notes shall not be stored, and the microphone shall be used only after the browser asks the user.', 'SCL SC-15'],
     ],
   },
 ];
