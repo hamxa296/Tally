@@ -14,11 +14,13 @@
 </head>
 <body>
 <h1>Tally privacy policy</h1>
-<p class="muted">Tally is a student budgeting app built as a CS 325 software engineering project at GIKI (Group 3). Last updated 14 November 2026.</p>
+<p class="muted">Tally is a student budgeting app built as a CS 325 software engineering project at GIKI (Group 3). Last updated 20 November 2026.</p>
 
 <h2>What Tally collects</h2>
 <ul>
-  <li><b>Your account:</b> your email address and a hashed password.</li>
+  <li><b>Your account:</b> your email address and a hashed password. If you use <i>Continue with Google</i>, Tally receives only your name and email address from Google (scopes <code>openid</code>, <code>email</code>, <code>profile</code>) to sign you in; it gets no access to your Gmail, Drive or other Google data.</li>
+  <li><b>Alerts Tally could not read:</b> a plain-text copy of that one email, with account and card numbers masked, so you can read it in Review. It is never kept if it looks like it holds a code or password, and it is deleted when you dismiss the item.</li>
+  <li><b>A log of received alert emails</b> for 30 days: when each arrived, which bank sent it and what Tally did with it. No content.</li>
   <li><b>What you enter:</b> accounts, pots, budgets, rules, bills and transactions you add or edit.</li>
   <li><b>Bank alerts you choose to forward:</b> only the transaction details are kept: amount, time,
     counterparty or merchant name, the last 4 digits of the account, and a category. The email itself is
@@ -47,6 +49,8 @@ including the Limited Use requirements.</p>
 <p>Your data is used only to show you your money, pots and budgets. It is not sold, shared with advertisers
 or used for advertising. Data is stored in a PostgreSQL database (Supabase) and the app runs on Vercel.
 Category suggestions are computed from parsed fields only, never from raw email text.</p>
+<h2>Ask Tally (optional AI help)</h2>
+<p>If you turn on AI help in Settings, what you type or say to <i>Ask Tally</i> is sent to Groq, Inc. to turn it into suggested changes, together with today's date and the names of your accounts, pots and people and the payee, amount and date of up to 15 unsorted payments. Balances, account numbers and emails are never sent. Voice notes are sent to Groq to be transcribed and are not stored by Tally. Nothing is saved until you confirm it. Turn AI help off in Settings to stop all of this.</p>
 
 <h2>Your choices</h2>
 <ul>
