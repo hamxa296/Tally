@@ -190,6 +190,30 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   );
 }
 
+/** Read the email Tally couldn't read, without leaving the app (REQ-ING-15). Fetched only when opened. */
+function EmailCopy({ id }: { id: number }) {
+  const [text, setText] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<unknown>();
+  async function toggle() {
+    if (!open && text === null) {
+      try { setText((await api.reviewEmail(id)).text); } catch (e) { setError(e); return; }
+    }
+    setOpen((o) => !o);
+  }
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button type="button" className="btn sm ghost" onClick={() => void toggle()} aria-expanded={open}>
+        {open ? 'Hide email' : 'Show email'}
+      </button>
+      <ErrorNote error={error} />
+      {open && text !== null && (
+        <pre className="email-copy" aria-label="Email text">{text}</pre>
+      )}
+    </div>
+  );
+}
+
 export default function Review() {
   const { user } = useSession();
   const pending = useLoad(() => api.transactions('pending', 500));
@@ -225,6 +249,7 @@ export default function Review() {
                 <b>{REASON[it.reason] ?? 'Needs a look'}</b>
                 {it.detail && <div className="small muted" style={{ overflowWrap: 'anywhere' }}>{it.detail}</div>}
                 <div className="tiny muted">{dayLabel(it.created_at)}, {time(it.created_at)} · nothing was posted. Add it by hand if it was real.</div>
+                {it.has_email && <EmailCopy id={it.id} />}
               </div>
               <button className="btn sm" disabled={busyItem === it.id} onClick={async () => {
                 setBusyItem(it.id);

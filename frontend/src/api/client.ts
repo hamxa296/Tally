@@ -108,6 +108,7 @@ export const api = {
 
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
   review: () => request<ReviewItem[]>('GET', '/review'),
+  reviewEmail: (id: number) => request<{ text: string }>('GET', `/review/${id}/email`),
   resolveReview: (id: number) => request<void>('POST', `/review/${id}/resolve`),
   importCsv: (text: string) => request<ImportResult>('POST', '/imports/csv', text, 'text/csv'),
 

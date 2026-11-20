@@ -16,7 +16,7 @@ export interface Transaction {
 }
 export interface SplitPart { id: number; amount: string; intent: Intent | null; pot_id: number | null; loan_id: number | null; loan_person: string | null; account_id?: number | null }
 export interface SplitPartIn { amount: string; intent: Intent; pot_id: number; loan_id?: number | null; account_id?: number | null }
-export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string }
+export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string; has_email?: boolean }
 export type LimitPeriod = 'day' | 'month';
 export interface Limit { id: number; pot_id: number | null; period: LimitPeriod; limit: string; spent: string; ratio: number; level: 'ok' | 'warn' | 'over' }
 export interface Commitment { id: number; name: string; amount: string; due_date: string; pot_id: number | null; done: boolean }

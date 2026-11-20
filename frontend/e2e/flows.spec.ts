@@ -710,3 +710,18 @@ test('forgot password opens from log in and asks for a code (REQ-AUTH-08)', asyn
   await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send code' })).toBeVisible();
 });
+
+test('an alert Tally could not read can be read in Review (REQ-ING-15)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  const r = await apiAs(page, 'POST', '/imports/email', {
+    sender: 'no-reply@meezanbank.com', subject: 'Debit Transaction Alert',
+    body: 'Dear Customer, a debit of PKR 1,250.00 was made at a new kind of terminal. Branch: X',
+  });
+  expect(r.outcome).toBe('review');
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Show email' }).click();
+  await expect(page.getByLabel('Email text')).toContainText('new kind of terminal');
+  await page.getByRole('button', { name: 'Hide email' }).click();
+  await expect(page.getByLabel('Email text')).toHaveCount(0);
+});
