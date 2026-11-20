@@ -1,3 +1,4 @@
+import { LabelPicker } from '../components/Labels';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Scissors, Sparkles, Wand2 } from 'lucide-react';
@@ -47,6 +48,8 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   const [loan, setLoan] = useLoanChoice(t, sug);
   const isTransfer = intent === 'own_transfer';
   const [otherAcct, setOtherAcct] = useState<number | null>(null);
+  const [label, setLabel] = useState<number | null>(t.label_id ?? null);   // REQ-LBL-02: Tally's guess, changeable
+  const labelled = out && (intent === 'purchase' || intent === 'other');
 
   const chosen = choices.find((p) => p.id === pot);
   // REQ-LED-17: money out has to come from a pot that holds it
@@ -96,7 +99,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
         });
         return;
       }
-      await api.assign(t.id, intent, needsPot ? pot : null);
+      await api.assign(t.id, intent, needsPot ? pot : null, undefined, labelled ? label : undefined);
       refresh();
       toast(`Sorted into ${where}`, {
         label: 'Undo',
@@ -139,6 +142,8 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
       </div>
 
       {isLoan && <LoanFields t={t} c={loan} onChange={setLoan} />}
+
+      {labelled && <LabelPicker value={label} onChange={setLabel} title="What was it for?" />}
 
       {needsPot ? (
         <div>

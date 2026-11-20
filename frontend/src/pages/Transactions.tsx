@@ -1,6 +1,7 @@
+import { LabelPicker, LabelTag, useLabels } from '../components/Labels';
 import { useMemo, useState, type ReactElement } from 'react';
 import { ArrowLeftRight, Download, Mail, Plus, Scissors, Search, Sparkles, Wand2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Account, Intent, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
@@ -44,6 +45,11 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
     setBusy(true); setError(undefined);
     try { await fn(); refresh(); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
   };
+  const [label, setLabel] = useState<number | null>(t.label_id ?? null);
+  const relabel = async (id: number | null) => {
+    setLabel(id); setError(undefined);
+    try { await api.setLabel(t.id, id); refresh(); toast(id ? 'Label saved. Tally will use it for this payee next time.' : 'Label removed'); } catch (e) { setError(e); }
+  };
   const intents: Intent[] = out ? ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'] : ['income', 'own_transfer', 'loan_repayment', 'reversal', 'other'];
   return (
     <Sheet title={t.counterparty || (out ? 'Money out' : 'Money in')} onClose={onClose}>
@@ -55,6 +61,7 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
           {t.auto_sorted && !t.rule_id && <div className="small" style={{ color: 'var(--primary)' }}>Sorted by Tally from how you usually sort this. Change it here or move it back to Review.</div>}
           {t.rule_id && <div className="small" style={{ color: 'var(--primary)' }}>Sorted automatically by a rule. <Link to="/rules" style={{ textDecoration: 'underline' }}>See rules</Link></div>}
         </div>
+        {out && <LabelPicker value={label} onChange={(id) => void relabel(id)} title="What was it for?" />}
         <div>
           <div className="small muted" style={{ marginBottom: 6 }}>What was this?</div>
           <div className="chips">{intents.map((i) => <button key={i} className={`chip${intent === i ? ' on' : ''}`} onClick={() => setIntent(i)}>{INTENT_LABEL[i]}</button>)}</div>
@@ -103,12 +110,15 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
 
 export default function Transactions() {
   const txns = useLoad(() => api.transactions(undefined, 500));
-  const pots = useLoad(api.pots);
-  const accounts = useLoad(api.accounts);
+  const pots = useLoad(api.pots, [], 'pots');
+  const accounts = useLoad(api.accounts, [], 'accounts');
+  const labels = useLabels();
+  const [params] = useSearchParams();
   const [q, setQ] = useState('');
   const [acct, setAcct] = useState('all');
   const [pot, setPot] = useState('all');
-  const [month, setMonth] = useState(thisMonth());
+  const [lab, setLab] = useState(params.get('label') ?? 'all');
+  const [month, setMonth] = useState(params.get('month') ?? thisMonth());
   const [open, setOpen] = useState<Transaction | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -122,8 +132,9 @@ export default function Transactions() {
     (month === 'all' || monthKey(t.occurred_at) === month)
     && (acct === 'all' || String(t.account_id) === acct)
     && (pot === 'all' || (pot === 'review' ? t.status === 'pending' : String(t.pot_id) === pot))
+    && (lab === 'all' || (lab === 'none' ? t.direction === 'debit' && !t.label_id : String(t.label_id) === lab))
     && (!q || (t.counterparty ?? '').toLowerCase().includes(q.toLowerCase()) || t.amount.includes(q)),
-  ).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)), [txns.data, q, acct, pot, month]);
+  ).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)), [txns.data, q, acct, pot, lab, month]);
 
   const totals = rows.reduce((s, t) => {
     if (t.intent === 'own_transfer' || t.intent === 'reversal') return s;
@@ -133,10 +144,11 @@ export default function Transactions() {
 
   const exportCsv = () => {
     const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const lines = ['date,amount,direction,account,counterparty,pot,intent,source'];
+    const lines = ['date,amount,direction,account,counterparty,pot,label,intent,source'];
     for (const t of rows) {
       const p = pots.data?.find((x) => x.id === t.pot_id)?.name ?? '';
-      lines.push([t.occurred_at, t.amount, t.direction, acctName(accounts.data, t.account_id), t.counterparty ?? '', p, t.intent ?? '', t.source].map(esc).join(','));
+      const l = labels.data?.find((x) => x.id === t.label_id)?.name ?? '';
+      lines.push([t.occurred_at, t.amount, t.direction, acctName(accounts.data, t.account_id), t.counterparty ?? '', p, l, t.intent ?? '', t.source].map(esc).join(','));
     }
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: `tally-${month}.csv` });
@@ -167,6 +179,11 @@ export default function Transactions() {
           <option value="review">Needs review</option>
           {pots.data?.filter((p) => p.kind !== 'pending').map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
         </select>
+        <select className="input" style={{ height: 40, width: 'auto' }} value={lab} onChange={(e) => setLab(e.target.value)} aria-label="Label">
+          <option value="all">All labels</option>
+          <option value="none">No label</option>
+          {labels.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
         <select className="input" style={{ height: 40, width: 'auto' }} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
           {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
           <option value="all">All time</option>
@@ -192,7 +209,7 @@ export default function Transactions() {
                     <tr key={t.id} className="click" onClick={() => setOpen(t)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(t)}>
                       <td><div className="row" style={{ gap: 10 }}><Avatar name={t.counterparty} size={32} /><span><b>{t.counterparty || (t.direction === 'debit' ? 'Money out' : 'Money in')}</b><div className="tiny muted">{time(t.occurred_at)}</div></span></div></td>
                       <td className="small">{acctName(accounts.data, t.account_id)}</td>
-                      <td><PotTag t={t} pots={pots.data!} /></td>
+                      <td><PotTag t={t} pots={pots.data!} />{t.label_id && <div><LabelTag id={t.label_id} labels={labels.data} /></div>}</td>
                       <td className="small muted">{t.source.startsWith('email') && <Mail size={13} style={{ verticalAlign: -2, marginRight: 5 }} />}{sourceLabel(t.source)}</td>
                       <td className={`right amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</td>
                     </tr>,
@@ -209,6 +226,7 @@ export default function Transactions() {
                 <span className="grow" style={{ minWidth: 0 }}>
                   <b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || (t.direction === 'debit' ? 'Money out' : 'Money in')}</b>
                   <span className="sub">{dayLabel(t.occurred_at)} · </span><PotTag t={t} pots={pots.data!} />
+                  {t.label_id && <> <LabelTag id={t.label_id} labels={labels.data} /></>}
                 </span>
                 <span className={`amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</span>
               </button>

@@ -6,6 +6,7 @@ import { refresh, useLoad } from '../lib/data';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
 import { ErrorNote, Sheet, useToast } from './ui';
+import { LabelPicker } from './Labels';
 
 /** REQ-LED-13: cash spending in two taps. Type the amount, tap the pot; it is recorded and sorted at once,
  *  and the sheet stays open for the next one. */
@@ -15,6 +16,7 @@ export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: 
   const recent = useLoad(() => api.transactions(undefined, 200));
   const [amount, setAmount] = useState('');
   const [what, setWhat] = useState('');
+  const [label, setLabel] = useState<number | null>(null);
   const [armed, setArmed] = useState<number | null>(null);   // a protected pot waiting for its second tap
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -46,11 +48,11 @@ export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: 
     if (p.protected && armed !== p.id) { setArmed(p.id); return; }
     setBusy(true); setError(undefined);
     try {
-      const r = await api.addTransaction({ account_id: cash.id, amount: a, direction: 'debit', occurred_at: new Date().toISOString(), counterparty: what.trim() || undefined });
+      const r = await api.addTransaction({ account_id: cash.id, amount: a, direction: 'debit', occurred_at: new Date().toISOString(), counterparty: what.trim() || undefined, label_id: label });
       if (!r.duplicate && r.transaction.status === 'pending') await api.assign(r.transaction.id, 'purchase', p.id);
       refresh();
       toast(`${pkr(a)} cash from ${p.name}`);
-      setAmount(''); setWhat(''); setArmed(null); setCount((n) => n + 1);
+      setAmount(''); setWhat(''); setLabel(null); setArmed(null); setCount((n) => n + 1);
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
 
@@ -68,6 +70,7 @@ export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: 
         <label className="field">What for? (optional)
           <input className="input" value={what} onChange={(e) => setWhat(e.target.value)} placeholder="Chai, rickshaw, photocopies" maxLength={200} />
         </label>
+        <LabelPicker value={label} onChange={setLabel} title="Label (optional)" />
         <div>
           <div className="small muted" style={{ marginBottom: 6 }}>Tap the pot it came from to save</div>
           {order.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Create a pot first.</p> : (

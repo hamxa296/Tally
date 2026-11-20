@@ -1,3 +1,4 @@
+import { LabelPicker } from './Labels';
 import { useState, type FormEvent, useEffect } from 'react';
 import { potLabel } from '../lib/pots';
 import { api, ApiError } from '../api/client';
@@ -184,6 +185,7 @@ export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]
   const [dir, setDir] = useState<'debit' | 'credit'>('debit');
   const [amount, setAmount] = useState('');
   const [who, setWho] = useState('');
+  const [label, setLabel] = useState<number | null>(null);
   const [when, setWhen] = useState(nowLocalInput());
   const msg = 'Added. Give it a pot in Review.';
   const { busy, error, setError, run } = useSubmit(() => onClose());
@@ -197,7 +199,7 @@ export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]
         const a = parseAmount(amount);
         if (!a) { e.preventDefault(); setError(new Error('Enter an amount greater than zero.')); return; }
         run(e, async () => {
-          const r = await api.addTransaction({ account_id: acct, amount: a, direction: dir, occurred_at: `${when}:00+05:00`, counterparty: who.trim() || undefined });
+          const r = await api.addTransaction({ account_id: acct, amount: a, direction: dir, occurred_at: `${when}:00+05:00`, counterparty: who.trim() || undefined, label_id: dir === 'debit' ? label : null });
           toast(r.duplicate ? 'Already recorded, so nothing was added.' : r.transaction.status === 'assigned' ? 'Added and sorted by a rule.' : msg);
         });
       }}>
@@ -213,6 +215,7 @@ export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]
           </select>
         </label>
         <label className="field">When<input className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+        {dir === 'debit' && <LabelPicker value={label} onChange={setLabel} title="Label (optional)" />}
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy}>Add</button>
       </form>
