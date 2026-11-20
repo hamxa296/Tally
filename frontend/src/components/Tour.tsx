@@ -19,7 +19,7 @@ export const TOUR: Step[] = [
   { route: '/', target: '[data-tour="home-pots"]', title: 'Your pots', body: [
     'A pot is money set aside for one purpose: food, fees, savings, a trip home. Your pots always add up to exactly what is in your accounts.'] },
   { route: '/', target: '[data-tour="home-quick"]', title: 'Quick actions', body: [
-    'Shortcuts for the things you do most: check if you can afford something, move money between pots, add cash spending, and check that Tally matches your bank app.'] },
+    'Shortcuts for the things you do most: add cash spending and move money between pots. Below them, this week\u2019s spending by label.'] },
   { route: '/', target: nav('/review'), title: 'Review', body: [
     'Every new transaction lands here first. The number shows how many are waiting for you.'] },
   { route: '/review', target: '.page-head', title: 'Sorting a transaction', body: [
@@ -44,14 +44,13 @@ export const TOUR: Step[] = [
     'Add upcoming bills so they are counted before you spend, and set daily or monthly spending limits, overall or per pot.'] },
   { route: '/rules', target: '.head-actions, .page-head', title: 'Rules', body: [
     'Rules sort transactions for you: “anything from this shop goes to Food”. The first matching rule wins, and you can switch any rule off.'] },
-  { route: '/summaries', target: '.page-head', title: 'Summaries', body: [
-    'Where your money went each month: by pot, by person or shop, and compared with the month before.'] },
-  { route: '/afford', target: '.page-head', title: 'Can I afford it?', body: [
-    'Type an amount and pick a pot. Tally tells you what would be left, and whether it would break a limit or eat into a bill. Nothing moves.'] },
+  { route: '/summaries', target: '.page-head', title: 'Spending', body: [
+    'Where your money went today, this week or this month: by label, by pot and by shop, and compared with the period before.',
+    'Choose to get it as a notification every evening, every Sunday or at the end of the month.'] },
   { route: '/settings/forwarding', target: '.page-head', title: 'Email forwarding', body: [
     'Three guided steps connect your bank’s alert emails. Only transaction alerts are forwarded; codes and passwords are thrown away unread.'] },
-  { route: '/settings', target: '[data-tour="replay"], .page-head', title: 'Settings and privacy', body: [
-    'Choose how much Tally decides by itself, set when your money arrives, see what Tally keeps, delete all your data, or replay this tour.'] },
+  { route: '/settings', target: '.page-head', title: 'Settings and privacy', body: [
+    'Install Tally on your phone, turn on notifications, manage your labels, choose how much Tally decides by itself, see what Tally keeps, delete your data, or replay this tour (at the bottom).'] },
   { route: '/', title: 'That’s everything', body: [
     'Start by adding your bank accounts and a couple of pots. Then set up email forwarding so new transactions arrive by themselves.'] },
 ];

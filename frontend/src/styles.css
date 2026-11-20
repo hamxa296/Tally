@@ -320,7 +320,7 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .suggest button { display: block; width: 100%; text-align: left; padding: 11px 2px; background: none; border: 0;
   border-bottom: 1px solid var(--line); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
 .suggest button:hover { color: var(--primary); }
-.bubble { max-width: 86%; padding: 9px 13px; border-radius: 16px; font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.bubble { white-space: pre-line; max-width: 86%; padding: 9px 13px; border-radius: 16px; font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .bubble.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 5px; }
 .bubble.tally { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 5px; }
 .bubble.done { color: var(--primary); display: inline-flex; gap: 6px; align-items: baseline; }
@@ -370,3 +370,46 @@ main.content { position: relative; }
 .note.unread::after { content: ''; flex: none; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--accent); }
 .note-group { margin: 18px 4px 2px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .logo { object-fit: cover; }
+
+/* Labels (SRS 4.19) */
+.label-chips .chip { display: inline-flex; align-items: center; gap: 6px; }
+.chip-input { display: inline-flex; gap: 6px; align-items: center; }
+.chip-input .input { height: 34px; width: 150px; font-size: 13.5px; }
+.label-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.label-tag .swatch { width: 8px; height: 8px; }
+
+/* Spending review (SRS 4.20) */
+.seg { display: inline-grid; grid-auto-flow: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin-bottom: 10px; }
+.seg button { border: 0; background: none; font: inherit; font-size: 14px; padding: 7px 18px; border-radius: 9px; cursor: pointer; color: var(--muted); }
+.seg button.on { background: var(--primary); color: #fff; font-weight: 600; }
+.period-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.period-nav b { flex: 1; text-align: center; font-size: 15px; }
+.period-nav .icon-btn:disabled { opacity: .35; cursor: default; }
+@media (min-width: 960px) { .period-nav { max-width: 420px; } }
+.totals-row { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.totals-row span { display: flex; flex-direction: column; gap: 2px; }
+.change.up { color: var(--danger); }
+.change.down { color: var(--primary); }
+.stackbar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.stackbar span { min-width: 3px; }
+.label-rows { list-style: none; margin: 0; padding: 0; }
+.label-rows li > * { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); color: inherit; }
+.label-rows li:last-child > * { border-bottom: 0; }
+.label-rows .swatch { margin-top: 5px; }
+.day-bars { display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 12px; }
+.day-bars.week { gap: 10px; }
+.day-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+.day-bar span { width: 100%; max-width: 34px; background: color-mix(in srgb, var(--primary) 55%, var(--surface)); border-radius: 4px 4px 2px 2px; }
+.day-bar span.now { background: var(--primary); }
+.day-bar small { height: 16px; margin-top: 4px; font-size: 10.5px; color: var(--muted); }
+.quick-grid.two { grid-template-columns: 1fr 1fr; }
+.quick-grid.two > * { flex-direction: row; justify-content: center; gap: 10px; padding: 12px 10px; }
+.quick-grid.two .tile-icon { width: 34px; height: 34px; }
+.week-card { color: inherit; }
+.week-labels { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.week-labels > span { display: inline-flex; align-items: center; gap: 6px; }
+.label-admin { list-style: none; margin: 0; padding: 0; }
+.label-admin li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.label-admin li:last-child { border-bottom: 0; }
+.label-admin .input { height: 36px; }
+.link-plain { background: none; border: 0; padding: 4px 0; font: inherit; text-align: left; color: inherit; cursor: pointer; }

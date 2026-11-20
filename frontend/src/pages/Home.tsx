@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Layers, Mic, Plus, Scale } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Gauge, HandCoins, ChevronRight, Inbox, Layers, Mic, Plus } from 'lucide-react';
 import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
 import { AskTallySheet } from '../components/AskTally';
 import { MovesBanner } from '../components/Moves';
 import { nextIncome, perDay, shortDate } from '../lib/allowance';
-import { useLoad } from '../lib/data';
+import { useHome } from '../lib/home';
+import type { HomeData } from '../api/types';
 import { pkr, toPaisa } from '../lib/money';
 import { potColor, potLabel } from '../lib/pots';
 import { useSession } from '../lib/session';
@@ -44,16 +45,42 @@ export function IncomeDaySheet({ day, onClose, onSave }: { day: number | null; o
   );
 }
 
+/** This week at a glance: what was spent and on what, with a way into the full review (SRS 4.20). */
+function WeekCard({ w }: { w: HomeData['week'] }) {
+  const spent = toPaisa(w.spent);
+  const before = toPaisa(w.previous);
+  const change = before && spent ? Math.round(((spent - before) / before) * 100) : null;
+  return (
+    <Link to="/summaries?period=week" className="card pad stack week-card" aria-label="Spending this week" style={{ gap: 8 }}>
+      <div className="row">
+        <span className="grow"><span className="small muted">Spent this week</span>
+          <div className="amt" style={{ fontSize: 22 }}>{pkr(w.spent)}</div></span>
+        {change !== null && Math.abs(change) >= 1 && <span className={`tiny change ${change > 0 ? 'up' : 'down'}`}>{change > 0 ? '▲' : '▼'} {Math.abs(change)}% vs last week</span>}
+        <ChevronRight size={18} className="muted" />
+      </div>
+      {w.by_label.length > 0 && (
+        <>
+          <div className="stackbar" aria-hidden>{w.by_label.map((x) => <span key={x.name} style={{ flex: toPaisa(x.amount), background: x.color }} />)}</div>
+          <div className="week-labels">
+            {w.by_label.slice(0, 3).map((x) => <span key={x.name}><span className="swatch" style={{ background: x.color }} />{x.name} <b>{pkr(x.amount)}</b></span>)}
+          </div>
+        </>
+      )}
+    </Link>
+  );
+}
+
 export default function Home() {
   const { user, setUser } = useSession();
-  const s = useLoad(api.summary);
-  const pots = useLoad(api.pots);
-  const accounts = useLoad(api.accounts);
-  const pending = useLoad(() => api.transactions('pending', 500));
-  const fwd = useLoad(api.forwarding);
-  const limits = useLoad(api.limits);
-  const bills = useLoad(() => api.commitments());
-  const loans = useLoad(api.loans);
+  // One request for the whole screen, shown from the last visit while it loads (NFR-PRF-04).
+  const home = useHome();
+  const h = home.data;
+  const s = { data: h?.summary, error: home.error };
+  const pots = { data: h?.pots };
+  const accounts = { data: h?.accounts };
+  const limits = { data: h?.limits };
+  const bills = { data: h?.bills };
+  const loans = { data: h?.loans };
   const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice'>(null);
   // Home-screen shortcuts of the installed app (REQ-PWA-01): /?open=ask or /?open=cash
   const [params, setParams] = useSearchParams();
@@ -61,15 +88,15 @@ export default function Home() {
     const o = params.get('open');
     if (o === 'ask' || o === 'cash') { setSheet(o); params.delete('open'); setParams(params, { replace: true }); }
   }, [params, setParams]);
-  const ai = useLoad(api.assistantStatus);
+  const ai = { data: h?.assistant };
 
   const first = user?.full_name?.split(' ')[0];
   const userPots = (pots.data ?? []).filter((p) => p.kind === 'user' && !p.archived);
-  const toReview = (pending.data?.length ?? 0) + (s.data?.review_items ?? 0);
+  const toReview = h?.to_review ?? 0;
   const setup = [
     { done: (accounts.data?.length ?? 0) > 0, label: 'Add an account', act: () => setSheet('account') },
     { done: userPots.length > 0, label: 'Create a pot', act: () => setSheet('pot') },
-    { done: fwd.data?.status === 'active', label: 'Turn on email forwarding', to: '/settings/forwarding' },
+    { done: h?.forwarding_status === 'active', label: 'Turn on email forwarding', to: '/settings/forwarding' },
   ];
   const setupLeft = setup.filter((x) => !x.done).length;
   const loaded = s.data && pots.data && accounts.data;
@@ -116,12 +143,12 @@ export default function Home() {
               </div>
             )}
 
-            <div className="quick-grid" data-tour="home-quick">
-              <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="tile-icon"><Plus size={19} /></span>Cash</button>
-              <button onClick={() => setSheet('move')} aria-label="Move money"><span className="tile-icon"><Layers size={19} /></span>Move</button>
-              <Link to="/afford" aria-label="Can I afford it?"><span className="tile-icon"><CircleHelp size={19} /></span>Afford?</Link>
-              <Link to="/check-balance" aria-label="Check a balance"><span className="tile-icon"><Scale size={19} /></span>Balance</Link>
+            <div className="quick-grid two" data-tour="home-quick">
+              <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="tile-icon"><Plus size={19} /></span>Cash spending</button>
+              <button onClick={() => setSheet('move')} aria-label="Move money"><span className="tile-icon"><Layers size={19} /></span>Move money</button>
             </div>
+
+            {h && <WeekCard w={h.week} />}
 
             {toReview > 0 && (
               <Link to="/review" className="card item" style={{ borderColor: 'var(--accent)' }}>
