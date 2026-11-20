@@ -97,6 +97,10 @@ def ensure_system_pots(db: Session, user_id: int) -> None:
         if db.scalar(select(Pot).where(Pot.user_id == user_id, Pot.kind == kind)) is None:
             db.add(Pot(user_id=user_id, name=name, kind=kind))
     db.flush()
+    # The ready-made labels are made with the account, not on first use: two requests at once must
+    # never both try to create them (REQ-LBL-01).
+    from app.services import labels
+    labels.ensure(db, user_id)
 
 
 def _existing_entry(db: Session, user_id: int, operation_id: str) -> JournalEntry | None:
@@ -240,6 +244,8 @@ def delete_user(db: Session, user_id: int) -> None:
         from app.models import AlertLog, Notification, PasswordReset, PushSubscription
         db.execute(delete(AlertLog).where(AlertLog.user_id == user_id))
         db.execute(delete(Notification).where(Notification.user_id == user_id))
+        from app.models import Label
+        db.execute(delete(Label).where(Label.user_id == user_id))  # after transactions and counterparties
         db.execute(delete(PushSubscription).where(PushSubscription.user_id == user_id))
         db.execute(delete(PasswordReset).where(PasswordReset.user_id == user_id))
         db.execute(delete(Commitment).where(Commitment.user_id == user_id))
@@ -373,6 +379,8 @@ def record_transaction(
             external_ref=external_ref, fingerprint=fp, fee=fee, category=category,
             counterparty_id=counterparty_id,
         )
+        from app.services import labels
+        labels.auto_label(db, txn)  # REQ-LBL-03: what it was for, from the payee
         db.add(txn)
         db.flush()
         signed = amount if direction == Direction.credit else -amount

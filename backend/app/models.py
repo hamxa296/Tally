@@ -103,6 +103,8 @@ class User(Base):
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # Kinds of notification NOT pushed to the phone, comma-separated (REQ-NOT-04). They still appear in the app.
     push_off: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Spending reviews the user wants as notifications (REQ-REP-05): any of day, week, month, comma-separated.
+    digests: Mapped[str] = mapped_column(String(30), default="week,month", server_default="week,month")
 
 
 class Account(Base):
@@ -166,6 +168,8 @@ class Transaction(Base):
     auto_sorted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # A part of a split payment (REQ-REV-06): set on the child rows, which point at the real transaction.
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id"), index=True)
+    # What the money was for (REQ-LBL-01): Food, Laundry... Independent of the pot it came from.
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -190,6 +194,8 @@ class Counterparty(Base):
     account_last_digits: Mapped[str | None] = mapped_column(String(10))
     is_self: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str | None] = mapped_column(String(300))
+    # The label last given to a payment to/from them; new payments get it automatically (REQ-LBL-03).
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     aliases: Mapped[list["CounterpartyAlias"]] = relationship(back_populates="counterparty",
                                                               cascade="all, delete-orphan")
@@ -510,4 +516,17 @@ class PushSubscription(Base):
     p256dh: Mapped[str] = mapped_column(String(200))
     auth: Mapped[str] = mapped_column(String(60))
     device: Mapped[str | None] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Label(Base):
+    """What money was spent on (REQ-LBL-01). Every user starts with a ready-made set and can rename,
+    add or archive; a label is defined once and reused, so reviews can total by it."""
+    __tablename__ = "labels"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    color: Mapped[str] = mapped_column(String(7))
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
