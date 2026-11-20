@@ -182,3 +182,60 @@ def test_real_http_round_trip_reuses_one_connection():
     assert len(conns) == 1 and time.perf_counter() - t0 < 2
     srv.shutdown()
     assistant._conn = None
+
+
+# REQ-AI-07: voice notes
+def _fake_groq(seen):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            seen.setdefault(self.path, []).append(body)
+            if self.path.endswith("/audio/transcriptions"):
+                out = {"text": "spent 350 on chai from meezan, everyday"}
+            else:
+                out = {"choices": [{"message": {"tool_calls": [{"function": {"name": "record_spending", "arguments": json.dumps(
+                    {"amount": 350, "account": "meezan", "payee": "Chai", "pot": "everyday"})}}]}}]}
+            data = json.dumps(out).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_a_voice_note_becomes_drafts_in_one_request(ws):
+    from app.config import get_settings
+    from app.main import app
+    client, h, a, n, savings, everyday = ws
+    seen = {}
+    srv = _fake_groq(seen)
+    assistant._conn = None
+    app.dependency_overrides[get_settings] = lambda: Settings(groq_api_key="k", groq_base_url=f"http://127.0.0.1:{srv.server_port}")
+    try:
+        r = client.post("/assistant/voice", content=b"\x1aE\xdf\xa3fake-opus", headers={**h, "Content-Type": "audio/webm;codecs=opus"})
+        assert r.status_code == 200, r.text
+        out = r.json()
+        assert out["heard"].startswith("spent 350") and out["drafts"][0]["pot_id"] == everyday["id"]
+        upload = seen["/audio/transcriptions"][0]
+        assert b"whisper-large-v3-turbo" in upload and b"Meezan" in upload and b"fake-opus" in upload  # names as a spelling hint
+        assert client.post("/assistant/voice", content=b"x", headers={**h, "Content-Type": "text/plain"}).status_code == 400
+        big = b"0" * (assistant.MAX_AUDIO + 1)
+        assert client.post("/assistant/voice", content=big, headers={**h, "Content-Type": "audio/webm"}).status_code in (400, 413)
+        client.patch("/auth/me", json={"llm_opt_in": False}, headers=h)
+        assert client.post("/assistant/voice", content=b"x", headers={**h, "Content-Type": "audio/webm"}).status_code == 403
+    finally:
+        srv.shutdown()
+        assistant._conn = None
+        app.dependency_overrides.pop(get_settings, None)

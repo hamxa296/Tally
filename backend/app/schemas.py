@@ -736,6 +736,7 @@ class DraftIO(BaseModel):
 class AssistantOut(BaseModel):
     drafts: list[DraftIO]
     reply: str | None = None
+    heard: str | None = None  # voice notes: what Tally heard, shown in the box so it can be corrected
 
 
 class ApplyIn(BaseModel):

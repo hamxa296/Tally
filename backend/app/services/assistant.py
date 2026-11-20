@@ -16,6 +16,7 @@ import json
 import logging
 import re
 import urllib.error
+import uuid
 import urllib.parse
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, time, timedelta, timezone
@@ -280,11 +281,12 @@ def _prompt(ctx: _Ctx) -> str:
 _conn: "http.client.HTTPSConnection | None" = None  # reused while the server stays warm: skips a TLS handshake
 
 
-def _post(settings: Settings, path: str, payload: bytes, timeout: float) -> dict:
+def _post(settings: Settings, path: str, payload: bytes, timeout: float,
+          content_type: str = "application/json") -> dict:
     """POST over a kept-alive HTTPS connection; one reconnect if the old one was dropped."""
     global _conn
     url = urllib.parse.urlsplit(settings.groq_base_url.rstrip("/") + path)
-    headers = {"Authorization": f"Bearer {settings.groq_api_key}", "Content-Type": "application/json",
+    headers = {"Authorization": f"Bearer {settings.groq_api_key}", "Content-Type": content_type,
                "Connection": "keep-alive"}
     for attempt in (0, 1):
         if _conn is None or (_conn.host, _conn.port) != (url.hostname, url.port or (443 if url.scheme == "https" else 80)):
@@ -333,6 +335,50 @@ def _complete(settings: Settings, messages: list[dict]) -> tuple[dict, str]:
             last = exc
             log.warning("assistant: %s failed: %s", model, type(exc).__name__)
     raise AssistantUnavailable("Ask Tally is busy right now. Try again in a minute, or use the forms.") from last
+
+
+# ------------------------------------------------------------------ voice (REQ-AI-07)
+
+AUDIO_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3",
+               "audio/wav": "wav", "audio/x-m4a": "m4a", "audio/aac": "m4a"}
+MAX_AUDIO = 900_000  # 30 s of speech is ~100-250 KB; the API refuses bodies over 1 MB anyway
+
+
+def _multipart(fields: dict[str, str], file: tuple[str, str, bytes]) -> tuple[bytes, str]:
+    boundary = "tally" + uuid.uuid4().hex
+    out = bytearray()
+    for k, v in fields.items():
+        out += f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+    name, ctype, data = file
+    out += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+            f"Content-Type: {ctype}\r\n\r\n").encode() + data + b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
+    return bytes(out), f"multipart/form-data; boundary={boundary}"
+
+
+def transcribe(db: Session, settings: Settings, user_id: int, audio: bytes, content_type: str, call=None) -> str:
+    """Speech to text with Groq Whisper. The user's own names are given as a hint so 'Meezan', 'NayaPay'
+    or a friend's name come back spelled the way Tally knows them. The audio is not kept."""
+    base = (content_type or "").split(";")[0].strip().lower()
+    if base not in AUDIO_TYPES:
+        raise InvalidOperation("That recording format isn't supported")
+    if not audio or len(audio) > MAX_AUDIO:
+        raise InvalidOperation("Keep voice notes under 30 seconds")
+    if call:
+        return call(audio)
+    if not settings.groq_api_key:
+        raise AssistantUnavailable("Ask Tally is not set up yet")
+    ctx = _context(db, user_id)
+    hint = ", ".join([a.name for a in ctx.accounts] + [p.name for p in ctx.pots] + [p.name for p in ctx.people])
+    body, ctype = _multipart(
+        {"model": settings.transcribe_model, "temperature": "0", "response_format": "json",
+         "prompt": f"Money notes in English or Urdu. PKR, rupees. {hint}"[:800]},
+        (f"note.{AUDIO_TYPES[base]}", base, audio))
+    try:
+        r = _post(settings, "/audio/transcriptions", body, settings.assistant_timeout_s, ctype)
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as exc:
+        raise AssistantUnavailable("Couldn't hear that right now. Try again, or type it.") from exc
+    return (r.get("text") or "").strip()[:500]
 
 
 def parse(db: Session, settings: Settings, user_id: int, text: str, call=None) -> Parsed:

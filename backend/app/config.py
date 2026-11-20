@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     assistant_model: str = "openai/gpt-oss-20b"           # ~1000 tokens/s on Groq
     assistant_fallback_model: str = "llama-3.1-8b-instant"  # used when the first is rate-limited or down
     assistant_timeout_s: float = 8.0
+    transcribe_model: str = "whisper-large-v3-turbo"  # voice notes (REQ-AI-07)
     groq_base_url: str = "https://api.groq.com/openai/v1"  # tests point this at a fake server
     google_client_id: str = ""       # Sign in with Google (web client ID); empty = button hidden
     gmail_client_id: str = ""        # OAuth client for the inbox account (scope gmail.metadata only)

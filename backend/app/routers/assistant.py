@@ -1,5 +1,5 @@
 """Ask Tally (SRS 4.16, REQ-AI-01..06)."""
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -32,6 +32,27 @@ def parse(body: AssistantIn, user: User = Depends(current_user), db: Session = D
     except assistant.AssistantUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply)
+
+
+@router.post("/voice", response_model=AssistantOut)
+async def voice(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db),
+                settings: Settings = Depends(get_settings)):
+    """A voice note (raw audio body): transcribe it and turn it into drafts in the same request (REQ-AI-07)."""
+    if not user.llm_opt_in:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Turn on AI help in Settings to use Ask Tally")
+    if not limiter.allow(f"u{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "That's a lot of questions. Wait a minute.")
+    audio = await request.body()
+    try:
+        heard = assistant.transcribe(db, settings, user.id, audio, request.headers.get("content-type", ""))
+        if len(heard) < 2:
+            return AssistantOut(drafts=[], reply="I didn't catch that. Try again a little closer to the mic.", heard=heard)
+        p = assistant.parse(db, settings, user.id, heard)
+    except InvalidOperation as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except assistant.AssistantUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply, heard=heard)
 
 
 @router.post("/apply", response_model=ApplyResult)
