@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Layers, Plus, Scale, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Gauge, HandCoins, ChevronRight, CircleHelp, Inbox, Layers, Mic, Plus, Scale, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
 import { AskTallySheet } from '../components/AskTally';
@@ -54,7 +54,7 @@ export default function Home() {
   const limits = useLoad(api.limits);
   const bills = useLoad(() => api.commitments());
   const loans = useLoad(api.loans);
-  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask'>(null);
+  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice'>(null);
   const ai = useLoad(api.assistantStatus);
 
   const first = user?.full_name?.split(' ')[0];
@@ -104,9 +104,12 @@ export default function Home() {
             </section>
 
             {ai.data?.available && ai.data.allowed && (
-              <button className="ask-bar" onClick={() => setSheet('ask')} aria-label="Ask Tally">
-                <Sparkles size={17} /><span className="grow">Tell Tally what happened…</span>
-              </button>
+              <div className="ask-bar">
+                <button className="ask-bar-text" onClick={() => setSheet('ask')} aria-label="Ask Tally">
+                  <Sparkles size={17} /><span className="grow">Tell Tally what happened…</span>
+                </button>
+                <button className="ask-bar-mic" onClick={() => setSheet('voice')} aria-label="Speak to Tally"><Mic size={18} /></button>
+              </div>
             )}
 
             <div className="quick-grid" data-tour="home-quick">
@@ -206,7 +209,7 @@ export default function Home() {
       {sheet === 'pot' && <NewPotSheet onClose={() => setSheet(null)} />}
       {sheet === 'move' && pots.data && <MoveMoneySheet pots={pots.data} onClose={() => setSheet(null)} />}
       {sheet === 'txn' && accounts.data && <AddTransactionSheet accounts={accounts.data} onClose={() => setSheet(null)} />}
-      {sheet === 'ask' && accounts.data && pots.data && <AskTallySheet accounts={accounts.data} pots={pots.data} onClose={() => setSheet(null)} />}
+      {(sheet === 'ask' || sheet === 'voice') && accounts.data && pots.data && <AskTallySheet accounts={accounts.data} pots={pots.data} voice={sheet === 'voice'} onClose={() => setSheet(null)} />}
       {sheet === 'cash' && accounts.data && pots.data && <QuickCashSheet accounts={accounts.data} pots={pots.data} onClose={() => setSheet(null)} onMore={() => setSheet('txn')} />}
       {sheet === 'income' && user && <IncomeDaySheet day={user.income_day} onClose={() => setSheet(null)} onSave={async (d) => { setUser(await api.updateMe({ income_day: d })); setSheet(null); }} />}
     </div>

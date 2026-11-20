@@ -312,3 +312,11 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
   background-size: 200% 100%; animation: sk 1s linear infinite; }
 @keyframes sk { from { background-position: 200% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .draft.thinking .sk { animation: none; } }
+
+.ask-bar { padding: 0; overflow: hidden; }
+.ask-bar-text { display: flex; align-items: center; gap: 10px; flex: 1; padding: 12px 14px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ask-bar-text svg { color: var(--accent); }
+.ask-bar-mic { width: 52px; align-self: stretch; border: 0; border-left: 1px solid var(--line, #dfe5e2); background: none; color: var(--accent); cursor: pointer; display: grid; place-items: center; }
+.btn.rec { background: var(--danger, #c0392b); color: #fff; border-color: transparent; animation: recpulse 1.2s ease-in-out infinite; }
+@keyframes recpulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--danger, #c0392b) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .btn.rec { animation: none; } }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Send, Sparkles, X } from 'lucide-react';
+import { Mic, Send, Sparkles, Square, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { Account, Draft, Pot } from '../api/types';
 import { refresh } from '../lib/data';
@@ -11,6 +11,55 @@ const TITLE: Record<Draft['kind'], string> = {
   move: 'Move between pots', transfer: 'Transfer between accounts', sort: 'Sort a payment',
 };
 const EXAMPLES = ['spent 350 on chai from NayaPay, Mess', 'lent Hassan 500 from Meezan', 'Ali paid me back 200 into Meezan', 'move 2k from Savings to Mess'];
+
+const MAX_SECONDS = 30;
+
+/** Record a short voice note with the browser's MediaRecorder (webm/opus on Android and desktop, mp4 on iPhone). */
+function useRecorder(onDone: (b: Blob) => void) {
+  const rec = useRef<MediaRecorder | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [secs, setSecs] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const supported = typeof window !== 'undefined' && 'MediaRecorder' in window && !!navigator.mediaDevices?.getUserMedia;
+
+  function stop() {
+    window.clearInterval(timer.current);
+    if (rec.current?.state === 'recording') rec.current.stop();
+  }
+
+  async function start() {
+    setError(null);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch {
+      setError('Tally needs your microphone for voice notes. Allow it in your browser settings.');
+      return;
+    }
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported?.(m));
+    const r = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : undefined);
+    const chunks: BlobPart[] = [];
+    r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    r.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      setSecs(null);
+      const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm').split(';')[0] });
+      if (blob.size > 0) onDone(blob);
+    };
+    rec.current = r;
+    r.start();
+    setSecs(0);
+    const t0 = Date.now();
+    timer.current = window.setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      setSecs(s);
+      if (s >= MAX_SECONDS) stop();
+    }, 250);
+  }
+
+  useEffect(() => () => { window.clearInterval(timer.current); if (rec.current?.state === 'recording') rec.current.stop(); }, []);
+  return { supported, recording: secs !== null, secs, start, stop, error };
+}
 
 function opId() {
   return `ask-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -84,7 +133,7 @@ function DraftCard({ d, accounts, pots, onChange, onRemove }: {
 }
 
 /** Ask Tally (REQ-AI-01..06): describe money in plain words, check the drafts, confirm. */
-export function AskTallySheet({ accounts, pots, onClose }: { accounts: Account[]; pots: Pot[]; onClose: () => void }) {
+export function AskTallySheet({ accounts, pots, onClose, voice = false }: { accounts: Account[]; pots: Pot[]; onClose: () => void; voice?: boolean }) {
   const toast = useToast();
   const [text, setText] = useState('');
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -95,6 +144,26 @@ export function AskTallySheet({ accounts, pots, onClose }: { accounts: Account[]
   const op = useRef(opId());
   // Wake the server while the user types, so the first question doesn't pay for a cold start.
   useEffect(() => { void api.assistantStatus().catch(() => undefined); }, []);
+
+  async function sendVoice(audio: Blob) {
+    setError(undefined); setFailed([]); setReply(null); setDrafts([]); setBusy(true);
+    try {
+      const r = await api.askVoice(audio);
+      if (r.heard) setText(r.heard);
+      setDrafts(r.drafts);
+      setReply(r.reply);
+      op.current = opId();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const mic = useRecorder((b) => void sendVoice(b));
+  const started = useRef(false);
+  useEffect(() => {
+    if (voice && mic.supported && !started.current) { started.current = true; void mic.start(); }
+  }, [voice, mic]);
 
   async function ask(e?: FormEvent) {
     e?.preventDefault();
@@ -139,12 +208,20 @@ export function AskTallySheet({ accounts, pots, onClose }: { accounts: Account[]
       <form className="stack" onSubmit={ask}>
         <div className="ask-box">
           <Sparkles size={17} className="muted" />
-          <textarea className="input" rows={2} autoFocus maxLength={500} value={text} placeholder="e.g. spent 350 on chai from NayaPay, Mess"
+          <textarea className="input" rows={2} autoFocus={!voice} maxLength={500} value={text}
+            placeholder={mic.recording ? `Listening… ${mic.secs}s (tap ■ when done)` : 'e.g. spent 350 on chai from NayaPay, Mess'}
+            readOnly={mic.recording}
             aria-label="Tell Tally what happened" onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(); } }} />
-          <button className="btn primary sm" disabled={busy || text.trim().length < 2} aria-label="Ask"><Send size={16} /></button>
+          {mic.supported && (
+            <button type="button" className={`btn sm ${mic.recording ? 'rec' : ''}`} disabled={busy && !mic.recording}
+              aria-label={mic.recording ? 'Stop recording' : 'Speak'} onClick={() => (mic.recording ? mic.stop() : void mic.start())}>
+              {mic.recording ? <Square size={15} /> : <Mic size={16} />}
+            </button>
+          )}
+          <button className="btn primary sm" disabled={busy || mic.recording || text.trim().length < 2} aria-label="Ask"><Send size={16} /></button>
         </div>
-        {!drafts.length && !reply && !busy && (
+        {!drafts.length && !reply && !busy && !mic.recording && (
           <div className="chips">{EXAMPLES.map((x) => <button type="button" key={x} className="chip" onClick={() => setText(x)}>{x}</button>)}</div>
         )}
       </form>
@@ -155,6 +232,7 @@ export function AskTallySheet({ accounts, pots, onClose }: { accounts: Account[]
       )}
       {reply && <div className="soft small" role="status">{reply}</div>}
       <ErrorNote error={error} />
+      {mic.error && <div className="soft small" role="alert">{mic.error}</div>}
       {failed.map((f) => <div key={f} className="soft small" style={{ color: 'var(--danger)' }}>{f}</div>)}
       {drafts.length > 0 && (
         <div className="stack">
@@ -169,7 +247,7 @@ export function AskTallySheet({ accounts, pots, onClose }: { accounts: Account[]
           </button>
         </div>
       )}
-      <p className="tiny muted" style={{ marginTop: 10 }}>Only what you type, plus the names of your accounts, pots and people, is sent to the AI (Groq). Never balances or emails.</p>
+      <p className="tiny muted" style={{ marginTop: 10 }}>Only what you type or say, plus the names of your accounts, pots and people, goes to the AI (Groq). Voice notes aren't kept. Never balances or emails.</p>
     </Sheet>
   );
 }

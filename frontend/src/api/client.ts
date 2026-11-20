@@ -46,7 +46,7 @@ async function request<T>(method: string, path: string, body?: unknown, contentT
   try {
     res = await fetch(BASE + path, {
       method, headers,
-      body: body === undefined ? undefined : contentType === 'application/json' ? JSON.stringify(body) : (body as string),
+      body: body === undefined ? undefined : contentType === 'application/json' ? JSON.stringify(body) : (body as BodyInit),
     });
   } catch {
     throw new ApiError(0, 'Cannot reach Tally. Check your connection.');
@@ -109,6 +109,7 @@ export const api = {
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
   assistantStatus: () => request<{ available: boolean; allowed: boolean }>('GET', '/assistant/status'),
   askTally: (text: string) => request<{ drafts: Draft[]; reply: string | null }>('POST', '/assistant/parse', { text }),
+  askVoice: (audio: Blob) => request<{ drafts: Draft[]; reply: string | null; heard: string | null }>('POST', '/assistant/voice', audio, audio.type || 'audio/webm'),
   applyDrafts: (drafts: Draft[], operation_id: string) => request<{ done: string[]; failed: string[] }>('POST', '/assistant/apply', { drafts, operation_id }),
   review: () => request<ReviewItem[]>('GET', '/review'),
   reviewEmail: (id: number) => request<{ text: string }>('GET', `/review/${id}/email`),
