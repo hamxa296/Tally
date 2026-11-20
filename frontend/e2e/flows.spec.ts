@@ -725,3 +725,23 @@ test('an alert Tally could not read can be read in Review (REQ-ING-15)', async (
   await page.getByRole('button', { name: 'Hide email' }).click();
   await expect(page.getByLabel('Email text')).toHaveCount(0);
 });
+
+test('Ask Tally turns a sentence into a draft to check and confirm (REQ-AI-01..04)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
+  // Needs the API started with TALLY_GROQ_API_KEY and TALLY_GROQ_BASE_URL pointing at e2e/fake-groq.mjs.
+  test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ask Tally' }).click();
+  await page.getByLabel('Tell Tally what happened').fill('lent hassan 500 from meezan');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  const card = page.getByLabel('New loan');
+  await expect(card.getByLabel('Who')).toHaveValue('Hassan');
+  await expect(page.getByRole('button', { name: 'Fill in the highlighted fields' })).toBeDisabled(); // which pot?
+  await pick(card.getByLabel('Out of pot'), 'Mess');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText(/Lent PKR 500/)).toBeVisible();
+  await page.goto('/loans');
+  await expect(page.getByText('Hassan').first()).toBeVisible();
+});
