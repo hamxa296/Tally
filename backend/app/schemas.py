@@ -709,3 +709,40 @@ class PairPreview(BaseModel):
 
 class PairIn(BaseModel):
     person_id: int | None = None
+
+
+class AssistantIn(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=500)]
+
+
+class DraftIO(BaseModel):
+    """One proposed change. The client may edit any field before confirming; the server checks again."""
+    kind: str = Field(pattern="^(spend|income|loan|repayment|move|transfer|sort)$")
+    amount: str | None = Field(default=None, max_length=20)
+    account_id: int | None = None
+    to_account_id: int | None = None
+    pot_id: int | None = None
+    to_pot_id: int | None = None
+    person: str | None = Field(default=None, max_length=120)
+    direction: str | None = Field(default=None, pattern="^(lent|borrowed|they_paid_me|i_paid_them|in|out)$")
+    payee: str | None = Field(default=None, max_length=200)
+    note: str | None = Field(default=None, max_length=300)
+    date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    transaction_id: int | None = None
+    missing: list[str] = []
+    warnings: list[str] = []
+
+
+class AssistantOut(BaseModel):
+    drafts: list[DraftIO]
+    reply: str | None = None
+
+
+class ApplyIn(BaseModel):
+    drafts: list[DraftIO] = Field(min_length=1, max_length=8)
+    operation_id: str = Field(min_length=8, max_length=64)
+
+
+class ApplyResult(BaseModel):
+    done: list[str]
+    failed: list[str]

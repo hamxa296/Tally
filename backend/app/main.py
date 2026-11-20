@@ -10,7 +10,7 @@ from app.config import get_settings
 from app.db import Base, engine
 from app.money import MoneyError
 from app.sensitive import SensitiveDataBlocked
-from app.routers import auth, budget, gmail_push, inbox, loans, money, moves, rules, transactions
+from app.routers import assistant, auth, budget, gmail_push, inbox, loans, money, moves, rules, transactions
 from app.services.ledger import InvalidOperation, InvariantViolation, LedgerError, NotFound, ProtectedPotError
 
 
@@ -97,3 +97,4 @@ app.include_router(loans.pair)
 app.include_router(gmail_push.router)
 app.include_router(rules.router)
 app.include_router(budget.router)
+app.include_router(assistant.router)

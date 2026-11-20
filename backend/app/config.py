@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     # Instant delivery (optional): Gmail push via Google Cloud Pub/Sub. Gmail tells Pub/Sub when the
     # inbox changes, Pub/Sub POSTs /internal/gmail/push, and that runs the same poll right away.
     # The scheduler keeps polling as a fallback, and renews Gmail's watch daily.
+    # Ask Tally (REQ-AI-01..06): Groq, one call per message. Empty key = the assistant is hidden.
+    groq_api_key: str = ""
+    assistant_model: str = "openai/gpt-oss-20b"           # ~1000 tokens/s on Groq
+    assistant_fallback_model: str = "llama-3.1-8b-instant"  # used when the first is rate-limited or down
+    assistant_timeout_s: float = 8.0
+    groq_base_url: str = "https://api.groq.com/openai/v1"  # tests point this at a fake server
     google_client_id: str = ""       # Sign in with Google (web client ID); empty = button hidden
     gmail_client_id: str = ""        # OAuth client for the inbox account (scope gmail.metadata only)
     gmail_client_secret: str = ""
