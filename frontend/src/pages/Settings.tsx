@@ -1,11 +1,86 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Check, ChevronRight, CircleHelp, HandCoins, LineChart, LogOut, Mail, Minus, Settings as Cog, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Bell, CalendarClock, Check, Download, ChevronRight, CircleHelp, HandCoins, LineChart, LogOut, Mail, Minus, Settings as Cog, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
 import { Avatar, ErrorNote, PageHead, Sheet, Switch, useToast } from '../components/ui';
 import { startTour } from '../components/Tour';
+import { canPrompt, currentSubscription, disablePush, enablePush, isInstalled, isIos, onPwaChange, promptInstall, pushSupported } from '../lib/pwa';
+
+/** REQ-NOT-03/04: this device on or off, and which kinds reach the phone. */
+function NotifySection() {
+  const toast = useToast();
+  const cfg = useLoad(api.notifySettings);
+  const [here, setHere] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  useEffect(() => { void currentSubscription().then((s) => setHere(!!s)); }, []);
+  const c = cfg.data;
+  if (!c) return null;
+  const blocked = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+  const why = !c.push_key ? 'Push notifications aren\u2019t set up on this server yet. You\u2019ll still see everything under the bell.'
+    : !pushSupported() ? (isIos() && !isInstalled() ? 'On iPhone, add Tally to your Home Screen first (Share \u2192 Add to Home Screen), then turn this on from there.' : 'This browser can\u2019t receive push notifications.')
+    : blocked ? 'Notifications are blocked for Tally. Allow them in this browser\u2019s site settings.' : null;
+
+  async function toggle(v: boolean) {
+    setBusy(true); setError(undefined);
+    try {
+      if (v) {
+        const r = await enablePush(c!.push_key!);
+        if (r === 'denied') throw new Error('Notifications were not allowed. You can allow them in your browser settings.');
+        setHere(r === 'on'); if (r === 'on') toast('Notifications on for this device');
+      } else { await disablePush(); setHere(false); toast('Notifications off for this device'); }
+      cfg.reload();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  }
+
+  return (
+    <section className="card pad stack" aria-label="Notifications">
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <span className="tile-icon"><Bell size={19} /></span>
+        <span className="grow"><b>Notifications on this device</b>
+          <div className="small muted">{why ?? (c.devices > 1 ? `On for ${c.devices} devices.` : 'Bank alerts, limits, friends\u2019 loans and due dates, even when Tally is closed.')}</div></span>
+        {!why && <Switch checked={!!here} label="Notifications on this device" onChange={(v) => { if (!busy) void toggle(v); }} />}
+      </div>
+      <ErrorNote error={error} />
+      {c.devices > 0 && (
+        <div className="stack" style={{ gap: 8 }}>
+          <span className="small muted">Send to my phone:</span>
+          {c.kinds.map((k) => (
+            <label key={k.kind} className="row" style={{ justifyContent: 'space-between' }}>
+              <span className="small">{k.label}</span>
+              <Switch checked={k.push} label={k.label} onChange={async (v) => {
+                const off = c.kinds.filter((x) => (x.kind === k.kind ? !v : !x.push)).map((x) => x.kind);
+                try { await api.setPushOff(off); cfg.reload(); } catch (e) { setError(e); }
+              }} />
+            </label>
+          ))}
+          <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={async () => {
+            try { await api.pushTest(); toast('Sent. It should arrive in a few seconds.'); } catch (e) { setError(e); }
+          }}>Send a test</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** REQ-PWA-01: Tally on the home screen like any other app. */
+function InstallSection() {
+  const [, bump] = useState(0);
+  useEffect(() => onPwaChange(() => bump((n) => n + 1)), []);
+  if (isInstalled()) return null;
+  const ios = isIos();
+  if (!canPrompt() && !ios) return null;
+  return (
+    <section className="card pad row" aria-label="Install Tally">
+      <img src="/icons/icon-192.png" alt="" width={40} height={40} style={{ borderRadius: 10, flex: 'none' }} />
+      <span className="grow"><b>Install Tally</b>
+        <div className="small muted">{ios ? 'Tap Share, then Add to Home Screen. Tally opens full screen and can send notifications.' : 'Open it from your home screen like any app. Faster, full screen, with notifications.'}</div></span>
+      {!ios && <button className="btn primary sm" onClick={() => void promptInstall()}><Download size={16} /> Install</button>}
+    </section>
+  );
+}
 
 function DeleteSheet({ onClose }: { onClose: () => void }) {
   const { signOut } = useSession();
@@ -52,11 +127,14 @@ export default function Settings() {
             <ChevronRight size={18} className="muted" />
           </Link>
 
+          <InstallSection />
+          <NotifySection />
+
           <section className="card pad row" style={{ alignItems: 'flex-start' }}>
             <span className="tile-icon"><Sparkles size={19} /></span>
-            <span className="grow"><b>AI suggestions</b>
-              <div className="small muted">Tally already suggests pots from your own history, on its own servers. Turn this on to also let an AI model help with new merchants. It gets only the amount, merchant and date, never account numbers, and you still confirm every one.</div></span>
-            <Switch checked={user.llm_opt_in} label="AI suggestions" onChange={(v) => patch({ llm_opt_in: v }, v ? 'AI suggestions on' : 'AI suggestions off')} />
+            <span className="grow"><b>AI help</b>
+              <div className="small muted">Turns on Ask Tally (type or speak what happened, or ask about your money) and AI pot suggestions for new merchants. The AI gets your words and the names of your accounts, pots and people; never balances, account numbers or emails. Nothing is saved until you confirm.</div></span>
+            <Switch checked={user.llm_opt_in} label="AI help" onChange={(v) => patch({ llm_opt_in: v }, v ? 'AI help on' : 'AI help off')} />
           </section>
 
           <section className="card pad stack" aria-label="How much Tally decides">
