@@ -16,7 +16,7 @@ from app.schemas import (
     AssignIn, SplitIn, SplitPartOut, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
-from app.services import autosort, counterparties, imports, ingest, ledger, loans, notify, rules, splits, suggest
+from app.services import autosort, counterparties, imports, ingest, labels, ledger, loans, notify, rules, splits, suggest
 
 router = APIRouter(tags=["transactions"])
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
@@ -45,7 +45,7 @@ def txn_out(t: Transaction, parts: list[SplitPartOut] | None = None) -> Transact
                           status=t.status, intent=t.intent, pot_id=t.pot_id, fee=to_pkr(t.fee or 0),
                           category=t.category, counterparty_id=t.counterparty_id, related_txn_id=t.related_txn_id,
                           rule_id=t.rule_id, pot_move_pending=t.pot_move_pending,
-                          auto_sorted=bool(t.auto_sorted))
+                          auto_sorted=bool(t.auto_sorted), label_id=t.label_id)
 
 
 @router.get("/transactions", response_model=list[TransactionOut])
@@ -84,6 +84,8 @@ def create_transaction(body: TransactionIn, user: User = Depends(current_user), 
         db, user.id, body.account_id, body.paisa, body.direction, when, counterparty=body.counterparty,
         source="manual", external_ref=body.external_ref, operation_id=body.operation_id,
     )
+    if created and body.label_id is not None:
+        labels.set_label(db, user.id, t.id, body.label_id)
     if created:
         rules.apply(db, user.id, t)
     return TransactionCreated(transaction=txn_out(t), duplicate=not created)
@@ -132,8 +134,11 @@ def assign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: 
     _no_loans_here(body.intent)
     if body.intent == Intent.own_transfer:  # never one-sided: needs its other side (REQ-CPY-09)
         return txn_out(ledger.complete_transfer(db, user.id, txn_id))
-    return txn_out(ledger.assign_transaction(db, user.id, txn_id, body.intent, body.pot_id,
-                                             operation_id=body.operation_id, to_account_id=body.account_id))
+    t = ledger.assign_transaction(db, user.id, txn_id, body.intent, body.pot_id,
+                                  operation_id=body.operation_id, to_account_id=body.account_id)
+    if body.label_id is not None:   # after sorting, so a refused sort leaves the label alone too
+        t = labels.set_label(db, user.id, txn_id, body.label_id)
+    return txn_out(t)
 
 
 @router.post("/transactions/{txn_id}/unassign", response_model=TransactionOut)

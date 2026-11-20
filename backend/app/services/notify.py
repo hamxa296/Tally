@@ -32,7 +32,9 @@ KINDS = {
     "limit": "Spending limits",
     "friend": "Loans with friends",
     "due": "Bills and loans due",
+    "digest": "Spending reviews",
 }
+DIGEST_HOUR = 21  # 9 pm Pakistan time: the day is mostly over
 
 
 def _money(paisa: int) -> str:
@@ -202,6 +204,39 @@ def tick(db: Session, now: datetime | None = None) -> int:
             title = f"Pay {loan.person} back {when}"
         made += notify(db, loan.user_id, "due", title, f"{_money(left)} left.", "/loans",
                        key=f"loan:{loan.id}:{due.isoformat()}") is not None
+    made += digests(db, now)
     db.execute(delete(Notification).where(Notification.created_at < now - KEEP))
     db.commit()
+    return made
+
+
+def digests(db: Session, now: datetime | None = None) -> int:
+    """Daily, weekly (Sunday) and monthly (last day) spending reviews at 9 pm, for users who want them."""
+    from app.services import reports
+    now = now or datetime.now(timezone.utc)
+    local = now.astimezone(PKT)
+    if local.hour < DIGEST_HOUR:
+        return 0
+    day = local.date()
+    due = ["day"]
+    if day.weekday() == 6:
+        due.append("week")
+    if (day + timedelta(days=1)).month != day.month:
+        due.append("month")
+    made = 0
+    for user in db.scalars(select(User).where(User.digests != "")):
+        wanted = set((user.digests or "").split(","))
+        for period in due:
+            if period not in wanted:
+                continue
+            start, _ = reports.bounds(period, day)
+            key = f"digest:{period}:{start.isoformat()}"
+            if db.scalar(select(Notification.id).where(Notification.user_id == user.id, Notification.key == key)):
+                continue
+            r = reports.build(db, user.id, period, day)
+            if period == "day" and not (r.spent or r.money_in):
+                continue  # a quiet day needs no message
+            title, body = reports.headline(r, reports.free_to_spend(db, user.id))
+            made += notify(db, user.id, "digest", title, body, f"/summaries?period={period}&date={start.isoformat()}",
+                           key=key) is not None
     return made
