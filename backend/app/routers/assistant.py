@@ -1,4 +1,7 @@
 """Ask Tally (SRS 4.16, REQ-AI-01..06)."""
+import base64
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -6,7 +9,7 @@ from app.config import Settings, get_settings
 from app.db import get_db
 from app.deps import current_user
 from app.models import User
-from app.schemas import ApplyIn, ApplyResult, AssistantIn, AssistantOut, DraftIO
+from app.schemas import ApplyIn, ApplyResult, AssistantIn, AssistantOut, ChatTurn, DraftIO
 from app.security import RateLimiter
 from app.services import assistant
 from app.services.ledger import InvalidOperation, NotFound
@@ -28,10 +31,22 @@ def parse(body: AssistantIn, user: User = Depends(current_user), db: Session = D
     if not limiter.allow(f"u{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "That's a lot of questions. Wait a minute.")
     try:
-        p = assistant.parse(db, settings, user.id, body.text)
+        p = assistant.parse(db, settings, user.id, body.text, history=[t.model_dump() for t in body.history])
     except assistant.AssistantUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
     return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply)
+
+
+def _voice_history(request: Request) -> list[dict]:
+    """The body is raw audio, so earlier turns of the chat ride in a header (base64url JSON)."""
+    raw = request.headers.get("x-ask-history", "")
+    if not raw or len(raw) > 8000:
+        return []
+    try:
+        data = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+        return [ChatTurn(**t).model_dump() for t in data[:8]] if isinstance(data, list) else []
+    except (ValueError, TypeError):
+        return []
 
 
 @router.post("/voice", response_model=AssistantOut)
@@ -47,7 +62,7 @@ async def voice(request: Request, user: User = Depends(current_user), db: Sessio
         heard = assistant.transcribe(db, settings, user.id, audio, request.headers.get("content-type", ""))
         if len(heard) < 2:
             return AssistantOut(drafts=[], reply="I didn't catch that. Try again a little closer to the mic.", heard=heard)
-        p = assistant.parse(db, settings, user.id, heard)
+        p = assistant.parse(db, settings, user.id, heard, history=_voice_history(request))
     except InvalidOperation as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except assistant.AssistantUnavailable as exc:

@@ -36,11 +36,15 @@ class Settings(BaseSettings):
     # The scheduler keeps polling as a fallback, and renews Gmail's watch daily.
     # Ask Tally (REQ-AI-01..06): Groq, one call per message. Empty key = the assistant is hidden.
     groq_api_key: str = ""
-    assistant_model: str = "openai/gpt-oss-20b"           # ~1000 tokens/s on Groq
-    assistant_fallback_model: str = "llama-3.1-8b-instant"  # used when the first is rate-limited or down
+    assistant_model: str = "openai/gpt-oss-120b"          # ~500 tokens/s on Groq; much better at following the format
+    assistant_fallback_model: str = "openai/gpt-oss-20b"  # faster, used when the first is rate-limited, slow or down
     assistant_timeout_s: float = 8.0
     transcribe_model: str = "whisper-large-v3-turbo"  # voice notes (REQ-AI-07)
     groq_base_url: str = "https://api.groq.com/openai/v1"  # tests point this at a fake server
+    # Web Push (REQ-NOT-03). Generate once with `python -m scripts.vapid`; empty = in-app notifications only.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""          # empty = mailto: the inbox address
     google_client_id: str = ""       # Sign in with Google (web client ID); empty = button hidden
     gmail_client_id: str = ""        # OAuth client for the inbox account (scope gmail.metadata only)
     gmail_client_secret: str = ""

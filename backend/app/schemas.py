@@ -711,8 +711,16 @@ class PairIn(BaseModel):
     person_id: int | None = None
 
 
+class ChatTurn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(max_length=600)
+
+
 class AssistantIn(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=500)]
+    # Earlier turns of the same chat, so "actually from Meezan" can fix the last drafts. Kept by the
+    # client only; the server stores nothing.
+    history: list[ChatTurn] = Field(default_factory=list, max_length=8)
 
 
 class DraftIO(BaseModel):
@@ -747,3 +755,54 @@ class ApplyIn(BaseModel):
 class ApplyResult(BaseModel):
     done: list[str]
     failed: list[str]
+
+
+# ---- notifications (SRS 4.17)
+class NotificationOut(BaseModel):
+    id: int
+    kind: str
+    title: str
+    body: str | None
+    link: str | None
+    created_at: datetime
+    read_at: datetime | None
+
+
+class NotificationsOut(BaseModel):
+    unread: int
+    items: list[NotificationOut]
+
+
+class ReadIn(BaseModel):
+    ids: list[int] | None = Field(default=None, description="Omit to mark everything read")
+
+
+class KindSetting(BaseModel):
+    kind: str
+    label: str
+    push: bool
+
+
+class NotifySettingsOut(BaseModel):
+    push_key: str | None  # VAPID public key; None = this server can't send push
+    devices: int
+    kinds: list[KindSetting]
+
+
+class NotifySettingsIn(BaseModel):
+    push_off: list[str] = Field(max_length=10)
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=20, max_length=200)
+    auth: str = Field(min_length=8, max_length=60)
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=600, pattern=r"^https://")
+    keys: PushKeys
+    device: str | None = Field(default=None, max_length=80)
+
+
+class PushUnsubIn(BaseModel):
+    endpoint: str = Field(max_length=600)

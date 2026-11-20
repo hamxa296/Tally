@@ -39,46 +39,20 @@ class AssistantUnavailable(Exception):
     """No key, quota used up, or the provider is down: the normal forms still work."""
 
 
-# ------------------------------------------------------------------ tools the model may call
+# ------------------------------------------------------------------ what the model may propose
+#
+# The model answers with one JSON object: {"reply": str, "actions": [...]}. One JSON answer (rather
+# than tool calls) because Groq's GPT-OSS models make only one tool call per turn, and a note like
+# "chai 120 and lent Ali 500" is two events. Each action has a "type":
+#   spend, income, loan, repayment, move, transfer, sort   → an editable draft
+#   ask                                                    → a read-only question the *server* answers
+# The server validates every action, so an invented type or field is simply dropped.
 
-def _tool(name: str, desc: str, props: dict, required: list[str]) -> dict:
-    return {"type": "function", "function": {"name": name, "description": desc, "parameters": {
-        "type": "object", "properties": props, "required": required, "additionalProperties": False}}}
-
-
-_AMT = {"type": "number", "description": "Rupees, e.g. 1250 or 99.5"}
-_DATE = {"type": "string", "description": "YYYY-MM-DD; omit for today"}
-TOOLS = [
-    _tool("record_spending", "Money the user paid out for something.",
-          {"amount": _AMT, "account": {"type": "string"}, "payee": {"type": "string"},
-           "pot": {"type": "string", "description": "Which pot paid for it"}, "date": _DATE},
-          ["amount"]),
-    _tool("record_income", "Money the user received that is not a loan or repayment (allowance, salary, gift).",
-          {"amount": _AMT, "account": {"type": "string"}, "payer": {"type": "string"},
-           "pot": {"type": "string"}, "date": _DATE}, ["amount"]),
-    _tool("record_loan", "A new loan. lent = user gave money and is owed; borrowed = user received money and owes. "
-          "Give account only if money actually moved through one of the user's accounts.",
-          {"direction": {"type": "string", "enum": ["lent", "borrowed"]}, "person": {"type": "string"},
-           "amount": _AMT, "account": {"type": "string"}, "pot": {"type": "string"}, "date": _DATE,
-           "note": {"type": "string"}}, ["direction", "person", "amount"]),
-    _tool("record_repayment", "Paying back an existing loan. they_paid_me = the person repaid the user; "
-          "i_paid_them = the user repaid the person.",
-          {"direction": {"type": "string", "enum": ["they_paid_me", "i_paid_them"]}, "person": {"type": "string"},
-           "amount": _AMT, "account": {"type": "string"}, "pot": {"type": "string"}, "date": _DATE},
-          ["direction", "person", "amount"]),
-    _tool("move_between_pots", "Move money from one pot to another (no bank movement).",
-          {"from_pot": {"type": "string"}, "to_pot": {"type": "string"}, "amount": _AMT},
-          ["from_pot", "to_pot", "amount"]),
-    _tool("transfer_between_accounts", "Move money between two of the user's own accounts.",
-          {"from_account": {"type": "string"}, "to_account": {"type": "string"}, "amount": _AMT},
-          ["from_account", "to_account", "amount"]),
-    _tool("sort_pending", "Put an unsorted payment from the list into a pot.",
-          {"transaction_id": {"type": "integer"}, "pot": {"type": "string"}}, ["transaction_id", "pot"]),
-    _tool("check_afford", "Answer 'can I afford X' without changing anything.",
-          {"amount": _AMT, "pot": {"type": "string"}}, ["amount"]),
-]
-TOOL_NAMES = {t["function"]["name"] for t in TOOLS}
-
+ACTION_TYPES = {"spend": "record_spending", "income": "record_income", "loan": "record_loan",
+                "repayment": "record_repayment", "move": "move_between_pots",
+                "transfer": "transfer_between_accounts", "sort": "sort_pending"}
+TOOL_NAMES = set(ACTION_TYPES.values()) | {"check_afford"}   # older tool-call replies are still understood
+QUESTIONS = {"afford", "free", "pot", "account", "spent", "loans", "recent", "bills"}
 
 # ------------------------------------------------------------------ drafts
 
@@ -238,6 +212,29 @@ def _draft(ctx: _Ctx, name: str, a: dict) -> Draft | str | None:
     return d
 
 
+def _money(paisa: int) -> str:
+    return f"PKR {to_pkr(paisa)}".replace(".00", "")
+
+
+def _since(period: str) -> tuple[datetime, str]:
+    today = datetime.now(PKT).date()
+    if period == "today":
+        start, label = today, "today"
+    elif period == "week":
+        start, label = today - timedelta(days=today.weekday()), "this week"
+    elif period == "last_month":
+        first = today.replace(day=1)
+        start, label = (first - timedelta(days=1)).replace(day=1), "last month"
+    else:
+        start, label = today.replace(day=1), "this month"
+    return datetime.combine(start, time(0), PKT).astimezone(timezone.utc), label
+
+
+def _free(db: Session, user_id: int, ctx: _Ctx, b) -> int:
+    open_pots = {p.id for p in ctx.pots if not p.protected} | ({ctx.unallocated_id} if ctx.unallocated_id else set())
+    return sum(v for k, v in b.pots.items() if k in open_pots)
+
+
 def _afford(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str:
     amt = _amount(a.get("amount"))
     if amt is None:
@@ -246,18 +243,137 @@ def _afford(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str:
     pot_id = _pot(ctx, a.get("pot"))
     b = ledger.balances(db, user_id)
     if pot_id is None:
-        free = sum(v for k, v in b.pots.items() if k in {p.id for p in ctx.pots if not p.protected}) + \
-            b.pots.get(ctx.unallocated_id or -1, 0)
-        verdict = "Yes" if free >= paisa else "Not without dipping into protected money"
-        return f"{verdict}: PKR {amt} against PKR {to_pkr(free)} free to spend."
+        free = _free(db, user_id, ctx, b)
+        if free >= paisa:
+            return f"Yes. You have {_money(free)} free to spend; after this, {_money(free - paisa)}."
+        return f"Not without dipping into protected money: {_money(free)} is free to spend."
     p = ledger.preview_spend(db, user_id, pot_id, paisa)
     name = next(x.name for x in ctx.pots if x.id == pot_id)
     if p.pot_balance_after >= 0:
-        return f"Yes. {name} has PKR {to_pkr(p.pot_balance)}; after this it would have PKR {to_pkr(p.pot_balance_after)}."
-    return f"Not from {name}: it has PKR {to_pkr(p.pot_balance)}, PKR {to_pkr(-p.pot_balance_after)} short."
+        return f"Yes. {name} has {_money(p.pot_balance)}; after this it would have {_money(p.pot_balance_after)}."
+    return f"Not from {name}: it has {_money(p.pot_balance)}, {_money(-p.pot_balance_after)} short."
+
+
+def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
+    """Read-only questions, answered from the ledger by the server. The model never sees a balance."""
+    q = a.get("question")
+    if q not in QUESTIONS:
+        return None
+    if q == "afford":
+        return _afford(db, user_id, ctx, a)
+    b = ledger.balances(db, user_id)
+    if q == "free":
+        free = _free(db, user_id, ctx, b)
+        from app.models import User
+        user = db.get(User, user_id)
+        if user and user.income_day:
+            today = datetime.now(PKT).date()
+            day = min(user.income_day, 28)
+            nxt = today.replace(day=day) if today.day < day else (today.replace(day=1) + timedelta(days=32)).replace(day=day)
+            days = max((nxt - today).days, 1)
+            return f"{_money(free)} free to spend: about {_money(free // days)} a day for {days} days."
+        return f"{_money(free)} free to spend."
+    if q == "pot":
+        pid = _pot(ctx, a.get("pot"))
+        if pid is not None:
+            p = next(x for x in ctx.pots if x.id == pid)
+            return f"{p.name} has {_money(b.pots.get(pid, 0))}."
+        top = sorted(ctx.pots, key=lambda p: -b.pots.get(p.id, 0))[:6]
+        return "; ".join(f"{p.name} {_money(b.pots.get(p.id, 0))}" for p in top) + "." if top else "You have no pots yet."
+    if q == "account":
+        aid = _account(ctx, a.get("account")) if a.get("account") else None
+        rows = [x for x in ctx.accounts if aid is None or x.id == aid]
+        if not rows:
+            return "You have no accounts yet."
+        return "; ".join(f"{x.name} {_money(b.accounts.get(x.id, 0))}" for x in rows) + "."
+    if q == "spent":
+        since, label = _since(a.get("period") or "month")
+        pid = _pot(ctx, a.get("pot"))
+        from sqlalchemy import func
+        from app.services.budget import SPEND_INTENTS
+        qy = select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+            Transaction.user_id == user_id, Transaction.direction == Direction.debit,
+            Transaction.occurred_at >= since, Transaction.intent.in_(SPEND_INTENTS))
+        if a.get("period") == "last_month":
+            qy = qy.where(Transaction.occurred_at < _since("month")[0])
+        if pid is not None:
+            qy = qy.where(Transaction.pot_id == pid)
+        total = int(db.scalar(qy) or 0)
+        where = f" from {next(p.name for p in ctx.pots if p.id == pid)}" if pid is not None else ""
+        return f"You spent {_money(total)}{where} {label}."
+    if q == "loans":
+        views = [v for v in loans.list_registered(db, user_id) if v.outstanding > 0]
+        who = _norm(a.get("person") or "")
+        if who:
+            views = [v for v in views if who in _norm(v.loan.person)]
+        if not views:
+            return f"Nothing open with {a.get('person')}." if who else "No open loans. All settled."
+        per: dict[str, int] = {}
+        for v in views:
+            per[v.loan.person] = per.get(v.loan.person, 0) + (v.outstanding if v.loan.direction == LoanDirection.lent else -v.outstanding)
+        parts = [f"{n} owes you {_money(x)}" if x > 0 else f"you owe {n} {_money(-x)}" for n, x in per.items() if x]
+        line = "; ".join(parts) + "."
+        return line[:1].upper() + line[1:] if parts else "Even with everyone."
+    if q == "recent":
+        rows = list(db.scalars(select(Transaction).where(Transaction.user_id == user_id, Transaction.parent_id.is_(None))
+                               .order_by(Transaction.occurred_at.desc()).limit(5)))
+        if not rows:
+            return "Nothing recorded yet."
+        return "; ".join(f"{'−' if t.direction == Direction.debit else '+'}{_money(t.amount)} {(t.counterparty or '').strip()[:30]}".strip()
+                         for t in rows) + "."
+    if q == "bills":
+        from app.services import budget
+        due = budget.upcoming(db, user_id, days=30)[:5]
+        if not due:
+            return "No bills due in the next 30 days."
+        return "; ".join(f"{c.name} {_money(c.amount)} on {c.due_date.strftime('%d %b')}" for c in due) + "."
+    return None
 
 
 # ------------------------------------------------------------------ the model call
+
+_RULES = """You are Tally's assistant. Tally is a budgeting app for Pakistani students: money sits in accounts
+(banks, wallets, cash) and is divided into pots (envelopes like Mess, Savings). Turn the user's note into
+actions for them to review, or answer their question. Nothing is saved until they confirm.
+
+Answer with ONE JSON object and nothing else:
+{"reply": "<one short, plain sentence, or empty>", "actions": [ ... ]}
+
+Action types (use the user's own names for accounts, pots and people when they match):
+- {"type":"spend","amount":N,"account":"","payee":"","pot":"","date":"YYYY-MM-DD"}  money paid out for something
+- {"type":"income","amount":N,"account":"","payer":"","pot":"","date":""}  allowance, salary, gift (not a loan)
+- {"type":"loan","direction":"lent|borrowed","person":"","amount":N,"account":"","pot":"","date":"","note":""}
+  lent = the user gave money and is owed; borrowed = the user got money and owes. Give "account" only if
+  the money went through one of their accounts.
+- {"type":"repayment","direction":"they_paid_me|i_paid_them","person":"","amount":N,"account":"","pot":"","date":""}
+  paying back an existing loan
+- {"type":"move","from_pot":"","to_pot":"","amount":N}  between pots, no bank movement
+- {"type":"transfer","from_account":"","to_account":"","amount":N}  between two of the user's own accounts
+- {"type":"sort","transaction_id":N,"pot":""}  put one of the unsorted payments listed below into a pot
+- {"type":"ask","question":"free|afford|pot|account|spent|loans|recent|bills","amount":N,"pot":"","account":"",
+   "person":"","period":"today|week|month|last_month"}  a question about their money. You can't see any
+   balances: never state an amount yourself, ask with this action and Tally fills in the answer.
+
+Rules:
+- One action per money event. Never invent amounts, people, accounts or pots; leave a field out if unknown.
+- Omit "date" for today. "yesterday", "kal" (past), weekdays → the right date before today.
+- Rs, PKR, /-, k (=1,000), lakh (=100,000) are rupees. Roman Urdu: diye/de diye = gave, liye/le liye = took,
+  wapis/wapas = back, udhaar = loan, kharcha = spending, bheje = sent.
+- "gave X 500" with no hint of a gift or payment for something → a loan, lent.
+- If the user corrects or adds to what was drafted earlier in the chat, return the COMPLETE updated list.
+- "reply": empty when actions explain themselves; otherwise one friendly, plain sentence (no emojis).
+  If the note is not about money, say briefly what you can help with.
+
+Examples:
+"chai 120 nayapay se, mess" → {"reply":"","actions":[{"type":"spend","amount":120,"account":"NayaPay","payee":"Chai","pot":"Mess"}]}
+"ali ko 500 diye meezan se aur 2k savings se mess mein" → {"reply":"","actions":[{"type":"loan","direction":"lent","person":"Ali","amount":500,"account":"Meezan"},{"type":"move","from_pot":"Savings","to_pot":"Mess","amount":2000}]}
+"how much is left in mess" → {"reply":"","actions":[{"type":"ask","question":"pot","pot":"Mess"}]}
+"what did i spend this week" → {"reply":"","actions":[{"type":"ask","question":"spent","period":"week"}]}
+"who owes me" → {"reply":"","actions":[{"type":"ask","question":"loans"}]}
+"can i buy shoes for 6000" → {"reply":"","actions":[{"type":"ask","question":"afford","amount":6000}]}
+"hassan returned 300 to meezan" → {"reply":"","actions":[{"type":"repayment","direction":"they_paid_me","person":"Hassan","amount":300,"account":"Meezan"}]}
+"""
+
 
 def _prompt(ctx: _Ctx) -> str:
     today = datetime.now(PKT).date()
@@ -265,12 +381,8 @@ def _prompt(ctx: _Ctx) -> str:
                      f"{(t.counterparty or 'unknown')[:40]} {t.occurred_at.astimezone(PKT).date().isoformat()}"
                      for t in ctx.pending) or "none"
     return (
-        "You turn a student's short note about their money into tool calls for the budgeting app Tally. "
-        "Call one tool per money event the note describes; never invent amounts or people. "
-        "Use the user's own names for accounts and pots when they match. If the note asks a question you "
-        "cannot answer with check_afford, or describes nothing to record, reply in one short sentence instead. "
-        "Rs, PKR, k (=1000) are rupees. Understand Roman Urdu (e.g. 'diye'=gave, 'liye'=took, 'wapis'=back).\n"
-        f"Today: {today.isoformat()} ({today.strftime('%A')}).\n"
+        _RULES +
+        f"\nToday: {today.isoformat()} ({today.strftime('%A')}).\n"
         f"Accounts: {', '.join(a.name for a in ctx.accounts) or 'none'}.\n"
         f"Pots: {', '.join(p.name for p in ctx.pots) or 'none'}.\n"
         f"People: {', '.join(p.name for p in ctx.people) or 'none'}.\n"
@@ -312,8 +424,10 @@ def _post(settings: Settings, path: str, payload: bytes, timeout: float,
 
 
 def _call(settings: Settings, model: str, messages: list[dict], timeout: float) -> dict:
-    body = {"model": model, "messages": messages, "tools": TOOLS, "tool_choice": "auto",
-            "temperature": 0, "max_completion_tokens": 400}
+    # JSON mode, not tool calls: one answer can carry several actions (see ACTION_TYPES).
+    # GPT-OSS spends part of max_completion_tokens on (hidden) reasoning, so leave room for both.
+    body = {"model": model, "messages": messages, "response_format": {"type": "json_object"},
+            "temperature": 0, "max_completion_tokens": 1200}
     if model.startswith("openai/gpt-oss"):
         body["reasoning_effort"] = "low"  # speed over deliberation: the drafts are reviewed anyway
     return _post(settings, "/chat/completions", json.dumps(body).encode(), timeout)
@@ -324,13 +438,16 @@ def _complete(settings: Settings, messages: list[dict]) -> tuple[dict, str]:
         raise AssistantUnavailable("Ask Tally is not set up yet")
     last: Exception | None = None
     # The first model gets a short leash: if it's slow, the backup usually answers sooner than waiting longer.
-    plan = [(settings.assistant_model, min(4.0, settings.assistant_timeout_s)),
+    plan = [(settings.assistant_model, min(6.0, settings.assistant_timeout_s)),
             (settings.assistant_fallback_model, settings.assistant_timeout_s)]
     for model, timeout in plan:
         if not model:
             continue
         try:
-            return _call(settings, model, messages, timeout), model
+            resp = _call(settings, model, messages, timeout)
+            if not (resp.get("choices") or [{}])[0].get("message"):
+                raise ValueError("empty answer")
+            return resp, model
         except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError, KeyError) as exc:  # 429/5xx/timeouts: try backup
             last = exc
             log.warning("assistant: %s failed: %s", model, type(exc).__name__)
@@ -381,33 +498,82 @@ def transcribe(db: Session, settings: Settings, user_id: int, audio: bytes, cont
     return (r.get("text") or "").strip()[:500]
 
 
-def parse(db: Session, settings: Settings, user_id: int, text: str, call=None) -> Parsed:
-    """One model call → drafts. `call` replaces the HTTP call in tests."""
-    ctx = _context(db, user_id)
-    messages = [{"role": "system", "content": _prompt(ctx)}, {"role": "user", "content": text.strip()[:500]}]
-    resp, model = (call(messages), "test") if call else _complete(settings, messages)
-    msg = (resp.get("choices") or [{}])[0].get("message") or {}
-    drafts: list[Draft] = []
-    answers: list[str] = []
-    for tc in (msg.get("tool_calls") or [])[:8]:
+def _actions(msg: dict) -> tuple[list[tuple[str, dict]], str]:
+    """(tool name, arguments) pairs and the model's own sentence, from a JSON answer or (older) tool calls."""
+    out: list[tuple[str, dict]] = []
+    for tc in msg.get("tool_calls") or []:
         fn = tc.get("function") or {}
-        name = fn.get("name")
-        if name not in TOOL_NAMES:
-            continue
         try:
             args = json.loads(fn.get("arguments") or "{}")
         except ValueError:
             continue
-        if not isinstance(args, dict):
+        if fn.get("name") in TOOL_NAMES and isinstance(args, dict):
+            out.append((fn["name"], args))
+    text = (msg.get("content") or "").strip()
+    if out:
+        return out, text if not text.startswith("{") else ""
+    body = text
+    if body.startswith("```"):
+        body = body.strip("`").removeprefix("json").strip()
+    try:
+        data = json.loads(body) if body.startswith("{") else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return [], text  # plain sentence (or nothing)
+    for act in data.get("actions") or []:
+        if not isinstance(act, dict):
             continue
+        kind = act.get("type")
+        if kind == "ask":
+            out.append(("check_afford" if act.get("question") == "afford" else "ask", act))
+        elif kind in ACTION_TYPES:
+            out.append((ACTION_TYPES[kind], act))
+    reply = data.get("reply")
+    return out, reply.strip() if isinstance(reply, str) else ""
+
+
+def _history(history: list[dict] | None) -> list[dict]:
+    """Earlier turns of this chat (the client keeps them; nothing is stored on the server)."""
+    out = []
+    for h in (history or [])[-8:]:
+        role, content = h.get("role"), str(h.get("content") or "").strip()[:600]
+        if role in ("user", "assistant") and content:
+            out.append({"role": role, "content": content})
+    return out
+
+
+def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
+          history: list[dict] | None = None) -> Parsed:
+    """One model call → drafts and answers. `call` replaces the HTTP call in tests."""
+    ctx = _context(db, user_id)
+    messages = [{"role": "system", "content": _prompt(ctx)}, *_history(history),
+                {"role": "user", "content": text.strip()[:500]}]
+    resp, model = (call(messages), "test") if call else _complete(settings, messages)
+    msg = (resp.get("choices") or [{}])[0].get("message") or {}
+    acts, said = _actions(msg)
+    drafts: list[Draft] = []
+    answers: list[str] = []
+    for name, args in acts[:8]:
         if name == "check_afford":
             answers.append(_afford(db, user_id, ctx, args))
+            continue
+        if name == "ask":
+            ans = _answer(db, user_id, ctx, args)
+            if ans:
+                answers.append(ans)
             continue
         d = _draft(ctx, name, args)
         if isinstance(d, Draft):
             drafts.append(d)
-    reply = " ".join(answers) or (None if drafts else (msg.get("content") or "").strip()[:400] or
-                                  "I couldn't find anything to record in that. Try: “spent 300 on chai from NayaPay, Mess”.")
+    if answers:
+        reply = " ".join(answers)
+    elif said and not said.startswith("{"):
+        reply = said[:400]
+    elif drafts:
+        reply = None
+    else:
+        reply = "I couldn't find anything to record in that. Try “chai 120 from NayaPay, Mess” or ask “how much is in Mess?”."
     return Parsed(drafts, reply, model)
 
 
