@@ -125,7 +125,8 @@ TALLY_DATABASE_URL="<direct connection string>" alembic upgrade head
 | `TALLY_IMAP_PASSWORD` | The app password from 5.1 |
 | `TALLY_CRON_SECRET` | Another long random string |
 | `TALLY_GOOGLE_CLIENT_ID` | Optional. Web OAuth client ID for Continue with Google (its project needs only the email, profile and openid scopes); empty hides the button |
-| `TALLY_GROQ_API_KEY` | Optional. A free key from console.groq.com for Ask Tally (SRS 4.16); empty hides the assistant |
+| `TALLY_GROQ_API_KEY` | Optional. A free key from console.groq.com (starts with `gsk_`) for Ask Tally (SRS 4.16); empty hides the assistant. Models: gpt-oss-120b, backup gpt-oss-20b (override with `TALLY_ASSISTANT_MODEL` / `TALLY_ASSISTANT_FALLBACK_MODEL`) |
+| `TALLY_VAPID_PUBLIC_KEY`, `TALLY_VAPID_PRIVATE_KEY` | Optional. Web Push for notifications (SRS 4.17). Make the pair once with `python -m scripts.vapid` in `backend/` and keep it: new keys switch off notifications on every phone until each user turns them on again. Empty = notifications only inside the app |
 
 3. Deploy. Then open `https://<backend>.vercel.app/docs` to check it is running.
 
@@ -142,6 +143,16 @@ Create a free account and add a job:
 - Turn on failure notifications.
 
 A correct call returns `{"fetched": 0, "outcomes": {}}`. A wrong or missing secret returns 404.
+
+The same scheduler call also announces bills and loans due today or tomorrow (SRS REQ-NOT-08); the
+answer then includes `"due_notices": <number sent>`.
+
+### 5.4b Installable app and push notifications (SRS 4.17, 4.18)
+Nothing to configure on the frontend: `frontend/public/` holds the manifest, the icons and the service
+worker (`sw.js`), and `frontend/vercel.json` serves `sw.js` and the manifest uncached. Push needs only the two
+VAPID variables on tally-api. To check after a deploy: open the site in Chrome on a phone, Settings shows
+**Install Tally**; after installing, Settings → **Notifications on this device** → on → **Send a test**.
+On iPhone (iOS 16.4+), push works only from the Home Screen app.
 
 ### 5.5 First real test (closes TBD-3)
 1. Register in Tally, then open Settings > Email forwarding and copy the address.
