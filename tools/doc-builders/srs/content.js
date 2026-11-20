@@ -307,6 +307,8 @@ module.exports.features = [
       ['Questions about the user\'s own money shall be answered by Tally from the ledger, in one line, without changing anything: what is free to spend (and per day until payday when set), a pot\'s or an account\'s balance (or all of them), what was spent today, this week, this month or last month (overall or from one pot), who owes the user and whom the user owes, the last five transactions, and bills due in the next 30 days. The model only chooses the question; an amount it states itself shall not be shown.', 'SCL SC-16'],
       ['Ask Tally shall keep the conversation: a follow-up such as "actually it was from NayaPay" or "and 50 more" shall return the complete corrected list of changes, which replaces the lines waiting to be saved; a question in between shall leave them waiting. The client shall keep the last 8 messages (600 characters each) of the open chat and send them with the next message; the server shall store none of them, and closing the chat shall forget them.', 'SCL SC-16'],
       ['The model shall answer in one JSON object holding a short reply and a list of actions, so that one message can hold several events (Groq\'s GPT-OSS models make only one tool call per turn). Tally shall also accept an answer wrapped in a code block or given as tool calls, and shall never show a half-written answer to the user.', 'SCL SC-16'],
+      ['Ask Tally shall answer how money was spent: the total for a period, one label or one pot, and a breakdown by label with each label\'s share and, for a finished week or month, the change from the period before. Periods shall include today, yesterday, this and last week, this and last month, this year and any past month by name ("in October").', 'SCL SC-19'],
+      ['Ask Tally shall list the user\'s last transactions on request, 5 by default and at most 20, optionally only for one label or pot or only money out or in, one per line with date, amount, payee and label. A spending or money-in draft shall carry a label that the user can change before saving.', 'SCL SC-19'],
     ],
   },
   {
@@ -341,9 +343,43 @@ module.exports.features = [
     ],
     reqs: [
       ['Tally shall be installable: a web app manifest with its name, an icon in standard and maskable shapes (192 and 512 pixels), a home-screen icon for iPhone, full-screen (standalone) display and its colours. Settings shall offer Install where the browser allows it, and explain Add to Home Screen on iPhone. The installed app shall offer shortcuts to Ask Tally, Add cash spending and Review.', 'SCL SC-18'],
-      ['A service worker shall keep the app shell (the page, its code and icons) so the installed app opens without a connection. Pages shall be fetched from the network first and fall back to the saved copy; files with a content hash in their name shall be kept until replaced. Nothing from the API shall be cached, so balances are never stale or left on a shared device.', 'SCL SC-18; NFR-SEC-09'],
+      ['A service worker shall keep the app shell (the page, its code and icons) so the installed app opens without a connection. Pages shall be fetched from the network first and fall back to the saved copy; files with a content hash in their name shall be kept until replaced. The service worker shall cache nothing from the API. The app itself may keep the last Home figures of the signed-in user on the device, to show them while fresh ones load (NFR-PRF-04); they shall be deleted on sign-out and never shown to another account.', 'SCL SC-18; SC-20; NFR-SEC-09'],
       ['A new version shall take over the next time the app is opened, and old saved copies shall be deleted.', 'SCL SC-18'],
       ['The service worker shall show push notifications (REQ-NOT-03) with Tally\'s icon and a one-colour badge, and tapping one shall bring an open Tally window to the front, or open one, at the right screen.', 'SCL SC-17; SC-18'],
+    ],
+  },
+  {
+    id: '4.19', name: 'Labels', area: 'LBL', priority: 'High (Must)', trace: 'SCL SC-19',
+    desc: 'A pot says where money came from (Mess, Savings); a label says what it was for (Food, Laundry, Transport). Every user starts with a ready-made set, can rename, add or archive labels, and reuses them everywhere. Tally fills a label in by itself where it can and remembers the user\'s choice for each payee, so labelling is mostly done once.',
+    stim: [
+      'A Foodpanda alert arrives → it is labelled Food straight away.',
+      'The user labels a payment to "Ali Dhobi" as Laundry → every later payment to Ali Dhobi is Laundry, and his earlier unlabelled ones too.',
+      'The user adds a label "Gym" in Settings → it is offered in cash spending, Review, Transactions and Ask Tally.',
+    ],
+    reqs: [
+      ['Every user shall start with ready-made labels: Food, Groceries, Transport, Laundry, Hostel & rent, Mobile & internet, Shopping, Studies, Health, Fun, Bills, Gifts & charity, Personal care and Other. A label has a name (unique for the user, ignoring case) and a colour.', 'SCL SC-19'],
+      ['The user shall be able to give a payment a label, or none, when adding cash spending or a transaction, when sorting it in Review, and later in Transactions. A label is optional and independent of the pot.', 'SCL SC-19'],
+      ['When money out is first recorded, Tally shall label it with the label last used for the same payee, or else from a word in the payee\'s name or the bank\'s merchant category (for example Foodpanda → Food, Careem → Transport, Jazz → Mobile & internet). A label the user chooses for a payee shall be remembered for that payee and given to their unlabelled payments in the same direction.', 'SCL SC-19'],
+      ['The user shall be able to add labels (at most 60), rename them and archive them in Settings. An archived label stays on old payments but is no longer offered or given automatically; adding a label with the same name brings it back.', 'SCL SC-19'],
+      ['Transactions shall show each payment\'s label, filter by label (including "No label"), and include the label in the CSV export.', 'SCL SC-19'],
+      ['Labels shall be private to the user: another user\'s label can be neither used nor changed (answered as not found).', 'SCL SC-19; NFR-SEC-03'],
+    ],
+  },
+  {
+    id: '4.20', name: 'Spending Reviews', area: 'REP', priority: 'High (Must)', trace: 'SCL SC-19',
+    desc: 'Where the money went in a day, a week (Monday to Sunday) or a month: what was spent and on what, what came in, what is left, compared with the period before. Shown on the Spending page, as a this-week card on Home, and as an optional notification every evening, every Sunday evening or at the end of each month.',
+    stim: [
+      'User opens Spending → this week: PKR 5,770 spent, 102% more than last week; Food PKR 2,290 (40%), Groceries PKR 2,100…; a bar for each day; which pots paid; where it went.',
+      'User taps ‹ → last week; switches to Month and taps Food → the month\'s Food payments in Transactions.',
+      'Sunday 9 pm → notification "This week: spent PKR 5,770 — Food PKR 2,290 · Groceries PKR 2,100 · Mobile & internet PKR 600. 102% more than last week. PKR 31,380 free to spend."',
+    ],
+    reqs: [
+      ['For any day, week or month up to today, Tally shall show what was spent, what came in, the difference, how much of the spending is not sorted yet and, for the current period, what is free to spend now. Spent shall count money out sorted as a purchase or other and money out not sorted yet; came in shall count money in sorted as income and money in not sorted yet; transfers between own accounts, reversals and loans shall be left out of both, and the parts of a split payment shall count instead of the payment itself.', 'SCL SC-19; BR-01'],
+      ['Spending shall be broken down by label (with each label\'s count, share and change from the period before, and "No label" for the rest), by pot, by payee (top five) and, for a week or month, by day. The biggest payment, loans given and repaid, and bank fees shall be shown separately.', 'SCL SC-19'],
+      ['The user shall be able to move to the period before or after (not past today) and switch between day, week and month; a month\'s label shall open that month\'s payments with that label in Transactions.', 'SCL SC-19'],
+      ['Home shall show this week\'s spending with its top labels and the change from last week, opening the review.', 'SCL SC-19'],
+      ['The user shall be able to choose any of: a daily review every evening, a weekly review on Sunday evening and a monthly review on the last day of the month, sent as notifications (REQ-NOT-01) at 9 pm Pakistan time with what was spent, the top three labels, the change from the period before and what is free to spend, opening the review. Weekly and monthly shall be on by default; a day with no money in or out shall send no daily review, and each review shall be sent once.', 'SCL SC-19; REQ-NOT-08'],
+      ['Reviews shall be worked out on the server from the ledger, from the transactions of that period only, so the figures match Transactions.', 'SCL SC-19'],
     ],
   },
 ];
