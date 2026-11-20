@@ -288,8 +288,8 @@ def test_questions_are_answered_from_the_ledger_not_the_model(ws):
     client.post("/transactions", json={"account_id": n["id"], "amount": "300", "direction": "debit",
                                        "occurred_at": "2026-11-21T06:00:00Z", "counterparty": "Chai"}, headers=h)
     ask = lambda **q: assistant.parse(db, Settings(), uid, "x", call=js("Mess has PKR 99999", {"type": "ask", **q})).reply
-    assert ask(question="pot", pot="everyday") == "Everyday has PKR 15000.50."   # the model's made-up number is ignored
-    assert "Savings PKR 20000" in ask(question="pot")
+    assert ask(question="pot", pot="everyday") == "Everyday has PKR 15,000.50."   # the model's made-up number is ignored
+    assert "Savings PKR 20,000" in ask(question="pot")
     assert ask(question="account", account="meezan").startswith("Meezan PKR")
     assert ask(question="free").startswith("PKR ") and "free to spend" in ask(question="free")
     assert ask(question="afford", amount=100, pot="Everyday").startswith("Yes.")

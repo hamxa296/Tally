@@ -19,7 +19,7 @@ import urllib.error
 import uuid
 import urllib.parse
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -52,7 +52,7 @@ ACTION_TYPES = {"spend": "record_spending", "income": "record_income", "loan": "
                 "repayment": "record_repayment", "move": "move_between_pots",
                 "transfer": "transfer_between_accounts", "sort": "sort_pending"}
 TOOL_NAMES = set(ACTION_TYPES.values()) | {"check_afford"}   # older tool-call replies are still understood
-QUESTIONS = {"afford", "free", "pot", "account", "spent", "loans", "recent", "bills"}
+QUESTIONS = {"afford", "free", "pot", "account", "spent", "breakdown", "loans", "recent", "bills"}
 
 # ------------------------------------------------------------------ drafts
 
@@ -70,6 +70,7 @@ class Draft:
     note: str | None = None
     date: str | None = None       # YYYY-MM-DD, Pakistan time
     transaction_id: int | None = None
+    label_id: int | None = None   # what it was for (REQ-LBL-02)
     missing: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -88,6 +89,7 @@ class _Ctx:
     people: list[Person]
     pending: list[Transaction]
     unallocated_id: int | None
+    labels: list = field(default_factory=list)
 
 
 def _context(db: Session, user_id: int) -> _Ctx:
@@ -100,7 +102,8 @@ def _context(db: Session, user_id: int) -> _Ctx:
     pending = list(db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.status == TxnStatus.pending, Transaction.parent_id.is_(None))
         .order_by(Transaction.occurred_at.desc()).limit(15)))
-    return _Ctx(accounts, pots, people, pending, unalloc)
+    from app.services import labels as label_svc
+    return _Ctx(accounts, pots, people, pending, unalloc, label_svc.listing(db, user_id))
 
 
 def _norm(s: str) -> str:
@@ -137,6 +140,10 @@ def _pot(ctx: _Ctx, name: str | None) -> int | None:
     return _match(name, [(p.id, p.name) for p in ctx.pots])
 
 
+def _label(ctx: _Ctx, name: str | None) -> int | None:
+    return _match(name, [(x.id, x.name) for x in ctx.labels])
+
+
 def _person(ctx: _Ctx, name: str | None) -> str | None:
     """Known people are matched to their saved spelling; a new name is kept as typed."""
     if not name or not name.strip():
@@ -168,12 +175,14 @@ def _draft(ctx: _Ctx, name: str, a: dict) -> Draft | str | None:
     amt = _amount(a.get("amount"))
     if name == "record_spending":
         d = Draft("spend", amt, account_id=_account(ctx, a.get("account")), pot_id=_pot(ctx, a.get("pot")),
-                  payee=(a.get("payee") or "").strip()[:200] or None, date=_date(a.get("date")))
+                  payee=(a.get("payee") or "").strip()[:200] or None, date=_date(a.get("date")),
+                  label_id=_label(ctx, a.get("label")))
         need = ["amount", "account_id", "pot_id"]
     elif name == "record_income":
         d = Draft("income", amt, account_id=_account(ctx, a.get("account")),
                   pot_id=_pot(ctx, a.get("pot")) or ctx.unallocated_id,
-                  payee=(a.get("payer") or "").strip()[:200] or None, date=_date(a.get("date")))
+                  payee=(a.get("payer") or "").strip()[:200] or None, date=_date(a.get("date")),
+                  label_id=_label(ctx, a.get("label")))
         need = ["amount", "account_id"]
     elif name == "record_loan":
         moved = bool(a.get("account"))
@@ -204,7 +213,7 @@ def _draft(ctx: _Ctx, name: str, a: dict) -> Draft | str | None:
             return None  # the model named a payment that isn't in the list: drop it
         d = Draft("sort", to_pkr(t.amount), transaction_id=t.id, pot_id=_pot(ctx, a.get("pot")),
                   payee=t.counterparty, direction="out" if t.direction == Direction.debit else "in",
-                  account_id=t.account_id)
+                  account_id=t.account_id, label_id=_label(ctx, a.get("label")) or t.label_id)
         need = ["pot_id"]
     else:
         return None
@@ -213,20 +222,45 @@ def _draft(ctx: _Ctx, name: str, a: dict) -> Draft | str | None:
 
 
 def _money(paisa: int) -> str:
-    return f"PKR {to_pkr(paisa)}".replace(".00", "")
+    return f"PKR {paisa / 100:,.0f}" if paisa % 100 == 0 else f"PKR {paisa / 100:,.2f}"
+
+
+MONTH = re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def _span(period: str | None) -> tuple[date, date, str]:
+    """[start, end) dates and how to say it: today, yesterday, week, last_week, month, last_month, YYYY-MM, year."""
+    from app.services import reports
+    today = datetime.now(PKT).date()
+    p = (period or "month").strip().lower()
+    m = MONTH.match(p)
+    if m:
+        y, mo = int(m.group(1)), int(m.group(2))
+        if 1 <= mo <= 12 and 2000 <= y and date(y, mo, 1) <= today:
+            start, end = reports.month_bounds(p)
+            return start, end, f"in {start.strftime('%B') if y == today.year else start.strftime('%B %Y')}"
+        p = "month"
+    if p == "today":
+        return today, today + timedelta(days=1), "today"
+    if p == "yesterday":
+        return today - timedelta(days=1), today, "yesterday"
+    if p == "week":
+        s0, e0 = reports.bounds("week", today)
+        return s0, e0, "this week"
+    if p == "last_week":
+        s0, e0 = reports.bounds("week", today - timedelta(days=7))
+        return s0, e0, "last week"
+    if p == "last_month":
+        s0, e0 = reports.bounds("month", today.replace(day=1) - timedelta(days=1))
+        return s0, e0, f"in {s0.strftime('%B')}"
+    if p == "year":
+        return date(today.year, 1, 1), today + timedelta(days=1), f"in {today.year}"
+    s0, e0 = reports.bounds("month", today)
+    return s0, e0, "this month"
 
 
 def _since(period: str) -> tuple[datetime, str]:
-    today = datetime.now(PKT).date()
-    if period == "today":
-        start, label = today, "today"
-    elif period == "week":
-        start, label = today - timedelta(days=today.weekday()), "this week"
-    elif period == "last_month":
-        first = today.replace(day=1)
-        start, label = (first - timedelta(days=1)).replace(day=1), "last month"
-    else:
-        start, label = today.replace(day=1), "this month"
+    start, _, label = _span(period)
     return datetime.combine(start, time(0), PKT).astimezone(timezone.utc), label
 
 
@@ -252,6 +286,33 @@ def _afford(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str:
     if p.pot_balance_after >= 0:
         return f"Yes. {name} has {_money(p.pot_balance)}; after this it would have {_money(p.pot_balance_after)}."
     return f"Not from {name}: it has {_money(p.pot_balance)}, {_money(-p.pot_balance_after)} short."
+
+
+def _breakdown(db: Session, user_id: int, period: str | None) -> str:
+    """Spending by label for a period, with the change from the period before (REQ-AI-11)."""
+    from collections import defaultdict
+    from app.models import Label
+    from app.services import reports
+    start, end, when = _span(period)
+    rows = [t for t in reports._rows(db, user_id, start, end) if reports._is_spend(t)]
+    came = sum(t.amount for t in reports._rows(db, user_id, start, end) if reports._is_in(t))
+    total = sum(t.amount for t in rows)
+    if not total:
+        return f"Nothing spent {when}." + (f" {_money(came)} came in." if came else "")
+    names = {x.id: x.name for x in db.scalars(select(Label).where(Label.user_id == user_id))}
+    by: dict[int | None, int] = defaultdict(int)
+    for t in rows:
+        by[t.label_id] += t.amount
+    lines = [f"You spent {_money(total)} {when}" + (f", and {_money(came)} came in." if came else ".")]
+    for lid, amt in sorted(by.items(), key=lambda kv: -kv[1])[:8]:
+        lines.append(f"{names.get(lid, 'No label')}: {_money(amt)} ({round(amt * 100 / total)}%)")
+    length = end - start
+    p_spent, _ = reports.totals(db, user_id, start - length, start)
+    if p_spent and length.days >= 7 and end <= datetime.now(PKT).date():   # only whole periods compare fairly
+        change = round((total - p_spent) * 100 / p_spent)
+        if abs(change) >= 5:
+            lines.append(f"That's {abs(change)}% {'more' if change > 0 else 'less'} than the {length.days} days before.")
+    return "\n".join(lines)
 
 
 def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
@@ -287,20 +348,18 @@ def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
             return "You have no accounts yet."
         return "; ".join(f"{x.name} {_money(b.accounts.get(x.id, 0))}" for x in rows) + "."
     if q == "spent":
-        since, label = _since(a.get("period") or "month")
-        pid = _pot(ctx, a.get("pot"))
-        from sqlalchemy import func
-        from app.services.budget import SPEND_INTENTS
-        qy = select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-            Transaction.user_id == user_id, Transaction.direction == Direction.debit,
-            Transaction.occurred_at >= since, Transaction.intent.in_(SPEND_INTENTS))
-        if a.get("period") == "last_month":
-            qy = qy.where(Transaction.occurred_at < _since("month")[0])
-        if pid is not None:
-            qy = qy.where(Transaction.pot_id == pid)
-        total = int(db.scalar(qy) or 0)
+        from app.services import reports
+        start, end, when = _span(a.get("period"))
+        pid, lid = _pot(ctx, a.get("pot")), _label(ctx, a.get("label"))
+        spent, came = reports.totals(db, user_id, start, end, label_id=lid, pot_id=pid)
+        what = f" on {next(x.name for x in ctx.labels if x.id == lid)}" if lid is not None else ""
         where = f" from {next(p.name for p in ctx.pots if p.id == pid)}" if pid is not None else ""
-        return f"You spent {_money(total)}{where} {label}."
+        line = f"You spent {_money(spent)}{what}{where} {when}."
+        if lid is None and pid is None and came:
+            line += f" {_money(came)} came in."
+        return line
+    if q == "breakdown":
+        return _breakdown(db, user_id, a.get("period"))
     if q == "loans":
         views = [v for v in loans.list_registered(db, user_id) if v.outstanding > 0]
         who = _norm(a.get("person") or "")
@@ -315,12 +374,31 @@ def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
         line = "; ".join(parts) + "."
         return line[:1].upper() + line[1:] if parts else "Even with everyone."
     if q == "recent":
-        rows = list(db.scalars(select(Transaction).where(Transaction.user_id == user_id, Transaction.parent_id.is_(None))
-                               .order_by(Transaction.occurred_at.desc()).limit(5)))
+        try:
+            n = max(1, min(int(a.get("count") or 5), 20))
+        except (TypeError, ValueError):
+            n = 5
+        qy = select(Transaction).where(Transaction.user_id == user_id, Transaction.parent_id.is_(None))
+        lid, pid = _label(ctx, a.get("label")), _pot(ctx, a.get("pot"))
+        if lid is not None:
+            qy = qy.where(Transaction.label_id == lid)
+        if pid is not None:
+            qy = qy.where(Transaction.pot_id == pid)
+        if a.get("direction") in ("out", "in"):
+            qy = qy.where(Transaction.direction == (Direction.debit if a["direction"] == "out" else Direction.credit))
+        rows = list(db.scalars(qy.order_by(Transaction.occurred_at.desc(), Transaction.id.desc()).limit(n)))
         if not rows:
             return "Nothing recorded yet."
-        return "; ".join(f"{'−' if t.direction == Direction.debit else '+'}{_money(t.amount)} {(t.counterparty or '').strip()[:30]}".strip()
-                         for t in rows) + "."
+        names = {x.id: x.name for x in ctx.labels}
+        lines = []
+        for t in rows:
+            sign = "−" if t.direction == Direction.debit else "+"
+            when = t.occurred_at.astimezone(PKT).strftime("%d %b")
+            who = (t.counterparty or "").strip()[:30] or ("Cash" if t.direction == Direction.debit else "Money in")
+            tag = f" · {names[t.label_id]}" if t.label_id in names else ""
+            lines.append(f"{when}  {sign}{_money(t.amount)}  {who}{tag}")
+        head = f"Your last {len(rows)}:" if len(rows) > 1 else "Your last one:"
+        return head + "\n" + "\n".join(lines)
     if q == "bills":
         from app.services import budget
         due = budget.upcoming(db, user_id, days=30)[:5]
@@ -340,8 +418,9 @@ Answer with ONE JSON object and nothing else:
 {"reply": "<one short, plain sentence, or empty>", "actions": [ ... ]}
 
 Action types (use the user's own names for accounts, pots and people when they match):
-- {"type":"spend","amount":N,"account":"","payee":"","pot":"","date":"YYYY-MM-DD"}  money paid out for something
-- {"type":"income","amount":N,"account":"","payer":"","pot":"","date":""}  allowance, salary, gift (not a loan)
+- {"type":"spend","amount":N,"account":"","payee":"","pot":"","label":"","date":"YYYY-MM-DD"}  money paid out for
+  something. "label" is what it was for, one of the user's labels (Food, Laundry...); "pot" is where the money came from
+- {"type":"income","amount":N,"account":"","payer":"","pot":"","label":"","date":""}  allowance, salary, gift (not a loan)
 - {"type":"loan","direction":"lent|borrowed","person":"","amount":N,"account":"","pot":"","date":"","note":""}
   lent = the user gave money and is owed; borrowed = the user got money and owes. Give "account" only if
   the money went through one of their accounts.
@@ -350,9 +429,14 @@ Action types (use the user's own names for accounts, pots and people when they m
 - {"type":"move","from_pot":"","to_pot":"","amount":N}  between pots, no bank movement
 - {"type":"transfer","from_account":"","to_account":"","amount":N}  between two of the user's own accounts
 - {"type":"sort","transaction_id":N,"pot":""}  put one of the unsorted payments listed below into a pot
-- {"type":"ask","question":"free|afford|pot|account|spent|loans|recent|bills","amount":N,"pot":"","account":"",
-   "person":"","period":"today|week|month|last_month"}  a question about their money. You can't see any
-   balances: never state an amount yourself, ask with this action and Tally fills in the answer.
+- {"type":"ask","question":"free|afford|pot|account|spent|breakdown|loans|recent|bills","amount":N,"pot":"",
+   "account":"","label":"","person":"","count":N,"direction":"out|in",
+   "period":"today|yesterday|week|last_week|month|last_month|year|YYYY-MM"}
+  a question about their money. You can't see any balances or transactions: never state an amount yourself,
+  ask with this action and Tally fills in the answer. spent = a total (optionally for one label or pot);
+  breakdown = how spending splits across labels; recent = the last "count" transactions (default 5, at most 20),
+  optionally for one label or pot or only money "out"/"in". A named month means YYYY-MM (the most recent one
+  that is not in the future).
 
 Rules:
 - One action per money event. Never invent amounts, people, accounts or pots; leave a field out if unknown.
@@ -370,6 +454,10 @@ Examples:
 "how much is left in mess" → {"reply":"","actions":[{"type":"ask","question":"pot","pot":"Mess"}]}
 "what did i spend this week" → {"reply":"","actions":[{"type":"ask","question":"spent","period":"week"}]}
 "who owes me" → {"reply":"","actions":[{"type":"ask","question":"loans"}]}
+"how did i spend my money last month" → {"reply":"","actions":[{"type":"ask","question":"breakdown","period":"last_month"}]}
+"food pe october mein kitna kharcha hua" → {"reply":"","actions":[{"type":"ask","question":"spent","label":"Food","period":"2026-10"}]}
+"show my last 10 transactions" → {"reply":"","actions":[{"type":"ask","question":"recent","count":10}]}
+"laundry 300 cash" → {"reply":"","actions":[{"type":"spend","amount":300,"account":"Cash","payee":"Laundry","label":"Laundry"}]}
 "can i buy shoes for 6000" → {"reply":"","actions":[{"type":"ask","question":"afford","amount":6000}]}
 "hassan returned 300 to meezan" → {"reply":"","actions":[{"type":"repayment","direction":"they_paid_me","person":"Hassan","amount":300,"account":"Meezan"}]}
 """
@@ -385,6 +473,7 @@ def _prompt(ctx: _Ctx) -> str:
         f"\nToday: {today.isoformat()} ({today.strftime('%A')}).\n"
         f"Accounts: {', '.join(a.name for a in ctx.accounts) or 'none'}.\n"
         f"Pots: {', '.join(p.name for p in ctx.pots) or 'none'}.\n"
+        f"Labels: {', '.join(x.name for x in ctx.labels) or 'none'}.\n"
         f"People: {', '.join(p.name for p in ctx.people) or 'none'}.\n"
         f"Unsorted payments: {pend}."
     )
@@ -635,6 +724,9 @@ def apply(db: Session, user_id: int, d: Draft, op: str) -> str:
                                                                           Pot.kind == PotKind.unallocated)))
         ledger.assign_transaction(db, user_id, txn.id, Intent.purchase if d.kind == "spend" else Intent.income,
                                   pot, operation_id=op + ":a")
+        if d.label_id is not None:
+            from app.services import labels as label_svc
+            label_svc.set_label(db, user_id, txn.id, d.label_id)
         return f"{'Spent' if d.kind == 'spend' else 'Received'} PKR {d.amount}"
     if d.kind == "loan":
         _need(d, "person", "direction")
@@ -676,6 +768,9 @@ def apply(db: Session, user_id: int, d: Draft, op: str) -> str:
         t = ledger._owned(db, Transaction, d.transaction_id, user_id)
         ledger.assign_transaction(db, user_id, t.id, Intent.purchase if t.direction == Direction.debit else Intent.income,
                                   d.pot_id, operation_id=op)
+        if d.label_id is not None:
+            from app.services import labels as label_svc
+            label_svc.set_label(db, user_id, t.id, d.label_id)
         return f"Sorted PKR {to_pkr(t.amount)} {t.counterparty or ''}".strip()
     raise InvalidOperation("Unknown kind of change")
 
