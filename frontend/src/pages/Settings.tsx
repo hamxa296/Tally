@@ -6,6 +6,10 @@ import { refresh, useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
 import { Avatar, ErrorNote, InfoTip, PageHead, Sheet, Switch, useToast } from '../components/ui';
 import { startTour } from '../components/Tour';
+import { IncomeDaySheet } from './Home';
+import { nextIncomeFor, shortDate } from '../lib/allowance';
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 import { canPrompt, currentSubscription, disablePush, enablePush, isInstalled, isIos, onPwaChange, promptInstall, pushSupported } from '../lib/pwa';
 
 /** REQ-NOT-03/04: this device on or off, and which kinds reach the phone. */
@@ -158,8 +162,10 @@ export default function Settings() {
   const fwd = useLoad(api.forwarding);
   const [name, setName] = useState(user?.full_name ?? '');
   const [del, setDel] = useState(false);
+  const [income, setIncome] = useState(false);
   const [error, setError] = useState<unknown>();
   if (!user) return null;
+  const next = nextIncomeFor(user);
   const fwdOn = fwd.data?.status === 'active';
 
   const patch = async (p: Parameters<typeof api.updateMe>[0], msg: string) => {
@@ -194,6 +200,7 @@ export default function Settings() {
             <div><b>How much Tally decides</b><InfoTip>Your own rules always apply. This is about Tally's suggestions for everything else. Protected pots, loans and transfers always wait for you.</InfoTip></div>
             {([
               ['ask', 'Always ask me', ''],
+              ['unsure', 'Only ask when unsure', 'Sorts a payee the way you always do'],
               ['auto', 'Sort it for me after a day', 'You can undo it'],
               ['off', 'No suggestions', ''],
             ] as const).map(([v, label, sub]) => (
@@ -206,12 +213,12 @@ export default function Settings() {
           </section>
 
           <section className="card pad row">
-            <span className="grow"><b>Payday</b><InfoTip>The day your allowance or pay comes in. Home then shows what you can spend per day until then.</InfoTip></span>
-            <select className="input" style={{ width: 'auto' }} aria-label="Day of the month your money arrives" value={user.income_day ?? 0}
-              onChange={(e) => patch({ income_day: +e.target.value }, 'Saved')}>
-              <option value={0}>Not set</option>
-              {Array.from({ length: 31 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            <span className="grow"><b>Payday</b><InfoTip>When your allowance, pay or scholarship comes in. Home then shows what you can spend per day until then.</InfoTip></span>
+            <button className="btn sm" aria-label="When your money arrives" onClick={() => setIncome(true)}>
+              {!next ? 'Not set' : user.next_income_on && next.date.toISOString().slice(0, 10) === user.next_income_on ? shortDate(next.date) : `Every ${ordinal(user.income_day!)}`}
+            </button>
+            {income && <IncomeDaySheet day={user.income_day} on={user.next_income_on ?? null} onClose={() => setIncome(false)}
+              onSave={async (p) => { setUser(await api.updateMe(p)); toast('Saved'); setIncome(false); }} />}
           </section>
 
           <section className="card pad stack">

@@ -7,6 +7,7 @@ import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Skeleton } from '../components/ui';
 import { dueLabel, LimitBar } from './Plan';
+import { LabelPicker, useLabels } from '../components/Labels';
 
 export default function Afford() {
   const pots = useLoad(api.pots);
@@ -14,6 +15,8 @@ export default function Afford() {
   const choices = (pots.data ?? []).filter((p) => p.kind !== 'pending' && !p.archived);
   const [amount, setAmount] = useState('');
   const [pot, setPot] = useState<number | null>(null);
+  const [label, setLabel] = useState<number | null>(null);
+  const labels = useLabels();
   const [res, setRes] = useState<SpendPreview | null>(null);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -25,7 +28,7 @@ export default function Afford() {
     if (!a) { setError(new Error('Enter an amount greater than zero.')); return; }
     if (!selected) return;
     setBusy(true); setError(undefined);
-    try { setRes(await api.previewSpend(selected, a)); } catch (e) { setError(e); } finally { setBusy(false); }
+    try { setRes(await api.previewSpend(selected, a, label)); } catch (e) { setError(e); } finally { setBusy(false); }
   };
   const before = res ? toPaisa(res.pot_balance) : 0;
   const after = res ? toPaisa(res.pot_balance_after) : 0;
@@ -49,6 +52,7 @@ export default function Afford() {
               ))}
             </div>
           </div>
+          <LabelPicker value={label} onChange={(v) => { setLabel(v); setRes(null); }} title="What's it for? (optional)" />
           <button className="btn primary block" disabled={busy || !amount} onClick={check}>Check</button>
           <ErrorNote error={error} />
           {res && sel && (
@@ -66,7 +70,7 @@ export default function Afford() {
                 <div style={{ width: `${before > 0 ? Math.max(0, Math.min(100, (after / before) * 100)) : 0}%`, background: potColor(sel, pots.data) }} />
               </div>
               {res.protected && <div className="warn small row"><Lock size={15} /> {sel.name} is protected. Tally will ask before money leaves it.</div>}
-              {res.limits_after.map((l) => <LimitBar key={l.id} l={l} label={`${l.pot_id ? sel.name : 'All spending'} ${l.period === 'day' ? 'today' : 'this month'}, with this`} />)}
+              {res.limits_after.map((l) => <LimitBar key={l.id} l={l} label={`${l.label_id ? labels.data?.find((x) => x.id === l.label_id)?.name ?? 'Label' : l.pot_id ? sel.name : 'All spending'} ${({ day: 'today', week: 'this week', month: 'this month' } as const)[l.period]}, with this`} />)}
               {res.commitments_due.length > 0 && (
                 <div className="warn small stack" style={{ gap: 4 }}>
                   <b>Bills due from {sel.name} in the next 30 days</b>
