@@ -433,10 +433,17 @@ test('Home shows what is safe to spend per day until money arrives (REQ-AFF-05);
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   const daily = page.getByRole('button', { name: 'Daily amount' });
   await expect(daily).toContainText(/PKR [\d,]+ a day/);
-  await expect(daily).toContainText(/to payday \(1 /);
+  await expect(daily).toContainText(/until money comes \(1 /);
+  // money that isn't monthly: a date wins over payday (REQ-AFF-06)
+  await daily.click();
+  await page.getByRole('dialog').getByRole('tab', { name: 'On a date' }).click();
+  const later = new Date(Date.now() + 40 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  await page.getByRole('dialog').getByLabel('Next money comes on').fill(later);
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(daily).toContainText(/(39|40) days until money comes/);
 
   await page.goto('/settings');
-  await expect(page.getByLabel('Day of the month your money arrives')).toHaveValue('1');
+  await expect(page.getByRole('button', { name: 'When your money arrives' })).not.toHaveText('Not set');
   const modes = page.getByRole('region', { name: 'How much Tally decides' });
   await expect(modes.getByRole('radio', { name: /Always ask me/ })).toBeChecked();
   await modes.getByRole('radio', { name: /Sort it for me after a day/ }).click();
@@ -459,6 +466,7 @@ test('one payment can be split between pots in Review (REQ-REV-06)', async ({ pa
   await page.goto('/review');
   await page.getByRole('button', { name: /Split it/ }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Into parts' }).click();
   const rows = dialog.getByTestId('split-row');
   await rows.nth(0).getByLabel('Part 1 amount').fill('200');
   await rows.nth(0).getByRole('button', { name: 'Mess', exact: true }).click();
@@ -927,4 +935,56 @@ test('spending exports as CSV for the period on screen or any dates (REQ-REP-07)
   if (await share.isVisible({ timeout: 1500 }).catch(() => false)) await share.click();
   const text2 = (await import('fs')).readFileSync(await (await got2).path() as string, 'utf8');
   expect(text2.trim()).toBe('month,spent_pkr,came_in_pkr,saved_pkr,fees_pkr,payments,not_sorted_pkr');
+});
+
+test('from the second interviews: split with friends, claims, label limits, repeating bills, only ask when unsure (REQ-REV-12, REQ-LON-15, -16, REQ-PRT-06, -07, REQ-RCP-01, REQ-SUG-10)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  const acct = (await apiAs(page, 'GET', '/accounts'))[0].id;
+  const add = async (amount: string, who: string) => (await apiAs(page, 'POST', '/transactions', { account_id: acct, amount, direction: 'debit', occurred_at: new Date().toISOString(), counterparty: who })).transaction;
+  // a dinner bill split three ways
+  await add('3000', 'Savour Foods');
+  await page.goto('/review');
+  await page.getByRole('button', { name: /Split it/ }).click();
+  const dialog = page.getByRole('dialog');
+  for (const f of ['Ali', 'Sara']) {
+    await dialog.getByLabel("Friend's name").fill(f);
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  }
+  await expect(dialog.getByLabel('Who pays what')).toContainText('PKR 1,000');
+  await dialog.getByRole('button', { name: /^Mess/ }).click();
+  await dialog.getByRole('button', { name: 'Split equally' }).click();
+  await expect(page.getByText('2 friends each owe you PKR 1,000')).toBeVisible();
+  await page.goto('/loans');
+  await page.getByTestId('person-card').filter({ hasText: 'Ali' }).getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Ask Ali to pay' }).click();
+  await expect(page.getByText(/Message copied|you owe me PKR 1,000/).first()).toBeVisible();
+  // paid for the society: a claim, not spending
+  await add('800', 'Print Shop');
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Loan', exact: true }).click();
+  await page.getByRole('radio', { name: 'Paid for a society or group' }).click();
+  await page.getByLabel('Who pays you back').fill('Tech Society');
+  await page.getByRole('button', { name: 'Mess', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Record loan' }).click();
+  await expect(page.getByText('To claim back from Tech Society: PKR 800')).toBeVisible();
+  // a weekly limit on Food, and a bill that repeats
+  await page.goto('/plan');
+  await page.getByLabel('Limit a label').selectOption({ label: 'Food' });
+  await page.getByRole('dialog').getByLabel('Weekly limit (PKR)').fill('2000');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save limits' }).click();
+  await expect(page.getByLabel('Label limits')).toContainText('Food');
+  await page.getByRole('button', { name: 'Upcoming bill' }).click();
+  await page.getByRole('dialog').getByLabel('What is it?').fill('Netflix');
+  await page.getByRole('dialog').getByLabel('Amount (PKR)').fill('1100');
+  await page.getByRole('dialog').getByLabel('Repeats').selectOption('month');
+  await page.getByRole('dialog').getByRole('button', { name: 'Add bill' }).click();
+  await page.getByRole('button', { name: 'Mark Netflix paid' }).click();
+  await expect(page.getByText('Netflix paid. Next one added.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mark Netflix paid' })).toHaveCount(1);
+  // sorting: only ask when unsure
+  await page.goto('/settings');
+  await page.getByRole('region', { name: 'How much Tally decides' }).getByRole('radio', { name: /Only ask when unsure/ }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  expect((await apiAs(page, 'GET', '/auth/me')).sort_mode).toBe('unsure');
 });

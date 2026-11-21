@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, HandCoins, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, HandCoins, Plus, Share2, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client';
 import type { LoanDirection, LoanPayment, Person, ReviewAction, Pot, RegisteredLoan, Transaction } from '../api/types';
@@ -34,6 +34,7 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
   const [due, setDue] = useState(loan ? isoDay(loan.due_at) : '');
   const [pot, setPot] = useState<number | ''>(loan?.pot_id ?? '');
   const [note, setNote] = useState(loan?.note ?? '');
+  const [claim, setClaim] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const people = useLoad(api.people).data ?? [];
@@ -50,7 +51,7 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
         await api.updateLoan(loan.id, { person: person.trim(), amount: a, due_at: due ? startOfDay(due) : null, pot_id: pot === '' ? null : pot, note: note || null });
         toast('Loan updated');
       } else {
-        await api.createLoan({ direction, person: person.trim(), amount: a, started_at: startOfDay(started), due_at: due ? startOfDay(due) : null, pot_id: pot === '' ? null : pot, note: note || null });
+        await api.createLoan({ direction, person: person.trim(), amount: a, started_at: startOfDay(started), due_at: due ? startOfDay(due) : null, pot_id: pot === '' ? null : pot, note: note || null, kind: direction === 'lent' && claim ? 'claim' : 'loan' });
         toast(direction === 'borrowed' ? `Recorded: you owe ${person.trim()} ${pkr(a)}` : `Recorded: ${person.trim()} owes you ${pkr(a)}`);
       }
       refresh();
@@ -66,6 +67,13 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
             <button type="button" role="radio" aria-checked={direction === 'borrowed'} className={`chip${direction === 'borrowed' ? ' on' : ''}`} onClick={() => setDirection('borrowed')}>I borrowed</button>
             <button type="button" role="radio" aria-checked={direction === 'lent'} className={`chip${direction === 'lent' ? ' on' : ''}`} onClick={() => setDirection('lent')}>I lent</button>
           </div>
+        )}
+        {!loan && direction === 'lent' && (
+          <label className="row small" style={{ gap: 8, cursor: 'pointer' }}>
+            <input type="checkbox" checked={claim} onChange={(e) => setClaim(e.target.checked)} />
+            <span className="grow">Paid for a society, work or a group</span>
+            <InfoTip>Money you spent on their behalf, to be paid back. Like a loan, it isn't counted as your spending.</InfoTip>
+          </label>
         )}
         <label className="field">{direction === 'borrowed' ? 'Borrowed from' : 'Lent to'}
           <input className="input" required maxLength={120} value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Ali, Ammi, Hassan…" autoComplete="off" />
@@ -296,7 +304,8 @@ function LoanRow({ l, pots, onOpen }: { l: RegisteredLoan; pots: Pot[]; onOpen: 
   return (
     <button className="item" style={{ display: 'block', textAlign: 'left' }} onClick={onOpen}>
       <div className="row">
-        <span className="grow"><b>{l.direction === 'borrowed' ? 'You borrowed' : 'You lent'} {pkr(l.amount)}</b>
+        <span className="grow"><b>{l.direction === 'borrowed' ? 'You borrowed' : l.kind === 'claim' ? 'You paid for them' : 'You lent'} {pkr(l.amount)}</b>
+          {l.kind === 'claim' && <span className="pill" style={{ marginLeft: 6 }}>To claim back</span>}
           <div className="sub row" style={{ gap: 6 }}>
             {pot && <><span className="swatch" style={{ background: potColor(pot, pots) }} />{pot.name} · </>}
             {l.note ? `${l.note} · ` : ''}{dayLabel(l.started_at)} · {l.settled ? WORDS[l.direction].settled : `${pkr(l.paid)} of ${pkr(l.amount)} back`}
@@ -401,6 +410,26 @@ function LinkBox({ me }: { me: Person }) {
   );
 }
 
+/** What a person owes, as a message to send them (REQ-LON-16): the total and what each part was for. */
+export function owedMessage(g: { name: string; net: number; loans: RegisteredLoan[] }): string {
+  const lines = g.loans.filter((l) => !l.settled && l.direction === 'lent')
+    .map((l) => `• ${pkr(l.outstanding)}${l.note ? ` for ${l.note.replace(/^Share of /, 'your share of ')}` : ''} (${new Date(l.started_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})`);
+  const first = g.name.split(' ')[0];
+  return [`Hi ${first}, a quick reminder: you owe me ${pkr(fromPaisa(g.net))}.`, ...(lines.length > 1 || g.loans.some((l) => l.note) ? lines : [])].join('\n');
+}
+
+function ShareOwed({ g }: { g: Group }) {
+  const toast = useToast();
+  const send = async () => {
+    const text = owedMessage(g);
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); toast('Message copied. Paste it in WhatsApp.'); } catch { toast(text); }
+  };
+  return <button type="button" className="btn sm" onClick={send}><Share2 size={15} /> Ask {g.name.split(' ')[0]} to pay</button>;
+}
+
 function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots: Pot[]; open: boolean; toggle: () => void; onOpen: (l: RegisteredLoan) => void; onEdit: () => void }) {
   const both = g.owe > 0 && g.owed > 0;
   const headline = !g.open ? 'All settled' : g.net > 0 ? `Owes you ${pkr(fromPaisa(g.net))}` : g.net < 0 ? `You owe ${pkr(fromPaisa(-g.net))}` : 'Even';
@@ -416,7 +445,9 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots:
           {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
         </div>
       </button>
-      {open && <div className="list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}<div className="item"><button type="button" className="btn sm soft" onClick={onEdit}>{g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}</button></div></div>}
+      {open && <div className="list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}<div className="item row wrap" style={{ gap: 8 }}>
+        {g.net > 0 && !g.linked && <ShareOwed g={g} />}
+        <button type="button" className="btn sm soft" onClick={onEdit}>{g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}</button></div></div>}
     </div>
   );
 }

@@ -6,7 +6,8 @@ import { pkr, toPaisa } from '../lib/money';
 
 const fromPaisa = (p: number) => (p / 100).toFixed(2);
 
-export interface LoanChoice { action: LoanAction | null; loanId: number | null; person: string; due: string; settleWith?: number | null }
+/** 'claim' (REQ-LON-15): paid on behalf of a society, work or a group, who will pay it back. Sent as lend + kind claim. */
+export interface LoanChoice { action: LoanAction | 'claim' | null; loanId: number | null; person: string; due: string; settleWith?: number | null }
 
 const words = (s: string | null | undefined) => new Set((s ?? '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter((w) => w.length > 1));
 const samePerson = (l: RegisteredLoan, t: Transaction) => {
@@ -33,7 +34,7 @@ export function sortLoan(t: Transaction, c: LoanChoice, potId: number) {
     return api.sortAsLoan(t.id, { action: 'settle', pot_id: potId, person_id: c.settleWith });
   }
   return api.sortAsLoan(t.id, {
-    action: c.action!, pot_id: potId, loan_id: c.action === 'repay' ? c.loanId : null,
+    action: c.action === 'claim' ? 'lend' : c.action!, kind: c.action === 'claim' ? 'claim' : 'loan', pot_id: potId, loan_id: c.action === 'repay' ? c.loanId : null,
     person: c.action === 'repay' ? null : c.person.trim(), due_at: c.action !== 'repay' && c.due ? `${c.due}T12:00:00+05:00` : null,
   });
 }
@@ -64,15 +65,16 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
   }, [c, open, settles, t, onChange]);
   const value = c.settleWith != null ? `p${c.settleWith}` : c.loanId != null ? `l${c.loanId}` : '';
   const pick = (v: string) => onChange({ ...c, settleWith: v.startsWith('p') ? +v.slice(1) : null, loanId: v.startsWith('l') ? +v.slice(1) : null });
-  const options: [LoanAction, string, string][] = out
-    ? [['lend', 'I lent it', 'Someone now owes you'], ['repay', 'Paying back a loan', 'Money you borrowed']]
+  const options: [LoanAction | 'claim', string, string][] = out
+    ? [['lend', 'I lent it', 'Someone now owes you'], ['claim', 'Paid for a society or group', 'They will pay you back'], ['repay', 'Paying back a loan', 'Money you borrowed']]
     : [['borrow', 'I borrowed it', 'You now owe someone'], ['repay', 'I was paid back', 'Money you lent']];
   return (
     <div className="stack" style={{ gap: 10 }}>
       <div className="chips" role="radiogroup" aria-label="Which kind of loan">
         {options.map(([a, label, hint]) => (
           <button key={a} type="button" role="radio" aria-checked={c.action === a} title={hint}
-            className={`chip${c.action === a ? ' on' : ''}`} onClick={() => onChange({ ...c, action: a })}>{label}</button>
+            className={`chip${c.action === a ? ' on' : ''}`}
+            onClick={() => onChange({ ...c, action: a, person: a === 'claim' && c.person === (t.counterparty ?? '') ? '' : c.action === 'claim' && !c.person ? t.counterparty ?? '' : c.person })}>{label}</button>
         ))}
       </div>
       {c.action === 'repay' && (
@@ -92,8 +94,9 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
       )}
       {c.action && c.action !== 'repay' && (
         <div className="row wrap" style={{ gap: 10 }}>
-          <label className="field grow">{c.action === 'lend' ? 'Lent to' : 'Borrowed from'}
-            <input className="input" maxLength={120} value={c.person} onChange={(e) => onChange({ ...c, person: e.target.value })} />
+          <label className="field grow">{c.action === 'lend' ? 'Lent to' : c.action === 'claim' ? 'Who pays you back' : 'Borrowed from'}
+            <input className="input" maxLength={120} value={c.person} placeholder={c.action === 'claim' ? 'Society, office, group…' : undefined}
+              onChange={(e) => onChange({ ...c, person: e.target.value })} />
           </label>
           <label className="field">Due back (optional)
             <input className="input" type="date" value={c.due} onChange={(e) => onChange({ ...c, due: e.target.value })} />

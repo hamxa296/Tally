@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Scissors, X } from 'lucide-react';
+import { Plus, Scissors, Users, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { Intent, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
@@ -15,6 +15,109 @@ const IN: [Intent, string][] = [['income', 'Income'], ['loan_repayment', 'Loan r
 const MAX_PARTS = 12;
 
 export function SplitSheet({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose: () => void }) {
+  const out = t.direction === 'debit';
+  const [mode, setMode] = useState<'friends' | 'parts'>(out && !t.parts?.length ? 'friends' : 'parts');
+  return (
+    <Sheet title="Split this payment" onClose={onClose}>
+      {out && (
+        <div className="seg" role="tablist" aria-label="How to split" style={{ marginBottom: 12 }}>
+          <button role="tab" aria-selected={mode === 'friends'} className={mode === 'friends' ? 'on' : ''} onClick={() => setMode('friends')}><Users size={15} /> With friends</button>
+          <button role="tab" aria-selected={mode === 'parts'} className={mode === 'parts' ? 'on' : ''} onClick={() => setMode('parts')}><Scissors size={15} /> Into parts</button>
+        </div>
+      )}
+      {mode === 'friends' ? <SplitWithFriends t={t} pots={pots} onClose={onClose} /> : <SplitParts t={t} pots={pots} onClose={onClose} />}
+    </Sheet>
+  );
+}
+
+/** REQ-REV-12: a bill shared with friends. Your share is spending; each friend's share is a loan to them. */
+function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose: () => void }) {
+  const toast = useToast();
+  const people = useLoad(api.people).data ?? [];
+  const accounts = (useLoad(api.accounts).data ?? []).filter((a) => !a.archived);
+  const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
+  const [friends, setFriends] = useState<string[]>([]);
+  const [name, setName] = useState('');
+  const [me, setMe] = useState(true);
+  const [pot, setPot] = useState<number | null>(null);
+  const [account, setAccount] = useState<number | null>(null);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const total = toPaisa(t.amount);
+  const heads = friends.length + (me ? 1 : 0);
+  const share = heads ? Math.floor(total / heads) : 0;
+  const mine = me ? total - share * friends.length : 0;      // any odd paisa stay with you
+  const home = pots.find((p) => p.id === pot)?.account_id ?? null;
+  const acct = home ?? account ?? (accounts.length === 1 ? accounts[0].id : null);
+  const add = (n: string) => {
+    const v = n.trim();
+    if (v && !friends.some((f) => f.toLowerCase() === v.toLowerCase()) && friends.length < MAX_PARTS - 1) setFriends([...friends, v]);
+    setName('');
+  };
+  const ready = friends.length > 0 && heads >= 2 && share > 0 && pot != null && acct != null;
+  const go = async () => {
+    setBusy(true); setError(undefined);
+    const amt = (p: number) => (p / 100).toFixed(2);
+    try {
+      await api.splitTransaction(t.id, [
+        ...(me ? [{ amount: amt(mine), intent: 'purchase' as Intent, pot_id: pot!, account_id: acct }] : []),
+        ...friends.map((f) => ({ amount: amt(share), intent: 'loan_given' as Intent, pot_id: pot!, account_id: acct, person: f })),
+      ]);
+      refresh();
+      toast(`${friends.length === 1 ? `${friends[0]} owes` : `${friends.length} friends each owe`} you ${pkr(amt(share))}`);
+      onClose();
+    } catch (e) { setError(e); setBusy(false); }
+  };
+  const suggestions = people.filter((x) => !friends.some((f) => f.toLowerCase() === x.name.toLowerCase())
+    && (!name.trim() || x.name.toLowerCase().includes(name.trim().toLowerCase()))).slice(0, 6);
+  return (
+    <div className="stack">
+      <form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); add(name); }}>
+        <input className="input grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="Friend's name" aria-label="Friend's name" maxLength={120} enterKeyHint="done" />
+        <button className="btn" type="submit" disabled={!name.trim()}><Plus size={16} /> Add</button>
+      </form>
+      {suggestions.length > 0 && (
+        <div className="chips" aria-label="People you already have">{suggestions.map((x) => <button key={x.id} type="button" className="chip" onClick={() => add(x.name)}>{x.name}</button>)}</div>
+      )}
+      <div className="list" aria-label="Who pays what">
+        <label className="item row" style={{ gap: 10, cursor: 'pointer' }}>
+          <input type="checkbox" checked={me} onChange={(e) => setMe(e.target.checked)} aria-label="Include me" />
+          <b className="grow">Me</b><span className="amt">{me && heads ? pkr(amt2(mine)) : '–'}</span>
+        </label>
+        {friends.map((f) => (
+          <div key={f} className="item row" style={{ gap: 10 }}>
+            <button type="button" className="icon-btn" aria-label={`Remove ${f}`} onClick={() => setFriends(friends.filter((x) => x !== f))}><X size={15} /></button>
+            <b className="grow ellipsis">{f}</b><span className="amt">{pkr(amt2(share))}</span>
+          </div>
+        ))}
+      </div>
+      <div>
+        <div className="small muted" style={{ marginBottom: 6 }}>Paid from</div>
+        <div className="chips">
+          {choices.map((p) => (
+            <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
+              <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {pot != null && home == null && accounts.length > 1 && (
+        <label className="field">Which account?
+          <select className="input" value={account ?? ''} onChange={(e) => setAccount(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">Choose an account</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </label>
+      )}
+      <ErrorNote error={error} />
+      <button className="btn primary block" disabled={busy || !ready} onClick={go}><Users size={16} /> Split equally</button>
+    </div>
+  );
+}
+
+const amt2 = (p: number) => (p / 100).toFixed(2);
+
+function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose: () => void }) {
   const toast = useToast();
   const out = t.direction === 'debit';
   const kinds = out ? OUT : IN;
@@ -56,11 +159,7 @@ export function SplitSheet({ t, pots, onClose }: { t: Transaction; pots: Pot[]; 
   };
 
   return (
-    <Sheet title="Split this payment" onClose={onClose}>
       <div className="stack">
-        <div className="soft small">
-          {pkr(t.amount)} {out ? 'paid to' : 'from'} {t.counterparty || 'someone'}. Divide it into parts, and each part goes to its own pot or loan.
-        </div>
         {rows.map((r, i) => (
           <div key={i} className="card pad stack" style={{ gap: 10 }} data-testid="split-row">
             <div className="row" style={{ gap: 8 }}>
@@ -115,6 +214,5 @@ export function SplitSheet({ t, pots, onClose }: { t: Transaction; pots: Pot[]; 
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy || !ready} onClick={go}><Scissors size={16} /> Save split</button>
       </div>
-    </Sheet>
   );
 }
