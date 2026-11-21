@@ -52,6 +52,8 @@ def sequence(name, title, parts, msgs, frags=(), widths=None, legend=True):
                          and len(msgs[j]) > 3 and msgs[j][3] == "r"), None)
             if back:
                 spans[src].append((y - 6, back + 8))
+                # the callee stays active until it sends that reply, so its bar is one piece
+                spans[dst].append((y - 6, back + 8))
         if not any(a <= y <= b for a, b in spans[src]):
             spans[src].append((y - 10, y + 10))
     for p, iv in spans.items():
