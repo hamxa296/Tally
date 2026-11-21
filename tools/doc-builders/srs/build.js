@@ -68,7 +68,7 @@ C.push(
   new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
   p('for', { align: AlignmentType.CENTER }),
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 2.4', { align: AlignmentType.CENTER }),
+  p('Version 2.6', { align: AlignmentType.CENTER }),
   p('Group No: 3', { align: AlignmentType.CENTER }),
   gap(),
   table([2200, 3600, W - 5800], [
@@ -103,6 +103,8 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '20 November 2026', 'Added SC-15: feature 4.16 Ask Tally, a plain-language assistant, typed or spoken, that proposes changes through tools for the user to check and confirm (REQ-AI-01 to -07). Settles TBD-2 for the assistant: Groq, gpt-oss-20b with llama-3.1-8b-instant as backup.', '2.2'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Added SC-16, SC-17 and SC-18, raised by a team member from live use (not from interviews). SC-16: Ask Tally becomes a short chat that also answers questions about the user\'s money from the ledger, keeps the conversation for corrections, and reads one JSON answer holding several actions; gpt-oss-120b with gpt-oss-20b as backup, because Groq shut down llama-3.1-8b-instant (4.16 revised, REQ-AI-08 to -10). SC-17: notifications in the app and as Web Push (new feature 4.17, REQ-NOT-01 to -08). SC-18: Tally installable as an app with its own icon and an offline shell (new feature 4.18, REQ-PWA-01 to -04). Updated 3.3, 3.4, B.5, Appendix C (TBD-2) and Appendix D.', '2.3'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Added SC-19 and SC-20, raised by a team member from live use (not from interviews). SC-19: labels for what money was spent on, filled in from the payee and remembered (new feature 4.19, REQ-LBL-01 to -06); spending reviews by day, week and month, on a page, on Home and as notifications (new feature 4.20, REQ-REP-01 to -06); Ask Tally answers spending by label and month and lists the last transactions (REQ-AI-11, -12). SC-20: the app opens in one request with the last figures shown at once (new NFR-PRF-04, REQ-PWA-02 reworded); Can I afford it? and Check balance leave Home (Check balance moves to Accounts). Updated 3.1 and Appendix D.', '2.4'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Added SC-21, raised by a team member from live use: spending exports as CSV (new REQ-REP-07) and uncluttered screens (new NFR-QUA-09: no explanatory captions under headings and controls, help behind an info icon; Move money picks pots as tiles and does not open the keyboard). Updated 3.1 and Appendix D.', '2.5'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Applied SC-22 from interviews INT-06 to INT-08 and the questionnaire QST-01 (64 responses). New REQ-SUG-10 (only ask when unsure), REQ-REV-12 (split a bill with friends), REQ-PRT-06 (weekly and per-label limits), REQ-PRT-07 (repeating bills), REQ-AFF-06 (a next income date for money that is not monthly), REQ-LON-15 (claims) and REQ-LON-16 (a reminder message for what is owed). Feature 4.13 raised to Should and specified (REQ-RCP-01 to -04). New AS-5 (alerts by email reach only part of the users). Updated 3.1, Appendix C (TBD-5), Appendix D and Appendix E.', '2.6'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -246,6 +248,7 @@ C.push(
     ['DP-2', 'At least 150 labelled transactions available for model evaluation (SCP 8.2).'],
     ['DP-3', 'At least three consenting students for the pilot (SCP 8.2).'],
     ['DP-4', 'A dedicated Gmail account with 2-Step Verification and an app password for the ingestion inbox (SCL SC-05).'],
+    ['AS-5', 'Automatic capture depends on banks sending email alerts. In QST-01 only 10 of 64 respondents said every bank or wallet they use does; 22 get SMS or app notifications only and 13 did not know. A web app cannot read SMS, so for the rest Tally relies on quick cash entry, CSV import and Ask Tally; reading SMS would need a native Android app and is out of scope for release 1.0 (INT-03, INT-07).'],
   ]),
 );
 
@@ -261,12 +264,14 @@ C.push(
     ['Accounts', 'Create and manage accounts; Check balance (reconcile) from here (4.2, 4.10)'],
     ['Pots', 'Create, protect and reallocate pots; commitments and limits (4.2, 4.8)'],
     ['Transactions', 'Full history with filters; shows source, rule or suggestion used'],
-    ['Review inbox', 'Pending and flagged items; accept, edit, reject, batch accept (4.6)'],
+    ['Review inbox', 'Pending and flagged items; accept, edit, reject, batch accept; split into parts or with friends; claims (4.6, 4.12)'],
+    ['Bills & limits', 'Bills, repeating or once, and payees that look like monthly bills; limits overall, per pot and per label (4.8, 4.13)'],
+    ['Loans', 'Loans and claims by person, with a reminder message to send (4.12)'],
     ['Rules', 'View, reorder, edit and disable rules (4.7)'],
     ['Can I afford it?', 'Read-only affordability preview, from More or by asking Tally (4.9, 4.16)'],
-    ['Spending', 'Spending review by day, week or month: by label, pot, payee and day; review notifications (4.20)'],
+    ['Spending', 'Spending review by day, week or month: by label, pot, payee and day; review notifications; export as CSV (4.20)'],
     ['Notifications', 'Everything Tally told the user, newest first (4.17)'],
-    ['Settings', 'Install, notifications, labels, AI help, email forwarding, delete account'],
+    ['Settings', 'Install, notifications, labels, AI help, how much Tally decides, payday or next income date, email forwarding, delete account'],
   ]),
   p('Figures 3.1 and 3.2 are low-fidelity wireframes of the main mobile screens (360 px class width, NFR-QUA-07). They fix layout and content, not visual design. Editable draw.io sources are kept with the other diagrams (Appendix B).'),
   ...figure('uml/11-wireframes-home-review-pots.png', 'Figure 3.1: WF-01 Dashboard (UC-02, UC-03, UC-04), WF-02 Review inbox (UC-07, UC-08), WF-03 Move money out of a protected pot (UC-10)'),
@@ -301,7 +306,7 @@ C.push(
 // ================= 4. SYSTEM FEATURES =================
 C.push(
   h1('4. System Features'),
-  p('Requirements are organised by system feature. Features 4.2 and 4.4 to 4.13 correspond to Scope Document features F1 to F11; features 4.1 and 4.3 are introduced by change requests SC-02 and SC-03, feature 4.14 by the alert email analysis, feature 4.15 by change request SC-11, feature 4.16 by SC-15 (revised by SC-16 and SC-19), features 4.17 and 4.18 by SC-17 and SC-18, and features 4.19 and 4.20 by SC-19 (DOC-01 to DOC-03).'),
+  p('Requirements are organised by system feature. Features 4.2 and 4.4 to 4.13 correspond to Scope Document features F1 to F11; features 4.1 and 4.3 are introduced by change requests SC-02 and SC-03, feature 4.14 by the alert email analysis, feature 4.15 by change request SC-11, feature 4.16 by SC-15 (revised by SC-16 and SC-19), features 4.17 and 4.18 by SC-17 and SC-18, and features 4.19 and 4.20 by SC-19 (with REQ-REP-07 from SC-21), and feature 4.13 specified by SC-22 (DOC-01 to DOC-03).'),
 );
 const allReqs = [];
 features.forEach((f, idx) => {
@@ -367,6 +372,7 @@ C.push(
     ['NFR-QUA-06 Availability', 'Best effort on free tiers; no formal uptime commitment for release 1.0. Ingestion shall not lose an email that arrives while the API is asleep (the handler retries).', 'SCL SC-02, SC-03'],
     ['NFR-QUA-07 Portability', 'The client shall work on the browsers listed in 2.4 at widths from 360 px.', 'BRN-01'],
     ['NFR-QUA-08 Guided tour', 'On a user\'s first sign-in the app shall offer a guided tour that highlights each main screen and control in turn and explains it in one short card. The tour shall be skippable at any step, shown once per device, and replayable from Settings. Supports NFR-QUA-04.', 'SCP O5'],
+    ['NFR-QUA-09 Uncluttered screens', 'Screens shall carry no explanatory captions under headings, fields and controls; an explanation a user may need shall sit behind an info icon that opens it in place and stays within the screen. Choices from a short list (such as the pots in Move money) shall be shown as tiles to tap rather than the phone\'s own picker, and a sheet shall not open the keyboard until the user taps a field. Supports NFR-QUA-04.', 'SCL SC-21'],
   ]),
   h2('5.5 Business Rules'),
   table([1000, W - 1000], [
@@ -455,7 +461,7 @@ C.push(
     ['Assigned to Pot', 'Moved from Pending to a pot by a rule or the user', 'Assigned to Pot (reassigned); Pending (unassigned by reversing entry); final (account deleted)'],
     ['Neutral', 'Own-transfer leg paired, or reversal linked to its original', 'final (account deleted)'],
   ]),
-  p('Figures B.1 to B.11 follow UML 2 notation as taught in the course. Every figure has an editable draw.io source in the repository (tools/doc-builders/srs/diagrams/drawio/); open it at app.diagrams.net or in draw.io Desktop, and re-export the PNG after editing.'),
+  p('Figures B.1 to B.11 follow UML 2 notation as taught in the course. Every figure in this appendix, including the two data flow diagrams (B.12 and B.13), has an editable draw.io source in the repository (tools/doc-builders/srs/diagrams/drawio/); open it at app.diagrams.net or in draw.io Desktop, and re-export the PNG after editing.'),
   h2('B.3 Use Case Diagram'),
   ...figure('uml/01-use-case-diagram.png', 'Figure B.1: Use case model. Descriptions of UC-01 to UC-14 are in Appendix G'),
   h2('B.4 Class Diagram'),
@@ -498,7 +504,7 @@ C.push(
     ['TBD-2', 'Resolved 20 Nov 2026 (SC-15) for Ask Tally: Groq free tier; models changed 21 Nov 2026 (SC-16) to gpt-oss-120b with gpt-oss-20b as backup. Still open: whether review suggestions also use it.', 'AI and import lead / Week 3'],
     ['TBD-3', 'Closed for Meezan Bank and NayaPay 14 Nov 2026: real alerts forwarded through Gmail kept a passing DKIM signature and were posted (AS-2 holds for both). Askari Bank: still to confirm with its first live alert.', 'AI and import lead / Week 3'],
     ['TBD-4', 'Closed 12 Nov 2026: alerts analysed (DOC-01 to DOC-03); required fields confirmed (AS-1).', 'Done'],
-    ['TBD-5', 'Five interviews (INT-01 to INT-05) are done and applied through SC-08. Still to do: five to seven further interviews, the questionnaire (QST-01), and filing the raw notes and consent records; update the Source column where they confirm or change requirements.', 'QA and product lead / Week 3'],
+    ['TBD-5', 'Eight interviews (INT-01 to INT-08) are done and applied through SC-08 and SC-22; the questionnaire (QST-01) has 64 responses, applied through SC-22. Still to do: two to four further interviews, and filing the raw notes and consent records.', 'QA and product lead / Week 3'],
     ['TBD-6', 'Closed 13 Nov 2026: no domain; a Gmail inbox with plus-addressing replaces the Cloudflare Email Worker (SCL SC-05).', 'Done'],
     ['TBD-7', 'Closed 12 Nov 2026: CSV header date,amount,direction,account,counterparty,reference; times without a timezone are Pakistan time (backend/README.md).', 'Done'],
   ]),
@@ -511,22 +517,22 @@ const verify = {
   LED: ['Built and deployed, incl. home accounts (SC-06)', 'test_ledger.py (invariant, purchase, transfers, idempotency); test_pots_transfers_loans.py; e2e flows'],
   ING: ['Built and live: address, confirmation, forwarder lock, DKIM, poller, Gmail push (SC-07), screening', 'test_mailbox.py; test_gmail_push.py; test_security_otp.py; test_ingest.py'],
   IMP: ['Built (Meezan, NayaPay, Askari, CSV, JSON)', 'test_parsers.py; test_ingest.py (duplicates); test_api.py (CSV)'],
-  SUG: ['Baseline and classifier built; LLM decision pending (TBD-2)', 'test_suggest.py (schema, evidence, chronological evaluation)'],
-  REV: ['Built (review inbox UI, undo)', 'test_ledger.py (reassign, reversal); test_api.py; e2e flows'],
+  SUG: ['Baseline and classifier built, incl. only ask when unsure (SC-22); LLM decision pending (TBD-2)', 'test_suggest.py (schema, evidence, chronological evaluation); test_round_two.py (sorted at once only when sure; asks after one payment or mixed history; never in ask mode); e2e: second interviews'],
+  REV: ['Built (review inbox UI, undo, split with friends SC-22)', 'test_ledger.py (reassign, reversal); test_api.py; test_round_two.py (friends\' shares become loans, undone with the split); e2e flows; e2e: second interviews'],
   RUL: ['Built', 'test_rules.py; e2e (save as rule)'],
-  PRT: ['Built (protected pots, commitments, limits)', 'test_ledger.py; test_budget.py; e2e (protected pots, bills and limits)'],
-  AFF: ['Built (preview, summaries)', 'test_ledger.py (preview writes nothing); test_budget.py; e2e (afford check)'],
+  PRT: ['Built (protected pots, commitments, limits; weekly and label limits and repeating bills SC-22)', 'test_ledger.py; test_budget.py; test_round_two.py (weekly label limit, Monday weeks, pot or label, privacy, repeating bills once); e2e (protected pots, bills and limits; second interviews)'],
+  AFF: ['Built (preview, summaries, next income date SC-22)', 'test_ledger.py (preview writes nothing); test_budget.py; test_round_two.py (date wins until it passes; end of month); e2e (afford check; daily amount)'],
   REC: ['Built', 'test_ledger.py (reconciliation with adjustment); e2e'],
   CPY: ['Built, incl. transfer pot moves (SC-06)', 'test_ingest.py; test_pots_transfers_loans.py; e2e (transfer pot question)'],
   CNV: ['Not started', 'Planned: preview-before-apply test'],
   AI: ['Built (SC-15, SC-16, SC-19)', 'test_assistant.py and test_labels_reports.py (22 tests: several actions, questions from the ledger, breakdowns by label and month, last N transactions, labels on drafts, chat history, JSON request); e2e: spending by label and last transactions; a sentence becomes a draft to save; a correction redoes the draft and a question is answered; a voice note becomes a draft'],
   NOT: ['Built (SC-17); push needs VAPID keys on the server', 'test_notifications.py (13 tests, incl. real RFC 8291 encryption, no push on rollback, once per key); e2e: the bell shows what happened and takes you there'],
   LBL: ['Built (SC-19)', 'test_labels_reports.py (ready-made labels, guessed from the payee, remembered per payee, on typed-in and sorted payments, add/rename/archive, privacy); e2e: labels and the spending review; a new label is offered everywhere'],
-  REP: ['Built (SC-19)', 'test_labels_reports.py (a week in review, what is not spending, split parts once, digests at 9 pm once, quiet days, headline, Home bundle); e2e: labels and the spending review'],
+  REP: ['Built (SC-19, SC-21)', 'test_labels_reports.py (a week in review, what is not spending, split parts once, digests at 9 pm once, quiet days, headline, Home bundle) and test_exports.py (CSV columns and names, totals by label, pot and month, zip, formula escaping, privacy, bad ranges); e2e: labels and the spending review; spending exported as CSV'],
   PWA: ['Built (SC-18)', 'e2e: manifest, icons and service worker served; checked in Chrome: installable with no errors, opens offline, a push message shows a notification'],
   P2P: ['Built (SC-11)', 'test_peers.py (5 tests); e2e: pair once, then loans and repayments reach the other side'],
-  LON: ['Built (SC-06)', 'test_pots_transfers_loans.py (register, repayments, owed per pot, sorting as a loan, repayment guesses, older loans); e2e (loans; loan details and repayment guess)'],
-  RCP: ['Not started (Could)', 'Planned'],
+  LON: ['Built (SC-06; claims and reminder message SC-22)', 'test_pots_transfers_loans.py (register, repayments, owed per pot, sorting as a loan, repayment guesses, older loans); test_round_two.py (claims not spending); e2e (loans; loan details and repayment guess; second interviews)'],
+  RCP: ['Built (SC-22)', 'test_round_two.py (three months spotted, amounts all over not, added bill no longer offered, not a bill remembered and private); e2e: second interviews (repeating bill)'],
 };
 features.forEach(f => {
   const ids = allReqs.filter(r => r.feature === f).map(r => r.id);
@@ -537,7 +543,7 @@ tm.push(['NFR', 'Security and privacy', 'NFR-SEC-01 to -10', 'Built except HTTPS
 tm.push(['O5', 'Pilot (all core features)', 'NFR-QUA-04', 'Weeks 4-6', 'Task-based pilot with 3+ students']);
 C.push(
   h1('Appendix D: Requirements Traceability Matrix'),
-  p('Forward traceability from objectives and change requests to features, requirements, implementation status and the automated tests that verify them. The backend suite has 579 tests, all passing on SQLite and PostgreSQL 16 on 21 Nov 2026 (both new migrations were also checked up and down on PostgreSQL), and 34 end-to-end flows pass on mobile and desktop browsers. Acceptance test case IDs will be added in the test plan (D6).'),
+  p('Forward traceability from objectives and change requests to features, requirements, implementation status and the automated tests that verify them. The backend suite has 599 tests, all passing on SQLite and PostgreSQL 16 on 21 Nov 2026 (the SC-22 migration was also checked up, down and up again on both), and 36 end-to-end flows pass on mobile and desktop browsers. Acceptance test case IDs will be added in the test plan (D6).'),
   table([1500, 2000, 1500, 1726, 2300], tm),
 );
 
@@ -555,8 +561,9 @@ C.push(
     ['DOC-01', 'Document analysis', 'Meezan Bank alert emails: about 200 analysed, 6 formats (Appendix F)', 'Complete, 12 Nov 2026'],
     ['DOC-02', 'Document analysis', 'NayaPay alert emails: about 90 analysed, 14 formats (Appendix F)', 'Complete, 12 Nov 2026'],
     ['DOC-03', 'Document analysis', 'Askari Bank alert emails: about 27 analysed, 4 sender addresses (Appendix F)', 'Complete, 12 Nov 2026'],
-    ['INT-01..05', 'Interviews', '15-minute semi-structured interviews with student users', 'Conducted November 2026; synthesis report received 15 Nov 2026 (TBD-5 for the remainder)'],
-    ['QST-01', 'Questionnaire', 'Online survey of 20 to 30 students on accounts, tracking habits and needed features', 'Planned, Week 2 (TBD-5)'],
+    ['INT-01..05', 'Interviews', '15-minute semi-structured interviews with student users', 'Conducted November 2026; synthesis report received 15 Nov 2026'],
+    ['INT-06..08', 'Interviews', 'Three further interviews: a freelancing CS student, a commuting scholarship student, a student handling society money', 'Conducted November 2026; synthesis report received 21 Nov 2026 (applied through SC-22)'],
+    ['QST-01', 'Questionnaire', 'Online survey of students on accounts, tracking habits and needed features (Google Forms)', 'Complete: 64 responses, 12 to 21 Nov 2026'],
     ['BRN-01', 'Workshop', 'Team requirements workshop on hosting, ingestion, security and data model decisions', 'Complete, 12 Nov 2026'],
     ['BRN-02', 'Security review', 'OTP / credential exposure threat review after DOC-01 to DOC-03 showed OTPs share the transaction sender', 'Complete, 12 Nov 2026'],
   ]),
@@ -638,5 +645,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v2.4.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v2.6.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
