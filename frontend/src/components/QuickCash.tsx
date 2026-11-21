@@ -35,7 +35,7 @@ export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: 
     return (
       <Sheet title="Cash spending" onClose={onClose}>
         <div className="stack">
-          <p className="muted" style={{ margin: 0 }}>Add a Cash account first, with the cash you have on you right now. Then cash spending takes two taps.</p>
+          <p className="muted" style={{ margin: 0 }}>Add a Cash account first.</p>
           <button className="btn" onClick={onMore}>Add a different transaction</button>
         </div>
       </Sheet>

@@ -1,4 +1,4 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { api } from '../api/client';
 import { refresh, useLoad } from '../lib/data';
 import { pkr } from '../lib/money';
@@ -26,7 +26,6 @@ export function MovesBanner() {
           }}><Check size={15} /> I’ve moved it</button>
         </div>
       ))}
-      <div className="tiny muted row" style={{ gap: 4 }}><ArrowRight size={12} /> Tally takes your word for it and records the transfer on both accounts.</div>
       <ErrorNote error={error} />
     </section>
   );

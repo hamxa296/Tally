@@ -5,7 +5,7 @@ import type { Account, ChatTurn, Draft, Label, Pot } from '../api/types';
 import { LabelPicker, useLabels } from './Labels';
 import { refresh } from '../lib/data';
 import { pkr } from '../lib/money';
-import { Sheet, useToast } from './ui';
+import { InfoTip, Sheet, useToast } from './ui';
 
 const SUGGESTIONS = ['chai 120 from NayaPay, Mess', 'How did I spend my money last month?', 'Show my last 10 transactions', 'Who owes me money?'];
 const MAX_SECONDS = 30;
@@ -276,7 +276,7 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
         <div className="chat-thread" aria-live="polite">
           {empty && (
             <div className="chat-empty">
-              <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what you spent, lent or moved, or ask about your money.</p>
+              <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what you spent, or ask about your money.<InfoTip>What you type or say, and the names of your accounts, pots and people, go to Groq’s AI. Balances and emails never do, and voice notes aren’t kept. Nothing is saved until you tap Save.</InfoTip></p>
               <ul className="suggest">
                 {SUGGESTIONS.map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
               </ul>
@@ -328,7 +328,6 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
             <button className="composer-btn send" disabled={busy || text.trim().length < 2} aria-label="Ask"><ArrowUp size={17} /></button>
           )}
         </form>
-        <p className="tiny muted chat-note">What you type or say, and the names of your accounts, pots and people, go to Groq's AI. Balances and emails never do, and voice notes aren't kept.</p>
       </div>
     </Sheet>
   );

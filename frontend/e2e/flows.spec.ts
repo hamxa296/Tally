@@ -16,9 +16,14 @@ async function register(page: Page, tour = false) {
   return email;
 }
 
-async function pick(select: Locator, pattern: string) {
-  const value = await select.evaluate((el: HTMLSelectElement, src) => [...el.options].find((o) => new RegExp(src).test(o.text))?.value, pattern);
-  await select.selectOption(value!);
+/** Choose an option in a dropdown, or a tile in a group of tiles (Move money uses tiles). */
+async function pick(target: Locator, pattern: string) {
+  if (!(await target.evaluate((el) => el.tagName === 'SELECT'))) {
+    await target.getByRole('radio', { name: new RegExp(pattern) }).click();
+    return;
+  }
+  const value = await target.evaluate((el: HTMLSelectElement, src) => [...el.options].find((o) => new RegExp(src).test(o.text))?.value, pattern);
+  await target.selectOption(value!);
 }
 
 async function setUp(page: Page) {
@@ -128,7 +133,7 @@ test('forwarding address, login errors and account deletion', async ({ page }) =
   const email = await register(page);
   await page.goto('/settings/forwarding');
   await expect(page.getByText(/tally\.inbox\+/)).toBeVisible();
-  await expect(page.getByText('We never keep OTP or password emails')).toBeVisible();
+  await expect(page.getByText('OTP and password emails are never kept')).toBeVisible();
   // guided setup: step 1 is current with a direct link into Gmail; later steps stay closed until it's their turn
   await expect(page.getByRole('region', { name: /Step 1/ })).toHaveAttribute('aria-current', 'step');
   await expect(page.getByRole('link', { name: 'Open Gmail forwarding settings' })).toHaveAttribute('href', /#settings\/fwdandpop$/);
@@ -434,10 +439,10 @@ test('Home shows what is safe to spend per day until money arrives (REQ-AFF-05);
   await expect(page.getByLabel('Day of the month your money arrives')).toHaveValue('1');
   const modes = page.getByRole('region', { name: 'How much Tally decides' });
   await expect(modes.getByRole('radio', { name: /Always ask me/ })).toBeChecked();
-  await modes.getByRole('radio', { name: /Apply the suggestion/ }).click();
+  await modes.getByRole('radio', { name: /Sort it for me after a day/ }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.reload();
-  await expect(modes.getByRole('radio', { name: /Apply the suggestion/ })).toBeChecked();
+  await expect(modes.getByRole('radio', { name: /Sort it for me after a day/ })).toBeChecked();
   expect((await apiAs(page, 'GET', '/auth/me')).sort_mode).toBe('auto');
 });
 
@@ -563,7 +568,7 @@ test('moving pot money cannot go beyond what the pot holds (REQ-LED-16)', async 
   await pick(d.getByLabel('From'), 'Mess');
   await pick(d.getByLabel('To'), 'Not in a pot yet');
   await d.getByPlaceholder('PKR 0').fill('9000');
-  await expect(d.getByText(/only has PKR 5,000, so you can move up to that/)).toBeVisible();
+  await expect(d.getByText(/Mess has PKR 5,000/)).toBeVisible();
   await expect(d.getByRole('button', { name: 'Move money' })).toBeDisabled();
 });
 
@@ -681,7 +686,7 @@ test('an empty pot can’t pay for anything (REQ-LED-17)', async ({ page }) => {
   await page.goto('/review');
   const card = page.getByRole('article', { name: 'Tuck Shop PKR 140' });
   await expect(card.getByRole('button', { name: /^Empty/ })).toBeDisabled();
-  await expect(card.getByText(/Greyed-out pots don’t have PKR 140/)).toBeVisible();
+  await expect(card.getByText(/Greyed out: not enough in the pot/)).toBeVisible();
   await card.getByRole('button', { name: 'Mess', exact: true }).click();
   await card.getByRole('button', { name: 'Apply once' }).click();
   await expect(page.getByRole('article', { name: 'Tuck Shop PKR 140' })).toHaveCount(0);
