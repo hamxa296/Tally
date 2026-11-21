@@ -1,7 +1,9 @@
 """Splitting one payment into several parts at sort time (REQ-REV-06..08).
 
 A split payment stays one real transaction (the one the bank reported). Its parts are child
-transactions that carry the amount, what it was, the pot, and, for a repayment, the loan. All the
+transactions that carry the amount, what it was, the pot, and, for a repayment, the loan. Money out
+can also be lent in a part: a bill shared with friends is split into your share and a new loan for
+each friend's share (REQ-REV-12). All the
 pot postings go into a single journal entry on the parent, so undoing the split is one reversal.
 """
 from __future__ import annotations
@@ -30,6 +32,7 @@ class Part:
     pot_id: int
     loan_id: int | None = None
     account_id: int | None = None   # where the money belongs; worked out from the pot or the only account
+    person: str | None = None       # money out lent in this part: a new loan to this person (REQ-REV-12)
 
 
 def parts_of(db: Session, txn: Transaction) -> list[Transaction]:
@@ -76,6 +79,10 @@ def _validate(db: Session, user_id: int, txn: Transaction, parts: list[Part]) ->
         pot = ledger._owned(db, Pot, p.pot_id, user_id)
         if pot.kind == PotKind.pending or pot.archived:
             raise InvalidOperation("Choose an active pot other than Pending")
+        if p.person is not None:
+            if not (out and p.intent == Intent.loan_given and p.loan_id is None):
+                raise InvalidOperation("Only money out can be lent to someone in a part")
+            continue
         if p.intent in LOAN_INTENTS:
             if p.loan_id is None:
                 raise InvalidOperation("Choose which loan each repayment part is for")
@@ -130,6 +137,13 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
             if p.loan_id is not None:
                 loan_map[p.loan_id].payments.append(LoanPayment(amount=p.amount, paid_at=txn.occurred_at,
                                                                 transaction_id=part.id))
+            elif p.person is not None:
+                from app.services import loans
+                lent = Loan(user_id=user_id, direction=LoanDirection.lent, person=p.person[:120], principal=p.amount,
+                            started_at=txn.occurred_at, pot_id=p.pot_id, transaction_id=part.id,
+                            note=f"Share of {txn.counterparty}"[:300] if txn.counterparty else "Share of a split bill")
+                loans._set_person(db, user_id, lent, p.person)
+                db.add(lent)
         txn.intent, txn.pot_id, txn.status = None, None, TxnStatus.assigned
         txn.assignment_entry_id = entry.id
         txn.auto_sorted = False

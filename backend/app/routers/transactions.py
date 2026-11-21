@@ -66,7 +66,7 @@ def split(txn_id: int, body: SplitIn, user: User = Depends(current_user), db: Se
     """Sort one payment into several parts, each with its own pot (and loan, for a repayment)."""
     try:
         parts = [splits.Part(amount=to_paisa(p.amount), intent=p.intent, pot_id=p.pot_id, loan_id=p.loan_id,
-                             account_id=p.account_id)
+                             account_id=p.account_id, person=(p.person or '').strip() or None)
                  for p in body.parts]
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter each amount as a number") from exc
@@ -107,7 +107,7 @@ def sort_as_loan(txn_id: int, body: LoanSortIn, user: User = Depends(current_use
     due = body.due_at if body.due_at is None or body.due_at.tzinfo else body.due_at.replace(tzinfo=LOCAL_TZ)
     v = loans.sort_as_loan(db, user.id, txn_id, action=loans.LoanAction(body.action), pot_id=body.pot_id,
                            loan_id=body.loan_id, person=body.person, due_at=due, note=body.note,
-                           person_id=body.person_id)
+                           person_id=body.person_id, kind=body.kind)
     from app.routers.loans import loan_out
     from app.services import peers
     peers.push(db, user.id)

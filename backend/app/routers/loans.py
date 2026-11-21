@@ -27,7 +27,7 @@ def loan_out(v: loans.LoanView) -> RegisteredLoanOut:
         id=x.id, direction=x.direction, person=x.person, person_id=x.person_id, counterparty_id=x.counterparty_id,
         amount=to_pkr(x.principal), paid=to_pkr(v.paid), outstanding=to_pkr(max(v.outstanding, 0)),
         settled=v.settled, started_at=x.started_at, due_at=x.due_at, pot_id=x.pot_id, pot_name=v.pot_name,
-        note=x.note, transaction_id=x.transaction_id, linked=x.peer_loan_id is not None, review=x.review,
+        note=x.note, kind=x.kind or "loan", transaction_id=x.transaction_id, linked=x.peer_loan_id is not None, review=x.review,
         review_note=x.review_note, proposed_amount=to_pkr(x.proposed_amount) if x.proposed_amount else None,
         payments=[LoanPaymentOut(id=p.id, amount=to_pkr(p.amount), paid_at=p.paid_at, transaction_id=p.transaction_id,
                                  note=p.note, review=p.review,
@@ -59,7 +59,7 @@ def create_loan(body: LoanIn, user: User = Depends(current_user), db: Session = 
     v = loans.create_loan(
         db, user.id, direction=body.direction, person=body.person, principal=to_paisa(body.amount),
         started_at=_utc(body.started_at) or datetime.now(timezone.utc), due_at=_utc(body.due_at),
-        pot_id=body.pot_id, note=body.note, counterparty_id=body.counterparty_id)
+        pot_id=body.pot_id, note=body.note, counterparty_id=body.counterparty_id, kind=body.kind)
     peers.push(db, user.id)
     return loan_out(v)
 

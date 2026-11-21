@@ -154,7 +154,7 @@ def merge_people(db: Session, user_id: int, from_id: int, into_id: int) -> Perso
 
 def create_loan(db: Session, user_id: int, *, direction: LoanDirection, person: str, principal: int,
                 started_at: datetime, due_at: datetime | None = None, pot_id: int | None = None,
-                note: str | None = None, counterparty_id: int | None = None) -> LoanView:
+                note: str | None = None, counterparty_id: int | None = None, kind: str = "loan") -> LoanView:
     if principal <= 0:
         raise InvalidOperation("Loan amount must be positive")
     if not person.strip():
@@ -164,7 +164,8 @@ def create_loan(db: Session, user_id: int, *, direction: LoanDirection, person: 
             _owned(db, Counterparty, counterparty_id, user_id)
         loan = Loan(user_id=user_id, direction=direction, person=person.strip(), principal=principal,
                     started_at=started_at, due_at=due_at, pot_id=_check_pot(db, user_id, pot_id),
-                    note=(note or "").strip() or None, counterparty_id=counterparty_id)
+                    note=(note or "").strip() or None, counterparty_id=counterparty_id,
+                    kind="claim" if kind == "claim" and direction == LoanDirection.lent else "loan")
         _set_person(db, user_id, loan, person)
         db.add(loan)
         db.flush()
@@ -292,7 +293,7 @@ def settle_plan(db: Session, user_id: int, person_id: int, out: bool) -> tuple[l
 
 def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: LoanAction, pot_id: int,
                  loan_id: int | None = None, person: str | None = None, due_at: datetime | None = None,
-                 note: str | None = None, person_id: int | None = None) -> LoanView:
+                 note: str | None = None, person_id: int | None = None, kind: str = "loan") -> LoanView:
     """Sorting a transaction as a loan in Review records the real loan (REQ-LON-09).
 
     Money out is either a new loan you gave or a repayment of money you borrowed; money in is either
@@ -356,7 +357,7 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
                             person=(person or txn.counterparty).strip()[:120], principal=principal,
                             started_at=txn.occurred_at, due_at=due_at, pot_id=pot_id,
                             note=(note or "").strip() or None, counterparty_id=txn.counterparty_id,
-                            transaction_id=txn.id)
+                            transaction_id=txn.id, kind="claim" if kind == "claim" and out else "loan")
                 _set_person(db, user_id, loan, loan.person)
                 db.add(loan)
             db.flush()
