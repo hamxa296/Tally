@@ -739,6 +739,21 @@ test('an alert Tally could not read can be read in Review (REQ-ING-15)', async (
   await expect(page.getByLabel('Email text')).toHaveCount(0);
 });
 
+test('Ask Tally shows for a new account and asks to turn AI help on first', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ask Tally' }).click();
+  await expect(page.getByText('Turn on AI help?')).toBeVisible();
+  await page.getByRole('button', { name: 'Not now' }).click();
+  expect((await apiAs(page, 'GET', '/assistant/status')).allowed).toBe(false);
+  await page.getByRole('button', { name: 'Ask Tally' }).click();
+  await page.getByRole('button', { name: 'Turn on AI help' }).click();
+  await expect(page.getByLabel('Tell Tally what happened')).toBeVisible();
+  expect((await apiAs(page, 'GET', '/assistant/status')).allowed).toBe(true);
+});
+
 test('Ask Tally turns a sentence into a draft to check and save (REQ-AI-01..04)', async ({ page }) => {
   await register(page);
   await setUp(page); // Meezan 20,000; Mess 5,000

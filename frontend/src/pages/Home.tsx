@@ -7,6 +7,7 @@ import { AskTallySheet } from '../components/AskTally';
 import { MovesBanner } from '../components/Moves';
 import { nextIncomeFor, perDay, shortDate } from '../lib/allowance';
 import { useHome } from '../lib/home';
+import { refresh } from '../lib/data';
 import type { HomeData } from '../api/types';
 import { pkr, toPaisa } from '../lib/money';
 import { potColor, potLabel } from '../lib/pots';
@@ -63,6 +64,23 @@ export function IncomeDaySheet({ day, on, onClose, onSave }: { day: number | nul
 }
 
 /** This week at a glance: what was spent and on what, with a way into the full review (SRS 4.20). */
+/** First tap on Ask Tally with AI help off: say what the AI sees, then turn it on (REQ-AI-01 opt-in). */
+function AiOptInSheet({ onClose, onOn }: { onClose: () => void; onOn: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  return (
+    <Sheet title="Turn on AI help?" onClose={onClose}>
+      <div className="stack">
+        <p style={{ margin: 0 }}>Ask Tally turns a sentence like "paid 450 for lunch" into a draft you check and save.</p>
+        <p className="small muted" style={{ margin: 0 }}>The AI sees your words and the names of your accounts, pots and people. It never sees balances, account numbers or emails. Nothing is saved until you confirm. You can turn this off any time in Settings.</p>
+        <ErrorNote error={err} />
+        <button className="btn primary" disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { await onOn(); } catch (e) { setErr(e); setBusy(false); } }}>Turn on AI help</button>
+        <button className="btn" onClick={onClose}>Not now</button>
+      </div>
+    </Sheet>
+  );
+}
+
 function WeekCard({ w }: { w: HomeData['week'] }) {
   const spent = toPaisa(w.spent);
   const before = toPaisa(w.previous);
@@ -98,7 +116,7 @@ export default function Home() {
   const limits = { data: h?.limits };
   const bills = { data: h?.bills };
   const loans = { data: h?.loans };
-  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice'>(null);
+  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice' | 'aioptin'>(null);
   // Home-screen shortcuts of the installed app (REQ-PWA-01): /?open=ask or /?open=cash
   const [params, setParams] = useSearchParams();
   useEffect(() => {
@@ -153,10 +171,11 @@ export default function Home() {
               })()}
             </section>
 
-            {ai.data?.available && ai.data.allowed && (
+            {ai.data?.available && (
               <div className="ask-bar">
-                <button className="ask-bar-text" onClick={() => setSheet('ask')} aria-label="Ask Tally">Ask Tally or tell it what you spent</button>
-                <button className="ask-bar-mic" onClick={() => setSheet('voice')} aria-label="Speak to Tally"><Mic size={18} /></button>
+                {/* New accounts have AI help off. The bar still shows; the first tap asks for the opt-in. */}
+                <button className="ask-bar-text" onClick={() => setSheet(ai.data!.allowed ? 'ask' : 'aioptin')} aria-label="Ask Tally">Ask Tally or tell it what you spent</button>
+                <button className="ask-bar-mic" onClick={() => setSheet(ai.data!.allowed ? 'voice' : 'aioptin')} aria-label="Speak to Tally"><Mic size={18} /></button>
               </div>
             )}
 
@@ -258,6 +277,7 @@ export default function Home() {
       {sheet === 'move' && pots.data && <MoveMoneySheet pots={pots.data} onClose={() => setSheet(null)} />}
       {sheet === 'txn' && accounts.data && <AddTransactionSheet accounts={accounts.data} onClose={() => setSheet(null)} />}
       {(sheet === 'ask' || sheet === 'voice') && accounts.data && pots.data && <AskTallySheet accounts={accounts.data} pots={pots.data} voice={sheet === 'voice'} onClose={() => setSheet(null)} />}
+      {sheet === 'aioptin' && <AiOptInSheet onClose={() => setSheet(null)} onOn={async () => { setUser(await api.updateMe({ llm_opt_in: true })); refresh(); setSheet('ask'); }} />}
       {sheet === 'cash' && accounts.data && pots.data && <QuickCashSheet accounts={accounts.data} pots={pots.data} onClose={() => setSheet(null)} onMore={() => setSheet('txn')} />}
       {sheet === 'income' && user && <IncomeDaySheet day={user.income_day} on={user.next_income_on ?? null} onClose={() => setSheet(null)} onSave={async (p) => { setUser(await api.updateMe(p)); setSheet(null); }} />}
     </div>
