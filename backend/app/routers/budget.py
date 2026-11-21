@@ -7,19 +7,20 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import Commitment, User
 from app.money import to_paisa, to_pkr
-from app.schemas import LoanOut, CommitmentIn, CommitmentOut, CommitmentPatch, LimitIn, LimitOut
-from app.services import budget, ledger, loans
+from app.schemas import LoanOut, CommitmentIn, CommitmentOut, CommitmentPatch, LimitIn, LimitOut, SpottedBillOut, SpottedDismissIn
+from app.services import bills, budget, ledger, loans
 
 router = APIRouter(tags=["budget"])
 
 
 def limit_out(x: budget.LimitStatus) -> LimitOut:
-    return LimitOut(id=x.id, pot_id=x.pot_id, period=x.period, limit=to_pkr(x.limit), spent=to_pkr(x.spent),
+    return LimitOut(id=x.id, pot_id=x.pot_id, label_id=x.label_id, period=x.period, limit=to_pkr(x.limit), spent=to_pkr(x.spent),
                     ratio=round(x.ratio, 4), level=x.level)
 
 
 def commitment_out(c: Commitment) -> CommitmentOut:
-    return CommitmentOut(id=c.id, name=c.name, amount=to_pkr(c.amount), due_date=c.due_date, pot_id=c.pot_id, done=c.done)
+    return CommitmentOut(id=c.id, name=c.name, amount=to_pkr(c.amount), due_date=c.due_date, pot_id=c.pot_id, done=c.done,
+                         repeat=c.repeat)
 
 
 @router.get("/limits", response_model=list[LimitOut])
@@ -30,8 +31,8 @@ def list_limits(user: User = Depends(current_user), db: Session = Depends(get_db
 
 @router.put("/limits", response_model=LimitOut)
 def set_limit(body: LimitIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Create or change the daily/monthly limit for one pot, or overall when pot_id is null."""
-    lim = budget.set_limit(db, user.id, body.period, to_paisa(body.amount), body.pot_id)
+    """Create or change the daily, weekly or monthly limit for one pot, one label (REQ-PRT-06), or overall."""
+    lim = budget.set_limit(db, user.id, body.period, to_paisa(body.amount), body.pot_id, body.label_id)
     return next(limit_out(x) for x in budget.limit_statuses(db, user.id) if x.id == lim.id)
 
 
@@ -51,7 +52,11 @@ def list_commitments(include_done: bool = False, user: User = Depends(current_us
 
 @router.post("/commitments", response_model=CommitmentOut, status_code=201)
 def add_commitment(body: CommitmentIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return commitment_out(budget.add_commitment(db, user.id, body.name, to_paisa(body.amount), body.due_date, body.pot_id))
+    c = budget.add_commitment(db, user.id, body.name, to_paisa(body.amount), body.due_date, body.pot_id)
+    if body.repeat:
+        with ledger.atomic(db):
+            c.repeat = body.repeat
+    return commitment_out(c)
 
 
 @router.patch("/commitments/{cid}", response_model=CommitmentOut)
@@ -60,6 +65,7 @@ def update_commitment(cid: int, body: CommitmentPatch, user: User = Depends(curr
     data = body.model_dump(exclude_unset=True)
     if "pot_id" in data:
         budget._check_pot(db, user.id, data["pot_id"])
+    was_done = c.done
     with ledger.atomic(db):
         for k, v in data.items():
             if v is None and k in ("name", "amount", "due_date", "done"):
@@ -69,7 +75,23 @@ def update_commitment(cid: int, body: CommitmentPatch, user: User = Depends(curr
                 if v <= 0:
                     raise ledger.InvalidOperation("Amount must be more than zero")
             setattr(c, k, v)
+        if c.done and not was_done:
+            bills.paid(db, c)   # REQ-PRT-07: a repeating bill gets its next one
     return commitment_out(c)
+
+
+@router.get("/commitments/spotted", response_model=list[SpottedBillOut])
+def spotted_bills(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Payees that look like monthly bills not added yet (REQ-RCP-01)."""
+    return [SpottedBillOut(key=x.key, name=x.name, amount=to_pkr(x.amount), months=x.months,
+                           last_paid=x.last_paid, next_due=x.next_due, pot_id=x.pot_id) for x in bills.spot(db, user.id)]
+
+
+@router.post("/commitments/spotted/dismiss", status_code=204)
+def dismiss_spotted(body: SpottedDismissIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Not a bill: stop offering it."""
+    bills.dismiss(db, user.id, body.key)
+    return Response(status_code=204)
 
 
 @router.delete("/commitments/{cid}", status_code=204)

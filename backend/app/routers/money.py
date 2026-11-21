@@ -113,7 +113,7 @@ def reverse(entry_id: int, user: User = Depends(current_user), db: Session = Dep
 
 
 @router.get("/preview/spend", response_model=SpendPreviewOut)
-def preview_spend(pot_id: int, amount: str = Query(examples=["3000"]),
+def preview_spend(pot_id: int, amount: str = Query(examples=["3000"]), label_id: int | None = None,
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Read-only affordability check (REQ-AFF-01/02)."""
     paisa = to_paisa(amount)
@@ -123,8 +123,8 @@ def preview_spend(pot_id: int, amount: str = Query(examples=["3000"]),
     return SpendPreviewOut(pot_id=p.pot_id, pot_balance=to_pkr(p.pot_balance),
                            pot_balance_after=to_pkr(p.pot_balance_after), available_total=to_pkr(p.available_total),
                            protected=p.protected, fits_in_pot=p.pot_balance_after >= 0,
-                           limits_after=[limit_out(x) for x in budget.limit_statuses(db, user.id, paisa, pot_id)
-                                         if x.pot_id in (None, pot_id)],
+                           limits_after=[limit_out(x) for x in budget.limit_statuses(db, user.id, paisa, pot_id, label_id)
+                                         if (x.label_id == label_id if x.label_id is not None else x.pot_id in (None, pot_id))],
                            commitments_due=[commitment_out(c) for c in due],
                            pot_after_commitments=to_pkr(after_due) if due else None)
 

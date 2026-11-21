@@ -14,7 +14,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Commitment, Direction, Intent, LimitPeriod, Pot, PotKind, SpendingLimit, Transaction, TxnStatus,
+    Commitment, Direction, Intent, Label, LimitPeriod, Pot, PotKind, SpendingLimit, Transaction, TxnStatus,
 )
 from app.services import ledger
 from app.services.ledger import InvalidOperation, NotFound
@@ -28,18 +28,45 @@ def today() -> date:
     return datetime.now(PKT).date()
 
 
+def next_income(user, on: date | None = None) -> date | None:
+    """When money next arrives (REQ-AFF-05, -06): the date the user gave, while it is still ahead,
+    else the next payday of the month (a day the month lacks means its last day)."""
+    on = on or today()
+    if user.next_income_on is not None and user.next_income_on > on:
+        return user.next_income_on
+    if not user.income_day:
+        return None
+    import calendar
+
+    def at(y, m):
+        return date(y, m, min(user.income_day, calendar.monthrange(y, m)[1]))
+    d = at(on.year, on.month)
+    if d <= on:
+        d = at(on.year + on.month // 12, on.month % 12 + 1)
+    return d
+
+
 def period_start(period: LimitPeriod, on: date) -> datetime:
-    start = on if period == LimitPeriod.day else on.replace(day=1)
+    if period == LimitPeriod.day:
+        start = on
+    elif period == LimitPeriod.week:
+        start = on - timedelta(days=on.weekday())   # Monday
+    else:
+        start = on.replace(day=1)
     return datetime.combine(start, time(0), PKT).astimezone(timezone.utc)
 
 
-def spent(db: Session, user_id: int, period: LimitPeriod, pot_id: int | None, on: date | None = None) -> int:
+def spent(db: Session, user_id: int, period: LimitPeriod, pot_id: int | None, on: date | None = None,
+          label_id: int | None = None) -> int:
     on = on or today()
     q = select(func.coalesce(func.sum(Transaction.amount), 0)).where(
         Transaction.user_id == user_id, Transaction.direction == Direction.debit,
         Transaction.occurred_at >= period_start(period, on),
     )
-    if pot_id is None:
+    if label_id is not None:   # REQ-PRT-06: what was spent on one label, sorted or not
+        q = q.where(Transaction.label_id == label_id,
+                    or_(Transaction.status == TxnStatus.pending, Transaction.intent.in_(SPEND_INTENTS)))
+    elif pot_id is None:
         q = q.where(or_(Transaction.status == TxnStatus.pending, Transaction.intent.in_(SPEND_INTENTS)))
     else:
         q = q.where(Transaction.pot_id == pot_id, Transaction.intent.in_(SPEND_INTENTS))
@@ -53,6 +80,7 @@ class LimitStatus:
     period: LimitPeriod
     limit: int
     spent: int
+    label_id: int | None = None
 
     @property
     def ratio(self) -> float:
@@ -63,14 +91,17 @@ class LimitStatus:
         return "over" if self.ratio >= OVER_AT else "warn" if self.ratio >= WARN_AT else "ok"
 
 
-def limit_statuses(db: Session, user_id: int, extra: int = 0, extra_pot: int | None = None) -> list[LimitStatus]:
-    """Every limit with this period's spending. `extra` adds a hypothetical purchase from `extra_pot`."""
+def limit_statuses(db: Session, user_id: int, extra: int = 0, extra_pot: int | None = None,
+                   extra_label: int | None = None) -> list[LimitStatus]:
+    """Every limit with this period's spending. `extra` adds a hypothetical purchase from `extra_pot`
+    (with label `extra_label`, when known)."""
     out = []
     for lim in db.scalars(select(SpendingLimit).where(SpendingLimit.user_id == user_id).order_by(SpendingLimit.id)):
-        s = spent(db, user_id, lim.period, lim.pot_id)
-        if extra and (lim.pot_id is None or lim.pot_id == extra_pot):
+        s = spent(db, user_id, lim.period, lim.pot_id, label_id=lim.label_id)
+        if extra and (lim.label_id == extra_label if lim.label_id is not None
+                      else lim.pot_id is None or lim.pot_id == extra_pot):
             s += extra
-        out.append(LimitStatus(lim.id, lim.pot_id, lim.period, lim.amount, s))
+        out.append(LimitStatus(lim.id, lim.pot_id, lim.period, lim.amount, s, lim.label_id))
     return out
 
 
@@ -84,16 +115,24 @@ def _check_pot(db: Session, user_id: int, pot_id: int | None) -> None:
         raise InvalidOperation("Choose a pot other than Pending")
 
 
-def set_limit(db: Session, user_id: int, period: LimitPeriod, amount: int, pot_id: int | None) -> SpendingLimit:
+def set_limit(db: Session, user_id: int, period: LimitPeriod, amount: int, pot_id: int | None,
+              label_id: int | None = None) -> SpendingLimit:
     if amount <= 0:
         raise InvalidOperation("Limit must be more than zero")
+    if pot_id is not None and label_id is not None:
+        raise InvalidOperation("A limit is for a pot or for a label, not both")
     _check_pot(db, user_id, pot_id)
+    if label_id is not None:
+        lab = db.get(Label, label_id)
+        if lab is None or lab.user_id != user_id:
+            raise NotFound("Label not found")
     with ledger.atomic(db):
         lim = db.scalar(select(SpendingLimit).where(
             SpendingLimit.user_id == user_id, SpendingLimit.period == period,
-            SpendingLimit.pot_id.is_(None) if pot_id is None else SpendingLimit.pot_id == pot_id))
+            SpendingLimit.pot_id.is_(None) if pot_id is None else SpendingLimit.pot_id == pot_id,
+            SpendingLimit.label_id.is_(None) if label_id is None else SpendingLimit.label_id == label_id))
         if lim is None:
-            lim = SpendingLimit(user_id=user_id, pot_id=pot_id, period=period, amount=amount)
+            lim = SpendingLimit(user_id=user_id, pot_id=pot_id, label_id=label_id, period=period, amount=amount)
             db.add(lim)
         else:
             lim.amount = amount
