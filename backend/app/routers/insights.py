@@ -1,7 +1,7 @@
 """Labels, spending reviews and the one-request Home bundle (SRS 4.19, 4.20; NFR-PRF-04)."""
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,7 @@ from app.deps import current_user
 from app.models import Forwarding, LoanDirection, Notification, Transaction, TxnStatus, User
 from app.money import to_pkr
 from app.schemas import HomeOut, LabelIn, LabelOut, LabelPatch, ReportOut, SetLabelIn, TransactionOut
-from app.services import budget, labels, ledger, loans, reports
+from app.services import budget, exports, labels, ledger, loans, reports
 from app.services.ledger import InvalidOperation, NotFound
 
 router = APIRouter(tags=["labels and reviews"])
@@ -126,3 +126,27 @@ def home(user: User = Depends(current_user), db: Session = Depends(get_db), sett
     )
     db.commit()
     return out
+
+
+@router.get("/exports/{kind}")
+def export(kind: str, start: date | None = None, end: date | None = None,
+           user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Spending as CSV for a date range, both ends included (REQ-REP-07).
+
+    kind: transactions, by_label, by_pot, by_month, or all (a zip of the four).
+    Defaults to this month so far.
+    """
+    if kind not in exports.KINDS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Unknown export. Pick one of: {', '.join(exports.KINDS)}")
+    t = reports.today()
+    start = start or t.replace(day=1)
+    end = end or t
+    if end < start:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The end date is before the start date")
+    if (end - start).days > exports.MAX_DAYS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick a range of ten years or less")
+    data = exports.build(db, user.id, kind, start, end + timedelta(days=1))
+    name = exports.filename(kind, start, end)
+    media = "application/zip" if kind == "all" else "text/csv; charset=utf-8"
+    return Response(data, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
