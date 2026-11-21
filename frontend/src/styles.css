@@ -107,8 +107,9 @@ h3 { font-size: 15px; margin: 0; }
 .card.pad { padding: 16px; }
 .soft { background: var(--psoft); border-radius: var(--radius); padding: 14px 16px; }
 .warn { background: var(--asoft); border-radius: var(--radius); padding: 14px 16px; }
-.grid { display: grid; gap: 12px; }
-@media (min-width: 640px) { .grid.cols-2 { grid-template-columns: repeat(2, 1fr); } }
+.grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.grid > * { min-width: 0; } /* a long payee name must shorten, not widen the page */
+@media (min-width: 640px) { .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* As many columns as fit: two on a tablet, three on a laptop, four on a large monitor. */
 @media (min-width: 600px) { .grid.cols-3 { grid-template-columns: repeat(auto-fill, minmax(max(250px, 24%), 1fr)); } }
 /* A row of summary tiles always spans the full width. */
@@ -413,3 +414,7 @@ main.content { position: relative; }
 .label-admin li:last-child { border-bottom: 0; }
 .label-admin .input { height: 36px; }
 .link-plain { background: none; border: 0; padding: 4px 0; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+
+.stack > * { min-width: 0; }
+.amt { white-space: nowrap; }
+.label-rows .grow span:first-child, .totals-row b { overflow-wrap: anywhere; }

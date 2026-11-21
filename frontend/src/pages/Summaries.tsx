@@ -177,14 +177,14 @@ export default function Summaries() {
               <b style={{ padding: '16px 16px 6px' }}>Where it went</b>
               <div className="list">
                 {data.top_payees.map((x) => (
-                  <div key={x.name} className="item"><Avatar name={x.name} size={32} /><span className="grow ellipsis">{x.name}<span className="tiny muted"> · {x.count}×</span></span><span className="amt">{pkr(x.amount)}</span></div>
+                  <div key={x.name} className="item"><Avatar name={x.name} size={32} /><span className="grow" style={{ minWidth: 0 }}><span className="ellipsis" style={{ display: 'block' }}>{x.name}</span><span className="tiny muted">{x.count === 1 ? 'once' : `${x.count} times`}</span></span><span className="amt">{pkr(x.amount)}</span></div>
                 ))}
                 {data.top_payees.length === 0 && <p className="muted small" style={{ padding: '0 16px 16px', margin: 0 }}>Nothing yet.</p>}
               </div>
             </section>
             <section className="card pad stack" style={{ gap: 8 }} aria-label="Also">
               <b>Also</b>
-              {data.biggest && <div className="row small"><span className="grow">Biggest: {data.biggest.payee || 'cash'}</span><b>{pkr(data.biggest.amount)}</b></div>}
+              {data.biggest && <div className="row small"><span className="grow ellipsis">Biggest: {data.biggest.payee || 'cash'}</span><b>{pkr(data.biggest.amount)}</b></div>}
               {data.loans.lent && <div className="row small"><span className="grow">Lent to people</span><b>{pkr(data.loans.lent)}</b></div>}
               {data.loans.paid_back_to_you && <div className="row small"><span className="grow">Paid back to you</span><b>{pkr(data.loans.paid_back_to_you)}</b></div>}
               {data.loans.borrowed && <div className="row small"><span className="grow">Borrowed</span><b>{pkr(data.loans.borrowed)}</b></div>}
