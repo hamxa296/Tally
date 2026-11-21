@@ -93,6 +93,9 @@ class User(Base):
     sort_mode: Mapped[str] = mapped_column(String(8), default="ask", server_default="ask")
     # Day of the month the allowance or pay arrives (REQ-AFF-05); None = not set.
     income_day: Mapped[int | None] = mapped_column(Integer)
+    # Money that doesn't come monthly (a quarterly scholarship, REQ-AFF-06): the date it next arrives.
+    # Used instead of income_day while it is today or later.
+    next_income_on: Mapped[date | None] = mapped_column(Date)
     # Count only (never content) of emails discarded because they looked like OTP/password mails,
     # shown to the user so they can see the protection working.
     security_discards: Mapped[int] = mapped_column(Integer, default=0)
@@ -196,6 +199,8 @@ class Counterparty(Base):
     notes: Mapped[str | None] = mapped_column(String(300))
     # The label last given to a payment to/from them; new payments get it automatically (REQ-LBL-03).
     label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="SET NULL"))
+    # The user said payments to them are not a bill, so Tally stops offering one (REQ-RCP-03).
+    not_bill: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     aliases: Mapped[list["CounterpartyAlias"]] = relationship(back_populates="counterparty",
                                                               cascade="all, delete-orphan")
@@ -321,6 +326,7 @@ class Rule(Base):
 
 class LimitPeriod(str, enum.Enum):
     day = "day"
+    week = "week"     # Monday to Sunday (REQ-PRT-06)
     month = "month"
 
 
@@ -334,21 +340,26 @@ class Commitment(Base):
     due_date: Mapped[date] = mapped_column(Date)
     pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id"))
     done: Mapped[bool] = mapped_column(Boolean, default=False)
+    # "month" or "year": marking it paid adds the next one (REQ-PRT-07). None = once.
+    repeat: Mapped[str | None] = mapped_column(String(8))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (CheckConstraint("amount > 0", name="commitment_amount_positive"),)
 
 
 class SpendingLimit(Base):
-    """Daily or monthly spending limit, overall (pot_id NULL) or for one pot (REQ-PRT-04). Warns, never blocks."""
+    """Daily, weekly or monthly spending limit: overall, for one pot (REQ-PRT-04) or for one label
+    (REQ-PRT-06). Warns, never blocks."""
     __tablename__ = "spending_limits"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id", ondelete="CASCADE"))
+    label_id: Mapped[int | None] = mapped_column(ForeignKey("labels.id", ondelete="CASCADE"))
     period: Mapped[LimitPeriod] = mapped_column(Enum(LimitPeriod))
     amount: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (
-        UniqueConstraint("user_id", "pot_id", "period"),
+        UniqueConstraint("user_id", "pot_id", "label_id", "period"),
+        CheckConstraint("pot_id IS NULL OR label_id IS NULL", name="limit_pot_or_label"),
         CheckConstraint("amount > 0", name="limit_amount_positive"),
     )
 
@@ -427,6 +438,9 @@ class Loan(Base):
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pot_id: Mapped[int | None] = mapped_column(ForeignKey("pots.id", ondelete="SET NULL"))
     note: Mapped[str | None] = mapped_column(String(300))
+    # "loan", or "claim": money paid on someone's behalf (a society, work, a group) that they will pay
+    # back (REQ-LON-15). Both stay out of spending; claims are shown apart.
+    kind: Mapped[str] = mapped_column(String(8), default="loan", server_default="loan")
     # The transaction that moved the loaned money, when the loan was recorded by sorting it in Review
     # (REQ-LON-09). Loans from before Tally have none.
     transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"),

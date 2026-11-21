@@ -82,8 +82,9 @@ class RegisterIn(Credentials):
 class UserPatch(BaseModel):
     full_name: str | None = Field(default=None, max_length=120)
     llm_opt_in: bool | None = None
-    sort_mode: Literal["ask", "auto", "off"] | None = None
+    sort_mode: Literal["ask", "unsure", "auto", "off"] | None = None
     income_day: int | None = Field(default=None, ge=0, le=31, description="Day of the month money arrives; 0 clears it")
+    next_income_on: date | None = Field(default=None, description="When money that isn't monthly next arrives; null clears it")
     digests: list[Literal["day", "week", "month"]] | None = Field(default=None, max_length=3,
                                                                 description="Spending reviews to get as notifications")
 
@@ -107,6 +108,7 @@ class UserOut(BaseModel):
     security_discards: int
     sort_mode: str = "ask"
     income_day: int | None = None
+    next_income_on: date | None = None
     digests: list[str] = []
 
 
@@ -220,6 +222,7 @@ class SplitPartIn(BaseModel):
     intent: Intent
     pot_id: int
     loan_id: int | None = None
+    person: str | None = Field(default=None, max_length=120, description="Money out lent in this part: who owes it (REQ-REV-12)")
     account_id: int | None = None   # the account this part belongs in; required when it can't be worked out
 
 
@@ -306,6 +309,7 @@ class ReviewOut(BaseModel):
 class LimitOut(BaseModel):
     id: int
     pot_id: int | None
+    label_id: int | None = None
     period: LimitPeriod
     limit: str
     spent: str
@@ -315,6 +319,7 @@ class LimitOut(BaseModel):
 
 class LimitIn(BaseModel):
     pot_id: int | None = None
+    label_id: int | None = None
     period: LimitPeriod
     amount: str
 
@@ -331,6 +336,7 @@ class CommitmentIn(BaseModel):
     amount: str
     due_date: date
     pot_id: int | None = None
+    repeat: Literal["month", "year"] | None = None
 
     @field_validator("amount")
     @classmethod
@@ -346,6 +352,7 @@ class CommitmentPatch(BaseModel):
     due_date: date | None = None
     pot_id: int | None = None
     done: bool | None = None
+    repeat: Literal["month", "year"] | None = None
 
 
 class CommitmentOut(BaseModel):
@@ -355,6 +362,22 @@ class CommitmentOut(BaseModel):
     due_date: date
     pot_id: int | None
     done: bool
+    repeat: str | None = None
+
+
+class SpottedDismissIn(BaseModel):
+    key: str = Field(min_length=2, max_length=220)
+
+
+class SpottedBillOut(BaseModel):
+    """A payee that looks like a monthly bill the user hasn't added (REQ-RCP-01)."""
+    key: str
+    name: str
+    amount: str
+    months: int
+    last_paid: date
+    next_due: date
+    pot_id: int | None
 
 
 class SpendPreviewOut(BaseModel):
@@ -550,6 +573,7 @@ class LoanIn(BaseModel):
     pot_id: int | None = None
     note: str | None = Field(default=None, max_length=300)
     counterparty_id: int | None = None
+    kind: Literal["loan", "claim"] = "loan"
 
     @field_validator("amount")
     @classmethod
@@ -614,6 +638,7 @@ class RegisteredLoanOut(BaseModel):
     pot_id: int | None
     pot_name: str | None
     note: str | None
+    kind: str = "loan"                    # loan | claim (REQ-LON-15)
     transaction_id: int | None = None
     linked: bool = False                  # kept in step with the other person's Tally (REQ-P2P-02)
     review: str | None = None             # confirm | waiting | proposal | notice
@@ -666,6 +691,7 @@ class LoanSortIn(BaseModel):
     person: str | None = Field(default=None, max_length=120, description="New loans: who; defaults to the payee")
     due_at: datetime | None = None
     note: str | None = Field(default=None, max_length=300)
+    kind: Literal["loan", "claim"] = Field(default="loan", description="claim: paid on behalf of a society, work or a group, who will pay it back (REQ-LON-15)")
 
 
 class LoanSortOut(BaseModel):
