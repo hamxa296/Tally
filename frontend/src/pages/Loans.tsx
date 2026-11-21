@@ -7,7 +7,7 @@ import { refresh, useLoad } from '../lib/data';
 import { dayLabel } from '../lib/dates';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
-import { Avatar, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
+import { Avatar, ErrorNote, InfoTip, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
 
 const fromPaisa = (p: number) => (p / 100).toFixed(2);
@@ -94,7 +94,6 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
             <option value="">No pot</option>
             {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <span className="tiny muted">{w.potHelp}</span>
         </label>
         <label className="field">Note (optional)<input className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For the trip, books…" /></label>
         <ErrorNote error={error} />
@@ -352,7 +351,7 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
         {others.length > 0 && (
           <div className="card pad stack">
             <b>Same person as someone else?</b>
-            <span className="small muted">Moves all of {me.name}’s loans onto the person you pick, then removes this entry.</span>
+            <span className="small muted">Moves {me.name}’s loans to them<InfoTip>Moves all of {me.name}’s loans onto the person you pick, then removes this entry.</InfoTip></span>
             <select className="input" aria-label="Merge into" value={into} onChange={(e) => setInto(e.target.value ? Number(e.target.value) : '')}>
               <option value="">Choose a person</option>
               {others.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -377,7 +376,7 @@ function LinkBox({ me }: { me: Person }) {
     return (
       <div className="card pad stack">
         <b>Linked with {me.name}’s Tally</b>
-        <span className="small muted">Loans and repayments with {me.name} show up on both sides for the other to confirm.</span>
+        <span className="small muted">Linked<InfoTip>Loans and repayments with {me.name} show up on both sides for the other to confirm.</InfoTip></span>
         <button className="btn soft" onClick={async () => {
           if (!window.confirm(`Unlink from ${me.name}? You each keep your own copy.`)) return;
           try { await api.unpairPerson(me.id); refresh(); toast('Unlinked'); } catch (e) { setError(e); }
@@ -488,7 +487,7 @@ export default function Loans() {
                   </div>
                 ))}
               </div>
-              <p className="tiny muted">Payments sorted as a loan before loans had details. Money you sent becomes a loan you gave; money back is matched to that person’s loan. Anything that fits no loan can be re-sorted with its details from Transactions.</p>
+              <p className="tiny muted">From before loans had details<InfoTip>Money you sent becomes a loan you gave; money back is matched to that person’s loan. Anything that fits no loan can be re-sorted from Transactions.</InfoTip></p>
             </section>
           )}
         </div>

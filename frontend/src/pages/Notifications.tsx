@@ -33,17 +33,17 @@ export function PushOffer({ compact = false }: { compact?: boolean }) {
     if (!isIos() || isInstalled()) return null;
     return (
       <div className="soft small" role="note">
-        <b>Get these on your iPhone:</b> tap Share, then <b>Add to Home Screen</b>, open Tally from there and turn notifications on.
+        <b>On iPhone:</b> Share → Add to Home Screen, then turn notifications on there.
       </div>
     );
   }
   if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
-    return compact ? null : <div className="soft small">Notifications are blocked for Tally in this browser. Allow them in the site settings to get alerts on this device.</div>;
+    return compact ? null : <div className="small muted">Notifications are blocked in this browser’s site settings.</div>;
   }
   return (
     <div className="soft row" style={{ alignItems: 'center' }}>
       <BellRing size={20} style={{ color: 'var(--primary)', flex: 'none' }} />
-      <span className="grow small"><b>Get these on this device</b><br />Bank alerts, limits and due dates, even when Tally is closed.</span>
+      <span className="grow small"><b>Get these on this device</b></span>
       <button className="btn primary sm" onClick={async () => {
         setError(undefined);
         try {
@@ -90,7 +90,7 @@ export default function Notifications() {
       <PushOffer />
       {list.loading && !list.data ? <Skeleton h={60} n={3} /> : items.length === 0 ? (
         <div className="muted small" style={{ padding: '40px 4px', textAlign: 'center' }}>
-          Nothing yet. Tally will tell you here when a bank alert comes in, a limit gets close or something is due.
+          Nothing yet
         </div>
       ) : groups.map(([label, ns]) => (
         <section key={label} aria-label={label}>

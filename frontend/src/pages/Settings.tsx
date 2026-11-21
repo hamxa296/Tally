@@ -4,7 +4,7 @@ import { ArrowLeftRight, Bell, CalendarClock, Check, Download, ChevronRight, Cir
 import { api } from '../api/client';
 import { refresh, useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
-import { Avatar, ErrorNote, PageHead, Sheet, Switch, useToast } from '../components/ui';
+import { Avatar, ErrorNote, InfoTip, PageHead, Sheet, Switch, useToast } from '../components/ui';
 import { startTour } from '../components/Tour';
 import { canPrompt, currentSubscription, disablePush, enablePush, isInstalled, isIos, onPwaChange, promptInstall, pushSupported } from '../lib/pwa';
 
@@ -40,7 +40,7 @@ function NotifySection() {
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <span className="tile-icon"><Bell size={19} /></span>
         <span className="grow"><b>Notifications on this device</b>
-          <div className="small muted">{why ?? (c.devices > 1 ? `On for ${c.devices} devices.` : 'Bank alerts, limits, friends\u2019 loans and due dates, even when Tally is closed.')}</div></span>
+          {why ? <div className="small muted">{why}</div> : c.devices > 1 && <div className="small muted">On for {c.devices} devices</div>}</span>
         {!why && <Switch checked={!!here} label="Notifications on this device" onChange={(v) => { if (!busy) void toggle(v); }} />}
       </div>
       <ErrorNote error={error} />
@@ -82,8 +82,7 @@ function LabelsSection() {
   const old = (all.data ?? []).filter((l) => l.archived);
   return (
     <section className="card pad stack" aria-label="Labels">
-      <div><b>Labels</b>
-        <div className="small muted">What money was spent on. Tally fills them in from the payee and remembers your changes.</div></div>
+      <div><b>Labels</b><InfoTip>What money was spent on, like Food or Laundry. Tally fills them in from the payee and remembers your changes.</InfoTip></div>
       <ul className="label-admin">
         {live.map((l) => (
           <li key={l.id}>
@@ -129,7 +128,7 @@ function InstallSection() {
     <section className="card pad row" aria-label="Install Tally">
       <img src="/icons/icon-192.png" alt="" width={40} height={40} style={{ borderRadius: 10, flex: 'none' }} />
       <span className="grow"><b>Install Tally</b>
-        <div className="small muted">{ios ? 'Tap Share, then Add to Home Screen. Tally opens full screen and can send notifications.' : 'Open it from your home screen like any app. Faster, full screen, with notifications.'}</div></span>
+        {ios && <div className="small muted">Share → Add to Home Screen</div>}</span>
       {!ios && <button className="btn primary sm" onClick={() => void promptInstall()}><Download size={16} /> Install</button>}
     </section>
   );
@@ -175,7 +174,7 @@ export default function Settings() {
         <div className="stack">
           <Link to="/settings/forwarding" className="card pad row">
             <span className="tile-icon"><Mail size={19} /></span>
-            <span className="grow"><b>Email forwarding</b><div className="small muted">Bank alerts reach Tally on their own</div></span>
+            <span className="grow"><b>Email forwarding</b></span>
             <span className={`pill ${fwdOn ? 'ok' : 'warn'}`}>{fwdOn ? 'Working' : fwd.data?.status === 'awaiting_confirmation' ? 'Confirm in Gmail' : 'Set up'}</span>
             <ChevronRight size={18} className="muted" />
           </Link>
@@ -186,30 +185,28 @@ export default function Settings() {
 
           <section className="card pad row" style={{ alignItems: 'flex-start' }}>
             <span className="tile-icon"><Sparkles size={19} /></span>
-            <span className="grow"><b>AI help</b>
-              <div className="small muted">Turns on Ask Tally (type or speak what happened, or ask about your money) and AI pot suggestions for new merchants. The AI gets your words and the names of your accounts, pots and people; never balances, account numbers or emails. Nothing is saved until you confirm.</div></span>
+            <span className="grow"><b>AI help</b><InfoTip>Turns on Ask Tally and AI pot suggestions. The AI gets your words and the names of your accounts, pots and people; never balances, account numbers or emails. Nothing is saved until you confirm.</InfoTip>
+              <div className="small muted">Ask Tally and smarter suggestions</div></span>
             <Switch checked={user.llm_opt_in} label="AI help" onChange={(v) => patch({ llm_opt_in: v }, v ? 'AI help on' : 'AI help off')} />
           </section>
 
           <section className="card pad stack" aria-label="How much Tally decides">
-            <b>How much Tally decides</b>
-            <p className="small muted" style={{ margin: 0 }}>Your own rules always apply. This is about Tally's suggestions for everything else.</p>
+            <div><b>How much Tally decides</b><InfoTip>Your own rules always apply. This is about Tally's suggestions for everything else. Protected pots, loans and transfers always wait for you.</InfoTip></div>
             {([
-              ['ask', 'Always ask me', 'Tally suggests a pot and waits for you to confirm.'],
-              ['auto', 'Apply the suggestion if I don\u2019t answer', 'After a day, Tally sorts it the way you usually do and marks it so you can undo. Protected pots, loans and transfers always wait for you.'],
-              ['off', 'No suggestions', 'You sort everything by hand. Nothing is guessed.'],
+              ['ask', 'Always ask me', ''],
+              ['auto', 'Sort it for me after a day', 'You can undo it'],
+              ['off', 'No suggestions', ''],
             ] as const).map(([v, label, sub]) => (
               <label key={v} className="row" style={{ alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
                 <input type="radio" name="sort_mode" checked={user.sort_mode === v} style={{ marginTop: 3 }}
                   onChange={() => patch({ sort_mode: v }, 'Saved')} />
-                <span><b style={{ fontWeight: 600 }}>{label}</b><div className="small muted">{sub}</div></span>
+                <span><b style={{ fontWeight: 600 }}>{label}</b>{sub && <div className="small muted">{sub}</div>}</span>
               </label>
             ))}
           </section>
 
           <section className="card pad row">
-            <span className="grow"><b>When your money arrives</b>
-              <div className="small muted">{user.income_day ? `Day ${user.income_day} of each month. Home shows what you can spend per day until then.` : 'Set the day your allowance or pay comes in to see a daily amount on Home.'}</div></span>
+            <span className="grow"><b>Payday</b><InfoTip>The day your allowance or pay comes in. Home then shows what you can spend per day until then.</InfoTip></span>
             <select className="input" style={{ width: 'auto' }} aria-label="Day of the month your money arrives" value={user.income_day ?? 0}
               onChange={(e) => patch({ income_day: +e.target.value }, 'Saved')}>
               <option value={0}>Not set</option>
@@ -218,8 +215,7 @@ export default function Settings() {
           </section>
 
           <section className="card pad stack">
-            <b>Your name, as your bank shows it</b>
-            <p className="small muted" style={{ margin: 0 }}>Used to recognise transfers between your own accounts.</p>
+            <div><b>Your name, as your bank shows it</b><InfoTip>Used to recognise transfers between your own accounts.</InfoTip></div>
             <div className="row">
               <input className="input grow" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} aria-label="Full name" />
               <button className="btn" disabled={name.trim() === (user.full_name ?? '')} onClick={() => patch({ full_name: name.trim() || null }, 'Name saved')}>Save</button>
@@ -245,7 +241,6 @@ export default function Settings() {
           </section>
           <section className="card pad stack">
             <b>Delete my data</b>
-            <p className="small muted" style={{ margin: 0 }}>Removes everything. This cannot be undone.</p>
             <div className="row">
               <button className="btn sm danger" onClick={() => setDel(true)}><Trash2 size={15} /> Delete my data</button>
               <span className="grow" />
@@ -253,7 +248,7 @@ export default function Settings() {
             </div>
           </section>
           <section className="card pad row" data-tour="replay">
-            <span className="grow"><b>Tour of the app</b><div className="small muted">See what every part of Tally does.</div></span>
+            <span className="grow"><b>Tour of the app</b></span>
             <button className="btn sm" onClick={startTour}>Replay the tour</button>
           </section>
           <a className="small muted" href="/privacy.html" target="_blank" rel="noopener" style={{ padding: '0 4px' }}>Privacy policy</a>

@@ -9,7 +9,7 @@ import { refresh, useLoad } from '../lib/data';
 import { dayLabel, time } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
 import { INTENT_LABEL, potColor, potLabel } from '../lib/pots';
-import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
+import { Avatar, ErrorNote, InfoTip, PageHead, Skeleton, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
 import { MissingSideCard, OtherAccountField } from '../components/TransferSide';
@@ -158,7 +158,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
               </button>
             ))}
           </div>
-          {anyShort && <div className="tiny muted" style={{ marginTop: 6 }}>Greyed-out pots don’t have {pkr(t.amount)}. Move money into one first, or split the payment across pots.</div>}
+          {anyShort && <div className="tiny muted" style={{ marginTop: 6 }}>Greyed out: not enough in the pot<InfoTip>Move money into one first, or split the payment across pots.</InfoTip></div>}
           {!out && !isLoan && unalloc && (
             <div style={{ marginTop: 10 }}>
               <div className="chips">
@@ -171,7 +171,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
         </div>
       ) : (
         isTransfer ? <OtherAccountField t={t} accounts={accounts} value={otherAcct} onChange={setOtherAcct} />
-          : <div className="soft small">A reversal cancels out the original payment, so no pot changes.</div>
+          : <div className="small muted">No pot changes.</div>
       )}
 
       <ErrorNote error={error} />
@@ -245,7 +245,7 @@ export default function Review() {
       {!ready ? <Skeleton h={220} /> : (
         <div className="stack">
           {user?.sort_mode === 'auto' && (pending.data?.length ?? 0) > 0 && (
-            <div className="soft small">If you don’t answer within a day, Tally applies its suggestion and marks it “sorted by Tally”. Protected pots, loans and transfers always wait for you.</div>
+            <div className="small muted">Sorted for you after a day<InfoTip>If you don’t answer within a day, Tally applies its suggestion and marks it “sorted by Tally”. Protected pots, loans and transfers always wait for you.</InfoTip></div>
           )}
           {items.data!.map((it) => (
             <div key={it.id} className="card pad row" style={{ alignItems: 'flex-start' }}>
@@ -253,7 +253,7 @@ export default function Review() {
               <div className="grow">
                 <b>{REASON[it.reason] ?? 'Needs a look'}</b>
                 {it.detail && <div className="small muted" style={{ overflowWrap: 'anywhere' }}>{it.detail}</div>}
-                <div className="tiny muted">{dayLabel(it.created_at)}, {time(it.created_at)} · nothing was posted. Add it by hand if it was real.</div>
+                <div className="tiny muted">{dayLabel(it.created_at)}, {time(it.created_at)} · not recorded</div>
                 {it.has_email && <EmailCopy id={it.id} />}
               </div>
               <button className="btn sm" disabled={busyItem === it.id} onClick={async () => {
@@ -273,7 +273,7 @@ export default function Review() {
             <div className="empty">
               <div className="ring"><Check size={44} /></div>
               <h2 style={{ fontSize: 22, margin: '0 0 6px' }}>All caught up</h2>
-              <p className="muted small" style={{ margin: 0 }}>Every transaction is in a pot.<br />New bank alerts show up here within a few minutes.</p>
+              <p className="muted small" style={{ margin: 0 }}>Every transaction is in a pot.</p>
               <Link to="/summaries" className="btn soft" style={{ marginTop: 16 }}><LineChart size={17} /> See this month’s spending</Link>
             </div>
           )}

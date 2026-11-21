@@ -3,7 +3,7 @@ import { Check, Download, ExternalLink, Lock, RefreshCw, Smartphone } from 'luci
 import { api } from '../api/client';
 import { refresh, useLoad } from '../lib/data';
 import { relative } from '../lib/dates';
-import { CopyButton, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
+import { CopyButton, ErrorNote, InfoTip, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 
 const BANK: Record<string, string> = { meezan: 'Meezan', nayapay: 'NayaPay', askari: 'Askari' };
 const GMAIL = 'https://mail.google.com/mail/u/0/';
@@ -101,10 +101,9 @@ export default function Forwarding() {
             </>
           ) : (
             <>
-              <p className="muted" style={{ margin: 0 }}>Three steps, about two minutes. Tally moves you on by itself as each one is done.</p>
-              <div className="soft row small" style={{ alignItems: 'flex-start' }}>
-                <Smartphone size={17} style={{ marginTop: 2, flex: 'none' }} />
-                <span><b>On a phone?</b> The Gmail app doesn’t have these settings. The buttons below open Gmail in your browser: choose <b>Desktop site</b> in the browser menu if the settings don’t appear.</span>
+              <div className="row small muted" style={{ gap: 6 }}>
+                <Smartphone size={16} style={{ flex: 'none' }} /> On a phone?
+                <InfoTip>The Gmail app doesn’t have these settings. The buttons below open Gmail in your browser: choose Desktop site in the browser menu if the settings don’t appear.</InfoTip>
               </div>
             </>
           )}
@@ -121,7 +120,6 @@ export default function Forwarding() {
                 <Out href={`${GMAIL}#settings/fwdandpop`} primary={current === 1}>Open Gmail forwarding settings</Out>
               </>
             )}
-            <p className="tiny muted" style={{ margin: 0 }}>Private to you. Only alerts forwarded from your own Gmail are accepted.</p>
           </Step>
 
           <Step n={2} title="Confirm it’s you" state={st(2)} pill={<span className="pill warn">{f.confirmation_url || f.confirmation_code ? 'Ready' : 'Waiting for Gmail'}</span>}>
@@ -136,15 +134,15 @@ export default function Forwarding() {
                 <div className="copy-row"><code style={{ fontSize: 20, letterSpacing: '.08em' }}>{f.confirmation_code}</code><CopyButton text={f.confirmation_code} /></div>
               </>
             ) : (
-              <p className="small muted" style={{ margin: 0 }}>Gmail’s confirmation has expired. In Gmail’s forwarding settings click <b>Re-send email</b> and it appears here in a few seconds.</p>
+              <p className="small muted" style={{ margin: 0 }}>Expired. Click <b>Re-send email</b> in Gmail’s forwarding settings.</p>
             )}
             <button className="btn sm" onClick={markConfirmed}>I’ve confirmed it</button>
           </Step>
 
-          <Step n={3} title="Turn on your bank alerts" state={st(3)} pill={current === 3 ? <span className="pill warn">Waiting for first alert</span> : undefined}>
+          <Step n={3} title="Turn on your bank alerts" state={st(3)} pill={current === 3 ? <span className="pill warn">Waiting for an alert</span> : undefined}>
             {!active && (
               <>
-                <p className="small" style={{ margin: 0 }}>One file sets up {banks.map((b) => BANK[b] ?? b).join(', ')}. It forwards only transaction alerts, never OTP or password emails.</p>
+                <p className="small" style={{ margin: 0 }}>One file sets up {banks.map((b) => BANK[b] ?? b).join(', ')}.</p>
                 <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
                   <li>Download the filter file.</li>
                   <li>Open Gmail’s filters and click <b>Import filters</b> at the bottom.</li>
@@ -168,14 +166,13 @@ export default function Forwarding() {
                     ))}
                   </div>
                 </details>
-                <p className="tiny muted" style={{ margin: 0 }}>This step finishes by itself when your next bank alert arrives. Make any small payment to test it.</p>
               </>
             )}
           </Step>
 
           <div className="soft row" style={{ alignItems: 'flex-start' }}>
             <Lock size={18} style={{ marginTop: 2 }} />
-            <span><b>We never keep OTP or password emails</b><div className="small">They’re thrown away unread, before anything is saved. Tally never asks for your Gmail password.</div></span>
+            <span className="small"><b>OTP and password emails are never kept</b><InfoTip>They’re thrown away unread, before anything is saved. Tally never asks for your Gmail password.</InfoTip></span>
           </div>
 
           <div className="row wrap" style={{ gap: 8 }}>
@@ -187,7 +184,7 @@ export default function Forwarding() {
       {confirmNew && (
         <Sheet title="Get a new address?" onClose={() => setConfirmNew(false)}>
           <div className="stack">
-            <p className="muted" style={{ margin: 0 }}>The current address stops working right away. You’ll need to add the new one in Gmail, confirm it, and import the filter file again.</p>
+            <p className="muted" style={{ margin: 0 }}>The old one stops working, and you’ll set up Gmail again.</p>
             <button className="btn primary block" onClick={async () => {
               try { await api.regenerateForwarding(); refresh(); toast('New address ready'); } catch (e) { setError(e); }
               setConfirmNew(false);
