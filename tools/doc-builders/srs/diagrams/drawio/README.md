@@ -18,6 +18,8 @@ Course-style UML for SRS Appendix B. Every `.drawio` file opens and edits in
 | 10-activity-pair-transfer | AD-02 with swimlanes | B.11 |
 | 11-wireframes-home-review-pots | WF-01 to WF-03 mobile wireframes | 3.1 |
 | 12-wireframes-afford-reconcile-forwarding | WF-04 to WF-06 mobile wireframes | 3.2 |
+| 14-dfd-context-level0 | Context DFD (Level 0) | B.12 |
+| 15-dfd-level1 | Level-1 DFD, processes 1.0 to 8.0, stores D1 to D6 | B.13 |
 
 ## Two ways to change a diagram
 
@@ -26,7 +28,9 @@ and save it over the matching PNG in `../uml/`. Rebuild the SRS with `node build
 Note: re-running the generators below overwrites hand edits.
 
 **From the generators.** `dio.py` holds the shape helpers; `usecase.py`, `sequence.py`, `structure.py`,
-`activity.py` and `wireframes.py` write the `.drawio` files into `out/`.
+`activity.py` and `wireframes.py` write the `.drawio` files into `out/`. `dfd.py` turns the Graphviz
+sources `../dfd0.dot` and `../dfd1.dot` into the two DFD files (`python3 dfd.py .. out`; Graphviz does the layout,
+the result is ordinary draw.io shapes and arrows).
 
 ```bash
 python3 usecase.py && python3 sequence.py && python3 structure.py && python3 activity.py
