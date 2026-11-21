@@ -6,7 +6,7 @@ SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v
 **Tests:**
 - 599 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
 - 10 frontend unit tests.
-- 36 end-to-end browser flows, each run on a phone and a desktop viewport (72 runs). Ask Tally runs against a fake Groq server (`frontend/e2e/fake-groq.mjs`).
+- 37 end-to-end browser flows, each run on a phone and a desktop viewport (74 runs). Ask Tally runs against a fake Groq server (`frontend/e2e/fake-groq.mjs`).
 - Edge-case audit (SC-14, `Audit-Findings.md`, AF-01 to AF-12): `tests/test_hardening.py`, `tests/test_google_auth.py`; e2e: account edit, forgot password.
 - Reading an alert Tally couldn't read, inside Review (REQ-ING-15): `services/mailbox.readable_copy`, `GET /review/{id}/email`, `Review.tsx` EmailCopy; e2e: alert could not read.
 - Ask Tally, typed or spoken (SC-15, SC-16, feature 4.16, REQ-AI-01 to -10): a chat; one JSON answer per message can hold several actions; questions about money answered from the ledger (`assistant._answer`); follow-ups correct the drafts. `services/assistant.py`, `routers/assistant.py`, `components/AskTally.tsx`; `tests/test_assistant.py` (20); e2e: sentence to draft, correction and question, voice note (fake microphone). Needs `TALLY_GROQ_API_KEY` on tally-api; without it the bar is hidden.

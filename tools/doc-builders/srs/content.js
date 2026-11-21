@@ -117,6 +117,7 @@ module.exports.features = [
       ['Before integration, both candidates shall be evaluated on a chronological split of at least 150 labelled records against a payee-only baseline, reporting intent/category accuracy, coverage, corrections per 100 records, latency and cost; the better candidate shall be integrated and the results documented.', 'SCP O3, F3, 6; SCL SC-01'],
       ['Spending on hosted model calls shall stop automatically when the configured cost cap is reached.', 'SCP 7; FSR 4.2, R9'],
       ['The user shall choose how suggestions are used: always ask (the default), apply an unanswered suggestion after 24 hours, or no suggestions. In the second mode the system shall apply only a purchase or income suggestion into an unprotected pot that REQ-SUG-05 would not hold back, shall mark the transaction as sorted by the system, and shall let the user undo it. In the third mode no suggestion shall be produced or shown.', 'INT-01, INT-03, INT-04, INT-05; SCL SC-08'],
+      ['The user shall also be able to choose "only ask when unsure": when a payment arrives, the system shall sort it at once, without asking, only when its suggestion is the user\'s own earlier choice for that payee (not a model\'s guess), backed by at least two earlier payments, at least 80 percent of that payee\'s payments went the same way, and REQ-SUG-05 would not hold it back; anything else shall wait in Review. The notification for an alert sorted this way shall say where it went and that it can be changed, and the sort shall be undoable as in REQ-SUG-09.', 'QST-01 (31 of 64 responses); INT-01, INT-05, INT-06; SCL SC-22'],
     ],
   },
   {
@@ -139,6 +140,7 @@ module.exports.features = [
       ['Each part of a split shall belong to an account. It defaults to the home account of its pot; when the user has only one account it is set automatically; when the user has more than one and the pot has no home account, the user must choose it before the split can be saved. Parts for money in one account that belong in another create "Money to move" (REQ-LED-15).', 'SCL SC-10'],
       ['The Review screen shall offer, besides each pot, a "Keep in <account> for now" choice that leaves the money in the account that received it and in no pot. The user may later sort it by splitting or moving it.', 'SCL SC-10'],
       ['The option "Reversal" shall be offered for a transaction only when the system has found the original transaction it cancels; otherwise the user chooses loan repayment, income or another sort. Marking a transaction as a reversal without an original shall be refused.', 'SCL SC-10'],
+      ['The user shall be able to split money out with friends: name the friends (offering people already known), choose whether to include themselves, and the pot it was paid from. The system shall divide the amount equally (any odd paisa stay with the user), record the user\'s share as spending and each friend\'s share as a new loan given to that friend (REQ-LON-04), noting what it was a share of, all in one step. Undoing the split shall remove those loans as long as nothing has been repaid on them.', 'INT-06, INT-08; QST-01; SCL SC-22'],
     ],
   },
   {
@@ -168,6 +170,8 @@ module.exports.features = [
       ['The user shall be able to record commitments with a name, amount, due date and pot.', 'SCP F6; FSR 3.2'],
       ['The user shall be able to set daily and monthly spending limits overall and per pot.', 'SCP F6'],
       ['The system shall warn when spending reaches 80 percent and 100 percent of a limit; limits shall warn, not block, because payments happen outside Tally.', 'SCP F6; SCP X2'],
+      ['The user shall also be able to set daily, weekly (Monday to Sunday) and monthly limits for a label (REQ-LBL-01), such as Food. A label limit shall count money out with that label that is spending or not sorted yet, from any pot. A pot limit and a label limit are separate: one limit is for a pot or for a label, not both. The affordability preview shall show a label\'s limit when the user says what the purchase is for.', 'INT-07, INT-08; SCL SC-22'],
+      ['A commitment may repeat every month or every year. When a repeating commitment is marked paid, the system shall add the next one with the same name, amount and pot, due one month or one year later (on the last day of a shorter month), once.', 'INT-06; SCL SC-22'],
     ],
   },
   {
@@ -182,6 +186,7 @@ module.exports.features = [
       ['The system shall show spending summaries by pot and by period (day, week, month), and reserved versus available funds.', 'SCP F7; SCP 2.1'],
       ['All figures in previews and summaries shall be calculated by application code; any generated text shall only restate those figures.', 'SCP F7, X5'],
       ['The user may record the day of the month their allowance or pay arrives. The system shall then show the amount free to spend divided by the days remaining until that day, in whole rupees, calculated by application code.', 'INT-02, INT-04, INT-05; SCL SC-08'],
+      ['For money that does not come monthly (a quarterly scholarship, a stipend), the user may instead give the date it next arrives. While that date is in the future it shall be used in place of the monthly day in REQ-AFF-05; after it passes, the monthly day applies again, if set.', 'INT-07; SCL SC-22'],
     ],
   },
   {
@@ -232,17 +237,22 @@ module.exports.features = [
       ['The Loans page shall group loans by person. Each person shall show one net figure (what they owe the user minus what the user owes them), with both amounts underneath, and shall open to the individual loans. Each loan shall show its label, its date, what was paid and what is left.', 'SCL SC-10'],
       ['A loan and each repayment shall carry an optional label (for example "burger at Tuck") and a date.', 'SCL SC-10'],
       ['A payment to or from a person the user has several open loans with shall be able to settle up with that person: it clears every open loan with them in one step, and is allowed only when the amount equals the net (for example paying PKR 100 when the user owes PKR 170 and is owed PKR 70). When the amount matches that net, the system shall suggest settling up first, ahead of any single loan the amount fits. Undoing the sort reopens the loans. A linked person (REQ-P2P-03) shall see the settle-up as one item to review, stating how many loans it cleared and the money that actually moved, with the list of cleared loans available on request, and confirm or reject it as a whole.', 'SCL SC-12'],
+      ['Money out paid on behalf of a society, workplace or group that will pay it back shall be recordable as a claim: a loan given (REQ-LON-04) marked as a claim, from Review or the Loans page. Claims shall be left out of spending like other loans and shown as "To claim back".', 'INT-08; SCL SC-22'],
+      ['For a person who owes the user money overall, the system shall offer a reminder message to send them: the total owed and, for each open loan, the amount, what it was for and the date. On a phone it shall open the share sheet; elsewhere it shall be copied to paste into a chat app. Nothing shall be sent by Tally itself.', 'INT-08; QST-01; SCL SC-22'],
     ],
   },
   {
-    id: '4.13', name: 'Recurring-Pattern Suggestions', area: 'RCP', priority: 'Low (Could)', trace: 'F11',
-    desc: 'Stretch feature. Detects repeated payments and suggests turning them into commitments. First feature to be dropped if the schedule slips.',
+    id: '4.13', name: 'Recurring-Pattern Suggestions', area: 'RCP', priority: 'Medium (Should)', trace: 'F11; SCL SC-22',
+    desc: 'Tally looks for payments that come round every month, such as a subscription or a hostel internet bill, and offers to add them as repeating bills (REQ-PRT-07), so their reminders and the affordability preview include them. Raised from Could to Should by INT-06 and a survey comment on subscriptions.',
     stim: [
-      'Three similar payments to the same counterparty at monthly intervals → system suggests a monthly commitment; user confirms or dismisses.',
+      'Netflix.com paid PKR 1,100, 1,100 and 1,150 on the 10th of the last three months → Bills shows "Netflix.com looks monthly · PKR 1,150" with Add as bill and Not a bill.',
+      'User taps Not a bill on Gym → it is not offered again.',
     ],
     reqs: [
-      ['The system shall suggest a commitment when at least three payments to the same counterparty with similar amounts occur at a regular interval.', 'SCP F11'],
-      ['A suggested commitment shall be created only after the user confirms it.', 'SCP F11, 1.2'],
+      ['The system shall suggest a bill for a payee when, in the last six months, money out to them that is spending or not sorted yet was paid in at least three different months, or in two months with the same amount (within 2 percent), at intervals of 24 to 38 days, with amounts within 15 percent of each other. Payees recognised as the user\'s own accounts and payees already added as an open bill shall not be suggested.', 'SCP F11; INT-06; SCL SC-22'],
+      ['A suggested bill shall be created only after the user confirms it, as a monthly repeating commitment for the latest amount, due a month after the last payment (moved forward to today or later), from the pot the last payment came from.', 'SCP F11, 1.2'],
+      ['The user shall be able to say a suggestion is not a bill; the system shall remember this for that payee and not suggest it again.', 'SCL SC-22'],
+      ['Suggestions shall be worked out by application code from the user\'s own transactions only.', 'SCP X5'],
     ],
   },
   {
@@ -301,7 +311,7 @@ module.exports.features = [
       ['No change shall be saved until the user taps Save. Every field shall be editable before saving; anything the model left out or that matches none of the user\'s accounts, pots or people shall be asked as a short question under that line (for example "Which pot?"), and Save shall stay off until every question is answered. The user shall be able to remove a line or discard them all.', 'SCL SC-15; SC-16'],
       ['Saved changes shall go through the same services and checks as the normal forms (pots cannot pay what they do not hold, typed-in transfers cannot overdraw, dates and names are checked); each change shall be saved at most once even if Save is tapped twice, and any change that fails shall be listed with its reason while the rest are saved.', 'SCL SC-15'],
       ['A question such as "can I afford X" shall be answered from the ledger without changing anything and without a second model call.', 'SCL SC-15'],
-      ['Only the message, the earlier messages of the same chat (REQ-AI-09), today\'s date and the names of the user\'s accounts, pots and people, plus the payee, amount and date of up to 15 unsorted payments, shall be sent to the model; never balances, account numbers or emails. The assistant shall be used only when the user has turned on AI help, and an action of an unknown type, for an unknown payment or with malformed input shall be dropped.', 'SCL SC-15; SC-16'],
+      ['Only the message, the earlier messages of the same chat (REQ-AI-09), today\'s date and the names of the user\'s accounts, pots and people, plus the payee, amount and date of up to 15 unsorted payments, shall be sent to the model; never balances, account numbers or emails. The assistant shall be used only when the user has turned on AI help. AI help is off for a new account, so the Ask Tally bar on Home shall show whenever the assistant is configured, and the first tap shall say what the model sees and offer to turn AI help on (with Not now). An action of an unknown type, for an unknown payment or with malformed input shall be dropped.', 'SCL SC-15; SC-16'],
       ['The assistant shall answer within a few seconds: one call to a hosted model (Groq gpt-oss-120b) with a faster backup (gpt-oss-20b) when the first is busy, slow (over 6 seconds) or down, and a per-user limit of 20 requests a minute. When neither model is available the user shall be told in the chat and the normal forms shall still work.', 'SCL SC-15; SC-16'],
       ['The user shall be able to speak instead of typing: a voice note of up to 30 seconds shall be transcribed (Groq Whisper large-v3-turbo, given the user\'s account, pot and people names as a spelling hint) and answered in the same request; what Tally heard shall appear as the user\'s message. Voice notes shall not be stored, and the microphone shall be used only after the browser asks the user.', 'SCL SC-15; SC-16'],
       ['Questions about the user\'s own money shall be answered by Tally from the ledger, in one line, without changing anything: what is free to spend (and per day until payday when set), a pot\'s or an account\'s balance (or all of them), what was spent today, this week, this month or last month (overall or from one pot), who owes the user and whom the user owes, the last five transactions, and bills due in the next 30 days. The model only chooses the question; an amount it states itself shall not be shown.', 'SCL SC-16'],
@@ -366,8 +376,8 @@ module.exports.features = [
     ],
   },
   {
-    id: '4.20', name: 'Spending Reviews', area: 'REP', priority: 'High (Must)', trace: 'SCL SC-19',
-    desc: 'Where the money went in a day, a week (Monday to Sunday) or a month: what was spent and on what, what came in, what is left, compared with the period before. Shown on the Spending page, as a this-week card on Home, and as an optional notification every evening, every Sunday evening or at the end of each month.',
+    id: '4.20', name: 'Spending Reviews', area: 'REP', priority: 'High (Must)', trace: 'SCL SC-19, SC-21',
+    desc: 'Where the money went in a day, a week (Monday to Sunday) or a month: what was spent and on what, what came in, what is left, compared with the period before. Shown on the Spending page, as a this-week card on Home, and as an optional notification every evening, every Sunday evening or at the end of each month. Spending can be exported as CSV (SC-21).',
     stim: [
       'User opens Spending → this week: PKR 5,770 spent, 102% more than last week; Food PKR 2,290 (40%), Groceries PKR 2,100…; a bar for each day; which pots paid; where it went.',
       'User taps ‹ → last week; switches to Month and taps Food → the month\'s Food payments in Transactions.',
@@ -380,6 +390,7 @@ module.exports.features = [
       ['Home shall show this week\'s spending with its top labels and the change from last week, opening the review.', 'SCL SC-19'],
       ['The user shall be able to choose any of: a daily review every evening, a weekly review on Sunday evening and a monthly review on the last day of the month, sent as notifications (REQ-NOT-01) at 9 pm Pakistan time with what was spent, the top three labels, the change from the period before and what is free to spend, opening the review. Weekly and monthly shall be on by default; a day with no money in or out shall send no daily review, and each review shall be sent once.', 'SCL SC-19; REQ-NOT-08'],
       ['Reviews shall be worked out on the server from the ledger, from the transactions of that period only, so the figures match Transactions.', 'SCL SC-19'],
+      ['The user shall be able to export spending as CSV for the period on screen, the last three months, this year, everything or any two dates: payments (one row each with date, time in Pakistan time, direction, amount, account, payee, label, pot, kind and whether it counts as spent), totals by label, by pot and by month, or all four in one zip. Amounts shall be plain numbers in PKR so spreadsheets read them as numbers; text that could run as a formula shall be escaped; a user shall only ever export their own data. On a phone the file shall be offered through the share sheet (save to Files, Drive, WhatsApp).', 'SCL SC-21; NFR-SEC-03'],
     ],
   },
 ];
