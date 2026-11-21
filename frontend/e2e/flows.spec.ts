@@ -895,3 +895,36 @@ test('Ask Tally answers how money was spent and lists the last transactions (REQ
   await box.press('Enter');
   await expect(page.getByText(/Your last 2:/)).toBeVisible();
 });
+
+test('spending exports as CSV for the period on screen or any dates (REQ-REP-07)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  const acct = (await apiAs(page, 'GET', '/accounts'))[0].id;
+  const mess = (await apiAs(page, 'GET', '/pots')).find((p: { name: string }) => p.name === 'Mess').id;
+  const t = (await apiAs(page, 'POST', '/transactions', { account_id: acct, amount: '450', direction: 'debit', occurred_at: new Date().toISOString(), counterparty: 'Foodpanda' })).transaction;
+  await apiAs(page, 'POST', `/transactions/${t.id}/assign`, { intent: 'purchase', pot_id: mess });
+  await page.goto('/summaries?period=month');
+  await page.getByRole('button', { name: 'Export' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Export spending' });
+  await sheet.getByRole('radio', { name: 'Payments' }).click();
+  const got = page.waitForEvent('download');
+  await sheet.getByRole('button', { name: 'Download' }).click();
+  const share = sheet.getByRole('button', { name: /Save or share/ });
+  if (await share.isVisible({ timeout: 1500 }).catch(() => false)) await share.click();   // phones go through the share sheet
+  const file = await got;
+  expect(file.suggestedFilename()).toMatch(/^tally-transactions-\d{4}-\d\d-01_to_\d{4}-\d\d-\d\d\.csv$/);
+  const text = (await import('fs')).readFileSync(await file.path() as string, 'utf8');
+  expect(text).toContain('date,time,direction,amount_pkr');
+  expect(text).toMatch(/out,450\.00,-450\.00,0\.00,Meezan Bank,Foodpanda,Food,Mess,spending,spent/);
+  // picking dates with nothing in them gives just the header
+  await page.getByRole('button', { name: 'Export' }).click();
+  await sheet.getByRole('radio', { name: 'By month' }).click();
+  await sheet.getByRole('radio', { name: 'Pick dates' }).click();
+  await sheet.getByLabel('From').fill('2024-01-01');
+  await sheet.getByLabel('To').fill('2024-01-31');
+  const got2 = page.waitForEvent('download');
+  await sheet.getByRole('button', { name: 'Download' }).click();
+  if (await share.isVisible({ timeout: 1500 }).catch(() => false)) await share.click();
+  const text2 = (await import('fs')).readFileSync(await (await got2).path() as string, 'utf8');
+  expect(text2.trim()).toBe('month,spent_pkr,came_in_pkr,saved_pkr,fees_pkr,payments,not_sorted_pkr');
+});

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Inbox } from 'lucide-react';
 import { api } from '../api/client';
 import type { Period, Report } from '../api/types';
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
 import { useSession } from '../lib/session';
+import { ExportSheet } from '../components/Export';
 import { Avatar, ErrorNote, InfoTip, PageHead, Skeleton, useToast } from '../components/ui';
 
 const PERIODS: [Period, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
@@ -89,10 +90,16 @@ export default function Summaries() {
   const spent = data ? pk(data.spent) : 0;
   const prevLabel = data?.previous.title.toLowerCase() ?? '';
   const month = date.slice(0, 7);
+  const [exporting, setExporting] = useState(false);
+  const lastDay = (end: string) => { const d = new Date(`${end}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 
   return (
     <div className="page" style={{ maxWidth: 900 }}>
-      <PageHead back="/more" eyebrow="Where your money went" title="Spending" />
+      <PageHead back="/more" eyebrow="Where your money went" title="Spending"
+        actions={<button className="icon-btn" aria-label="Export" title="Export as CSV" onClick={() => setExporting(true)} disabled={!data}><Download size={18} /></button>} />
+      {exporting && data && (
+        <ExportSheet view={[data.start, lastDay(data.end) > today() ? today() : lastDay(data.end)]} viewName={data.title} onClose={() => setExporting(false)} />
+      )}
       <div className="seg" role="tablist" aria-label="Period">
         {PERIODS.map(([p, l]) => (
           <button key={p} role="tab" aria-selected={period === p} className={period === p ? 'on' : ''} onClick={() => go(p, today())}>{l}</button>
@@ -128,7 +135,7 @@ export default function Summaries() {
           <div className="grid cols-2">
             <section className="card pad stack" aria-label="By label">
               <b>What it was for</b>
-              {data.by_label.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Nothing spent {data.title.toLowerCase()}.</p> : (
+              {data.by_label.length === 0 ? <p className="muted small" style={{ margin: 0 }}>Nothing spent yet.</p> : (
                 <>
                   <div className="stackbar" aria-hidden>
                     {data.by_label.map((x) => <span key={x.label_id ?? 'none'} style={{ flex: pk(x.amount), background: x.color }} />)}

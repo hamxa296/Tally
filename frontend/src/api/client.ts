@@ -61,6 +61,26 @@ async function request<T>(method: string, path: string, body?: unknown, contentT
   return data as T;
 }
 
+export type ExportKind = 'all' | 'transactions' | 'by_label' | 'by_pot' | 'by_month';
+
+/** Spending as CSV (or a zip of the four), both dates included (REQ-REP-07). */
+export async function downloadExport(kind: ExportKind, start: string, end: string): Promise<File> {
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/exports/${kind}?start=${start}&end=${end}`, { headers });
+  } catch {
+    throw new ApiError(0, 'Cannot reach Tally. Check your connection.');
+  }
+  if (!res.ok) {
+    const { msg } = messageFrom(await res.json().catch(() => null), res.status);
+    throw new ApiError(res.status, msg);
+  }
+  const span = start === end ? start : `${start}_to_${end}`;
+  const name = `tally-${kind.replace('_', '-')}-${span}.${kind === 'all' ? 'zip' : 'csv'}`;
+  return new File([await res.blob()], name, { type: kind === 'all' ? 'application/zip' : 'text/csv' });
+}
+
 const b64url = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 const opId = () => crypto.randomUUID().replace(/-/g, '');
