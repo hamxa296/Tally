@@ -29,7 +29,7 @@ export function IncomeDaySheet({ day, onClose, onSave }: { day: number | null; o
   return (
     <Sheet title="When does your money arrive?" onClose={onClose}>
       <div className="stack">
-        <p className="muted small" style={{ margin: 0 }}>The day your allowance or pay usually comes in. Tally spreads what is free to spend over the days until then.</p>
+
         <label className="field">Day of the month
           <select className="input" value={d} onChange={(e) => setD(+e.target.value)}>
             {Array.from({ length: 31 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}</option>)}

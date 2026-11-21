@@ -6,7 +6,7 @@ import type { Period, Report } from '../api/types';
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
 import { useSession } from '../lib/session';
-import { Avatar, ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
+import { Avatar, ErrorNote, InfoTip, PageHead, Skeleton, useToast } from '../components/ui';
 
 const PERIODS: [Period, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
 const pk = (s: string) => toPaisa(s);
@@ -66,8 +66,7 @@ function DigestSettings() {
   };
   return (
     <section className="card pad stack" aria-label="Spending reviews">
-      <b>Send me a review</b>
-      <p className="small muted" style={{ margin: 0 }}>A short summary as a notification: what you spent, on what, and what's left.</p>
+      <div><b>Send me a review</b><InfoTip>A short notification at 9 pm: what you spent, on what, and what’s left.</InfoTip></div>
       <div className="chips">
         {([['day', 'Every evening'], ['week', 'Sunday evening'], ['month', 'End of the month']] as const).map(([p, l]) => (
           <button key={p} className={`chip${on.has(p) ? ' on' : ''}`} aria-pressed={on.has(p)} onClick={() => void toggle(p)}>{l}</button>
@@ -121,7 +120,7 @@ export default function Summaries() {
           {pk(data.unsorted) > 0 && (
             <Link to="/review" className="card item" style={{ borderColor: 'var(--accent)' }}>
               <span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><Inbox size={18} /></span>
-              <span className="grow small"><b>{pkr(data.unsorted)} not sorted yet</b><div className="muted">Sort it to see which pot it came from.</div></span>
+              <span className="grow small"><b>{pkr(data.unsorted)} not sorted yet</b></span>
               <ChevronRight size={18} className="muted" />
             </Link>
           )}
@@ -154,9 +153,6 @@ export default function Summaries() {
                       );
                     })}
                   </ul>
-                  {data.by_label.some((x) => x.label_id === null) && (
-                    <p className="tiny muted" style={{ margin: 0 }}>Give "No label" payments a label in Transactions; Tally remembers it for the payee.</p>
-                  )}
                 </>
               )}
             </section>
@@ -183,14 +179,13 @@ export default function Summaries() {
               </div>
             </section>
             <section className="card pad stack" style={{ gap: 8 }} aria-label="Also">
-              <b>Also</b>
+              <div><b>Also</b><InfoTip>Transfers between your own accounts and reversed payments aren’t spending, so they’re left out. Loans are shown here, not in Spent.</InfoTip></div>
               {data.biggest && <div className="row small"><span className="grow ellipsis">Biggest: {data.biggest.payee || 'cash'}</span><b>{pkr(data.biggest.amount)}</b></div>}
               {data.loans.lent && <div className="row small"><span className="grow">Lent to people</span><b>{pkr(data.loans.lent)}</b></div>}
               {data.loans.paid_back_to_you && <div className="row small"><span className="grow">Paid back to you</span><b>{pkr(data.loans.paid_back_to_you)}</b></div>}
               {data.loans.borrowed && <div className="row small"><span className="grow">Borrowed</span><b>{pkr(data.loans.borrowed)}</b></div>}
               {data.loans.you_paid_back && <div className="row small"><span className="grow">You paid back</span><b>{pkr(data.loans.you_paid_back)}</b></div>}
               {pk(data.fees) > 0 && <div className="row small"><span className="grow">Bank fees</span><b>{pkr(data.fees)}</b></div>}
-              <p className="tiny muted" style={{ margin: 0 }}>Transfers between your own accounts and reversed payments aren't spending, so they're left out. Loans are shown here, not in Spent.</p>
             </section>
           </div>
 

@@ -149,7 +149,7 @@ export default function Plan() {
                   </div>
                 );
               })}
-              {bills.data.length === 0 && <p className="small muted" style={{ padding: '0 16px 16px', margin: 0 }}>Add bills you know are coming, like the mess bill. “Can I afford it?” then counts them in.</p>}
+              {bills.data.length === 0 && <p className="small muted" style={{ padding: '0 16px 16px', margin: 0 }}>No bills yet</p>}
             </div>
           </section>
 

@@ -11,7 +11,7 @@ import { INTENT_LABEL, potColor, sourceLabel, potLabel } from '../lib/pots';
 import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { OtherAccountField } from '../components/TransferSide';
 import { SplitSheet } from '../components/Split';
-import { Avatar, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
+import { Avatar, ErrorNote, InfoTip, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 import { AddTransactionSheet } from '../components/forms';
 import { acctName } from './Review';
 
@@ -58,8 +58,8 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
           <div className={`amt${out ? '' : ' in'}`} style={{ fontSize: 26 }}>{pkr(t.amount, { sign: out ? '-' : '+' })}</div>
           <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)}</div>
           <div className="small muted">{sourceLabel(t.source)}{Number(t.fee) > 0 ? ` · fee ${pkr(t.fee)}` : ''}{t.category ? ` · ${t.category}` : ''}</div>
-          {t.auto_sorted && !t.rule_id && <div className="small" style={{ color: 'var(--primary)' }}>Sorted by Tally from how you usually sort this. Change it here or move it back to Review.</div>}
-          {t.rule_id && <div className="small" style={{ color: 'var(--primary)' }}>Sorted automatically by a rule. <Link to="/rules" style={{ textDecoration: 'underline' }}>See rules</Link></div>}
+          {t.auto_sorted && !t.rule_id && <div className="small" style={{ color: 'var(--primary)' }}>Sorted by Tally<InfoTip>From how you usually sort this payee. Change it here or move it back to Review.</InfoTip></div>}
+          {t.rule_id && <div className="small" style={{ color: 'var(--primary)' }}>Sorted by a rule · <Link to="/rules" style={{ textDecoration: 'underline' }}>Rules</Link></div>}
         </div>
         {out && <LabelPicker value={label} onChange={(id) => void relabel(id)} title="What was it for?" />}
         <div>

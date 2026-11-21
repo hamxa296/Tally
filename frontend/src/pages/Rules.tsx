@@ -96,7 +96,6 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
             </button>))}
           </div>
         )}
-        <p className="tiny muted" style={{ margin: 0 }}>Loans always need your confirmation, and rules never spend from protected pots.</p>
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy || (!noPot && pot == null)} onClick={save}>{rule ? 'Save rule' : 'Create rule'}</button>
         {rule && (
