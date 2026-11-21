@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Check, Copy, X } from 'lucide-react';
+import { ArrowLeft, Check, CircleHelp, Copy, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { avatarColor, initials } from '../lib/pots';
 
@@ -115,5 +115,46 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         </div>
       )}
     </ToastCtx.Provider>
+  );
+}
+
+/** A small ⓘ that shows a short explanation when tapped, so screens don't carry paragraphs of help text. */
+export function InfoTip({ children, label = 'What is this?' }: { children: ReactNode; label?: string }) {
+  const [at, setAt] = useState<{ top: number; left: number; width: number } | null>(null);
+  const ref = useRef<HTMLSpanElement>(null);
+  const open = at !== null;
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setAt(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAt(null); };
+    const y0 = window.scrollY;
+    const scrolled = () => { if (Math.abs(window.scrollY - y0) > 40) setAt(null); };   // a nudge doesn't close it
+    const close = () => setAt(null);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    window.addEventListener('scroll', scrolled, { passive: true });
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc);
+      window.removeEventListener('scroll', scrolled); window.removeEventListener('resize', close);
+    };
+  }, [open]);
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault(); e.stopPropagation();
+    if (open) { setAt(null); return; }
+    // Placed under the icon but always kept on screen, whichever side of the screen the icon is on.
+    const r = e.currentTarget.getBoundingClientRect();
+    const width = Math.min(280, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(r.left - 12, window.innerWidth - width - 12));
+    const below = r.bottom + 6;
+    setAt({ top: below + 140 > window.innerHeight ? Math.max(12, r.top - 6 - 140) : below, left, width });
+  };
+  return (
+    <span className="info-tip" ref={ref}>
+      <button type="button" className="info-btn" aria-label={label} aria-expanded={open} onClick={toggle}>
+        <CircleHelp size={15} />
+      </button>
+      {at && <span className="info-pop" role="note" style={{ top: at.top, left: at.left, width: at.width }}>{children}</span>}
+    </span>
   );
 }

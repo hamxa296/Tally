@@ -1,12 +1,13 @@
 import { LabelPicker } from './Labels';
 import { useState, type FormEvent, useEffect } from 'react';
-import { potLabel } from '../lib/pots';
+import { potColor, potLabel } from '../lib/pots';
+import { Lock } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import type { Account, Pot } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { nowLocalInput } from '../lib/dates';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
-import { ErrorNote, Sheet, useToast } from './ui';
+import { ErrorNote, InfoTip, Sheet, useToast } from './ui';
 
 function useSubmit(onDone: () => void) {
   const [busy, setBusy] = useState(false);
@@ -108,7 +109,7 @@ export function NewPotSheet({ onClose, accountId = null }: { onClose: () => void
         <HomeAccountField value={home} onChange={setHome} />
         <label className="check">
           <input type="checkbox" checked={prot} onChange={(e) => setProt(e.target.checked)} />
-          <span>Protected<br /><span className="small muted">Tally asks you to confirm before money leaves it. Good for savings.</span></span>
+          <span>Protected<InfoTip>Tally asks you to confirm before money leaves it. Good for savings.</InfoTip></span>
         </label>
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy || !name.trim() || home == null}>Create pot</button>
@@ -126,10 +127,9 @@ export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?
   const [amount, setAmount] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
   const { busy, error, setError, run } = useSubmit(() => { toast('Money moved'); onClose(); });
+  useEffect(() => { if (dst === src) { const next = movable.find((p) => p.id !== src); if (next) setDst(next.id); } }, [src, dst, movable]);
   const source = movable.find((p) => p.id === src);
   const target = movable.find((p) => p.id === dst);
-  const accts = useLoad(api.accounts).data ?? [];
-  const acctName = (id: number) => accts.find((a) => a.id === id)?.name ?? 'another account';
   const tooMuch = !!source && toPaisa(source.balance) < toPaisa(parseAmount(amount) ?? '0');
 
   const submit = (e: FormEvent, confirmed = false) => {
@@ -151,28 +151,41 @@ export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?
     });
   };
 
+  // Pots as tiles, not dropdowns: on a phone a dropdown opens the system picker under the keyboard.
+  const tiles = (value: number, set: (id: number) => void, other: number, label: string) => (
+    <div role="radiogroup" aria-label={label} className="quick-pots">
+      {movable.map((p) => (
+        <button key={p.id} type="button" role="radio" aria-checked={value === p.id} disabled={p.id === other}
+          className={`quick-pot${value === p.id ? ' picked' : ''}`} onClick={() => { set(p.id); setConfirm(null); }}>
+          <span className="swatch" style={{ background: potColor(p, pots) }} />
+          <span className="grow" style={{ minWidth: 0 }}>
+            <span className="ellipsis" style={{ display: 'block' }}>{potLabel(p)}</span>
+            <span className="tiny muted" style={{ fontWeight: 400 }}>{pkr(p.balance)}</span>
+          </span>
+          {p.protected && <Lock size={13} aria-label="Protected" />}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <Sheet title="Move money" onClose={onClose}>
       <form className="stack" onSubmit={(e) => submit(e, !!confirm)}>
         <label className="field">How much?
-          <input className="input money" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setConfirm(null); }} placeholder="PKR 0" autoFocus />
+          <input className="input money" inputMode="decimal" enterKeyHint="done" value={amount} placeholder="PKR 0"
+            onChange={(e) => { setAmount(e.target.value); setConfirm(null); }} />
         </label>
-        <label className="field">From
-          <select className="input" value={src} onChange={(e) => { setSrc(+e.target.value); setConfirm(null); }}>
-            {movable.map((p) => <option key={p.id} value={p.id}>{potLabel(p)} · {pkr(p.balance)}</option>)}
-          </select>
-        </label>
-        <label className="field">To
-          <select className="input" value={dst} onChange={(e) => setDst(+e.target.value)}>
-            {movable.map((p) => <option key={p.id} value={p.id}>{potLabel(p)} · {pkr(p.balance)}</option>)}
-          </select>
-        </label>
-        {tooMuch && <div className="alert info">{potLabel(source)} only has {pkr(source!.balance)}, so you can move up to that.</div>}
+        {source && toPaisa(source.balance) > 0 && (
+          <div className="chips"><button type="button" className="chip" onClick={() => setAmount(source.balance)}>All of it · {pkr(source.balance)}</button></div>
+        )}
+        <div className="field">From{tiles(src, setSrc, -1, 'From')}</div>
+        <div className="field">To{tiles(dst, setDst, src, 'To')}</div>
+        {tooMuch && <div className="alert info">{potLabel(source)} has {pkr(source!.balance)}.</div>}
         {!tooMuch && source && target && source.account_id != null && target.account_id != null && source.account_id !== target.account_id && (
-          <div className="alert info">{potLabel(source)} is kept in {acctName(source.account_id)} and {potLabel(target)} in {acctName(target.account_id)}. Tally will remind you to move the cash across.</div>
+          <div className="alert info">Different accounts: Tally will remind you to move the money across.</div>
         )}
         {confirm ? <div className="warn small">{confirm}</div> : <ErrorNote error={error} />}
-        <button className="btn primary block" disabled={busy || tooMuch}>{confirm ? 'Yes, move it' : 'Move money'}</button>
+        <button className="btn primary block" disabled={busy || tooMuch || src === dst}>{confirm ? 'Yes, move it' : 'Move money'}</button>
       </form>
     </Sheet>
   );
