@@ -104,7 +104,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Added SC-16, SC-17 and SC-18, raised by a team member from live use (not from interviews). SC-16: Ask Tally becomes a short chat that also answers questions about the user\'s money from the ledger, keeps the conversation for corrections, and reads one JSON answer holding several actions; gpt-oss-120b with gpt-oss-20b as backup, because Groq shut down llama-3.1-8b-instant (4.16 revised, REQ-AI-08 to -10). SC-17: notifications in the app and as Web Push (new feature 4.17, REQ-NOT-01 to -08). SC-18: Tally installable as an app with its own icon and an offline shell (new feature 4.18, REQ-PWA-01 to -04). Updated 3.3, 3.4, B.5, Appendix C (TBD-2) and Appendix D.', '2.3'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Added SC-19 and SC-20, raised by a team member from live use (not from interviews). SC-19: labels for what money was spent on, filled in from the payee and remembered (new feature 4.19, REQ-LBL-01 to -06); spending reviews by day, week and month, on a page, on Home and as notifications (new feature 4.20, REQ-REP-01 to -06); Ask Tally answers spending by label and month and lists the last transactions (REQ-AI-11, -12). SC-20: the app opens in one request with the last figures shown at once (new NFR-PRF-04, REQ-PWA-02 reworded); Can I afford it? and Check balance leave Home (Check balance moves to Accounts). Updated 3.1 and Appendix D.', '2.4'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Added SC-21, raised by a team member from live use: spending exports as CSV (new REQ-REP-07) and uncluttered screens (new NFR-QUA-09: no explanatory captions under headings and controls, help behind an info icon; Move money picks pots as tiles and does not open the keyboard). Updated 3.1 and Appendix D.', '2.5'],
-    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Applied SC-22 from interviews INT-06 to INT-08 and the questionnaire QST-01 (64 responses). New REQ-SUG-10 (only ask when unsure), REQ-REV-12 (split a bill with friends), REQ-PRT-06 (weekly and per-label limits), REQ-PRT-07 (repeating bills), REQ-AFF-06 (a next income date for money that is not monthly), REQ-LON-15 (claims) and REQ-LON-16 (a reminder message for what is owed). Feature 4.13 raised to Should and specified (REQ-RCP-01 to -04). New AS-5 (alerts by email reach only part of the users). Updated 3.1, Appendix C (TBD-5), Appendix D and Appendix E.', '2.6'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '21 November 2026', 'Applied SC-22 from interviews INT-06 to INT-08 and the questionnaire QST-01 (64 responses). New REQ-SUG-10 (only ask when unsure), REQ-REV-12 (split a bill with friends), REQ-PRT-06 (weekly and per-label limits), REQ-PRT-07 (repeating bills), REQ-AFF-06 (a next income date for money that is not monthly), REQ-LON-15 (claims) and REQ-LON-16 (a reminder message for what is owed). Feature 4.13 raised to Should and specified (REQ-RCP-01 to -04). New AS-5 (alerts by email reach only part of the users). Updated 3.1, Appendix C (TBD-5), Appendix D and Appendix E. Added Appendix H (editable sources and links: draw.io files for every figure including the two DFDs, the Figma design file, source code, live app).', '2.6'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -117,6 +117,7 @@ const toc = [
   ['A', 'Appendix A: Glossary'], ['B', 'Appendix B: Analysis Models'], ['C', 'Appendix C: To Be Determined List'],
   ['D', 'Appendix D: Requirements Traceability Matrix'], ['E', 'Appendix E: Elicitation Sources Register'],
   ['F', 'Appendix F: Supported Alert Formats'], ['G', 'Appendix G: Fully Dressed Use Cases'],
+  ['H', 'Appendix H: Editable Sources and Links'],
 ];
 C.push(
   new Paragraph({ spacing: { before: 240, after: 120 }, children: [new TextRun({ text: 'Contents', bold: true, size: 28, font: FONT })] }),
@@ -273,7 +274,7 @@ C.push(
     ['Notifications', 'Everything Tally told the user, newest first (4.17)'],
     ['Settings', 'Install, notifications, labels, AI help, how much Tally decides, payday or next income date, email forwarding, delete account'],
   ]),
-  p('Figures 3.1 and 3.2 are low-fidelity wireframes of the main mobile screens (360 px class width, NFR-QUA-07). They fix layout and content, not visual design. Editable draw.io sources are kept with the other diagrams (Appendix B).'),
+  p('Figures 3.1 and 3.2 are low-fidelity wireframes of the main mobile screens (360 px class width, NFR-QUA-07). They fix layout and content, not visual design. Editable draw.io sources are kept with the other diagrams (Appendix B). The hi-fi design is in the Figma file "Tally Wireframes". All editable sources and links are listed in Appendix H.'),
   ...figure('uml/11-wireframes-home-review-pots.png', 'Figure 3.1: WF-01 Dashboard (UC-02, UC-03, UC-04), WF-02 Review inbox (UC-07, UC-08), WF-03 Move money out of a protected pot (UC-10)'),
   ...figure('uml/12-wireframes-afford-reconcile-forwarding.png', 'Figure 3.2: WF-04 Check affordability (UC-11), WF-05 Reconcile account (UC-12), WF-06 Email forwarding setup (UC-05)'),
   p('Detailed layouts will be given in the interface sketches delivered with the design (Week 2).'),
@@ -620,6 +621,23 @@ useCases.forEach(u => {
     ], { rowSplit: true }),
   );
 });
+
+C.push(
+  h1('Appendix H: Editable Sources and Links'),
+  p('Every diagram, wireframe and design in this document can be edited by the team. Paths are relative to the repository root. Edit the source, re-export the picture, then rebuild this document (tools/doc-builders/README.md).'),
+  table([2400, 3300, 3326], [
+    ['Item', 'What it is', 'Where'],
+    ['Source code', 'Backend, frontend and tests', 'https://github.com/hamxa296/Tally'],
+    ['Analysis models (Figures B.1 to B.13)', 'UML and data flow diagrams as draw.io files, with the scripts that generate them', 'tools/doc-builders/srs/diagrams/drawio/ (open at app.diagrams.net or in draw.io Desktop)'],
+    ['Figure images', 'PNG exports that this document embeds', 'tools/doc-builders/srs/diagrams/uml/'],
+    ['Low-fidelity wireframes (Figures 3.1 and 3.2)', 'Six mobile screens as draw.io files (11 and 12)', 'tools/doc-builders/srs/diagrams/drawio/'],
+    ['Hi-fi design', 'Figma file "Tally Wireframes", page "Hi-fi design" (mobile and desktop screens)', 'https://www.figma.com/design/AjHrrbuxIHezjbj7fkpqSC/Tally-Wireframes'],
+    ['Remaining hi-fi screens', 'Editable SVG files and the scripts that draw them', 'design/hifi-svg/'],
+    ['Questionnaire responses (QST-01)', '64 responses, respondent emails removed', 'docs/04-elicitation/survey/'],
+    ['Document builders', 'Scripts that generate this SRS, the Scope Change Log and the elicitation documents', 'tools/doc-builders/'],
+    ['Live application', 'Web app and API', 'https://tally-web-eta.vercel.app and https://tally-api-xi.vercel.app'],
+  ]),
+);
 
 const doc = new Document({
   creator: 'Group 3', title: 'Tally Software Requirements Specification',
