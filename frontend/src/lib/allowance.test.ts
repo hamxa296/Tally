@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextIncome, perDay } from './allowance';
+import { nextIncome, nextIncomeFor, perDay } from './allowance';
 
 const at = (iso: string) => new Date(iso);
 
@@ -24,5 +24,17 @@ describe('days until money arrives (REQ-AFF-05)', () => {
     expect(perDay(1_585_000, 16)).toBe(990);
     expect(perDay(-5000, 3)).toBe(0);
     expect(perDay(10_000, 0)).toBe(100);
+  });
+});
+
+describe('money that is not monthly (REQ-AFF-06)', () => {
+  it('uses the date given while it is ahead, then payday again', () => {
+    const u = { income_day: 5, next_income_on: '2027-02-01' };
+    expect(nextIncomeFor(u, at('2026-11-15T06:00:00Z'))!.days).toBe(78);
+    expect(nextIncomeFor(u, at('2027-02-01T06:00:00Z'))!.date.toISOString().slice(0, 10)).toBe('2027-02-05');
+  });
+  it('is nothing when neither is set, and the date alone works', () => {
+    expect(nextIncomeFor({ income_day: null }, at('2026-11-15T06:00:00Z'))).toBeNull();
+    expect(nextIncomeFor({ income_day: null, next_income_on: '2026-11-20' }, at('2026-11-15T06:00:00Z'))!.days).toBe(5);
   });
 });

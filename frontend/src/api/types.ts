@@ -4,7 +4,7 @@ export type Direction = 'debit' | 'credit';
 export type Intent = 'purchase' | 'own_transfer' | 'reversal' | 'income' | 'loan_given' | 'loan_repayment' | 'other';
 export type Institution = 'meezan' | 'nayapay' | 'askari' | 'other';
 
-export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'auto' | 'off'; income_day: number | null; digests: Period[] }
+export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'unsure' | 'auto' | 'off'; income_day: number | null; next_income_on?: string | null; digests: Period[] }
 export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string }
 export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string; account_id: number | null; owed: string; free: string }
 export interface Summary { combined_balance: string; reserved: string; available: string; pending: string; review_items: number }
@@ -15,11 +15,14 @@ export interface Transaction {
   rule_id?: number | null; pot_move_pending?: boolean; auto_sorted?: boolean; parts?: SplitPart[]; label_id?: number | null;
 }
 export interface SplitPart { id: number; amount: string; intent: Intent | null; pot_id: number | null; loan_id: number | null; loan_person: string | null; account_id?: number | null }
-export interface SplitPartIn { amount: string; intent: Intent; pot_id: number; loan_id?: number | null; account_id?: number | null }
+export interface SplitPartIn { amount: string; intent: Intent; pot_id: number; loan_id?: number | null; account_id?: number | null; person?: string | null }
 export interface ReviewItem { id: number; reason: string; detail: string | null; created_at: string; has_email?: boolean }
-export type LimitPeriod = 'day' | 'month';
-export interface Limit { id: number; pot_id: number | null; period: LimitPeriod; limit: string; spent: string; ratio: number; level: 'ok' | 'warn' | 'over' }
-export interface Commitment { id: number; name: string; amount: string; due_date: string; pot_id: number | null; done: boolean }
+export type LimitPeriod = 'day' | 'week' | 'month';
+export interface Limit { id: number; pot_id: number | null; label_id?: number | null; period: LimitPeriod; limit: string; spent: string; ratio: number; level: 'ok' | 'warn' | 'over' }
+export type Repeat = 'month' | 'year';
+export interface Commitment { id: number; name: string; amount: string; due_date: string; pot_id: number | null; done: boolean; repeat?: Repeat | null }
+export interface SpottedBill { key: string; name: string; amount: string; months: number; last_paid: string; next_due: string; pot_id: number | null }
+export type LoanKind = 'loan' | 'claim';
 export interface SpendPreview {
   pot_id: number; pot_balance: string; pot_balance_after: string; available_total: string; protected: boolean; fits_in_pot: boolean;
   limits_after: Limit[]; commitments_due: Commitment[]; pot_after_commitments: string | null;
@@ -45,7 +48,7 @@ export interface AccountMove { id: number; from_account_id: number; from_account
 export interface RegisteredLoan {
   id: number; direction: LoanDirection; person: string; person_id?: number | null; counterparty_id: number | null; amount: string; paid: string;
   outstanding: string; settled: boolean; started_at: string; due_at: string | null; pot_id: number | null; pot_name: string | null;
-  note: string | null; transaction_id: number | null; payments: LoanPayment[];
+  note: string | null; kind?: LoanKind; transaction_id: number | null; payments: LoanPayment[];
   linked?: boolean; review?: LoanReview | null; review_note?: string | null; proposed_amount?: string | null;
 }
 export interface LoanSummary { i_owe: string; owed_to_me: string; loans: RegisteredLoan[] }

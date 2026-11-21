@@ -5,7 +5,7 @@ import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
 import { AskTallySheet } from '../components/AskTally';
 import { MovesBanner } from '../components/Moves';
-import { nextIncome, perDay, shortDate } from '../lib/allowance';
+import { nextIncomeFor, perDay, shortDate } from '../lib/allowance';
 import { useHome } from '../lib/home';
 import type { HomeData } from '../api/types';
 import { pkr, toPaisa } from '../lib/money';
@@ -23,22 +23,39 @@ function greeting() {
 }
 
 /** REQ-AFF-05: the day of the month the allowance or pay arrives. */
-export function IncomeDaySheet({ day, onClose, onSave }: { day: number | null; onClose: () => void; onSave: (d: number) => Promise<void> }) {
+type IncomePatch = { income_day?: number; next_income_on?: string | null };
+const tomorrow = () => { const d = new Date(Date.now() + 86_400_000); return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); };
+
+/** REQ-AFF-05, -06: monthly payday, or the date money that isn't monthly (a scholarship) next comes. */
+export function IncomeDaySheet({ day, on, onClose, onSave }: { day: number | null; on?: string | null; onClose: () => void; onSave: (p: IncomePatch) => Promise<void> }) {
+  const live = on && on >= tomorrow() ? on : null;
+  const [mode, setMode] = useState<'month' | 'date'>(live ? 'date' : 'month');
   const [d, setD] = useState(day ?? 1);
+  const [date, setDate] = useState(live ?? '');
   const [error, setError] = useState<unknown>();
+  const save = () => onSave(mode === 'month' ? { income_day: d, next_income_on: null } : { next_income_on: date }).catch(setError);
   return (
     <Sheet title="When does your money arrive?" onClose={onClose}>
       <div className="stack">
-
-        <label className="field">Day of the month
-          <select className="input" value={d} onChange={(e) => setD(+e.target.value)}>
-            {Array.from({ length: 31 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
+        <div className="seg" role="tablist" aria-label="How often">
+          <button role="tab" aria-selected={mode === 'month'} className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>Every month</button>
+          <button role="tab" aria-selected={mode === 'date'} className={mode === 'date' ? 'on' : ''} onClick={() => setMode('date')}>On a date</button>
+        </div>
+        {mode === 'month' ? (
+          <label className="field">Day of the month
+            <select className="input" value={d} onChange={(e) => setD(+e.target.value)}>
+              {Array.from({ length: 31 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        ) : (
+          <label className="field">Next money comes on
+            <input className="input" type="date" min={tomorrow()} value={date} onChange={(e) => setDate(e.target.value)} />
+          </label>
+        )}
         <ErrorNote error={error} />
         <div className="row">
-          {day != null && <button className="btn" onClick={() => onSave(0).catch(setError)}>Stop showing it</button>}
-          <button className="btn primary grow" onClick={() => onSave(d).catch(setError)}>Save</button>
+          {(day != null || live) && <button className="btn" onClick={() => onSave({ income_day: 0, next_income_on: null }).catch(setError)}>Stop showing it</button>}
+          <button className="btn primary grow" disabled={mode === 'date' && !date} onClick={save}>Save</button>
         </div>
       </div>
     </Sheet>
@@ -125,12 +142,12 @@ export default function Home() {
               <p className="muted small" style={{ margin: '2px 0 10px' }}>of {pkr(s.data!.combined_balance)}{toPaisa(s.data!.reserved) > 0 ? ` · ${pkr(s.data!.reserved)} protected` : ''}</p>
               {(() => {
                 // REQ-AFF-05: what that is per day until money next arrives.
-                if (!user?.income_day) return <button className="chip" onClick={() => setSheet('income')} aria-label="Set when your money arrives">Set payday for a daily amount</button>;
-                const n = nextIncome(user.income_day);
+                const n = user ? nextIncomeFor(user) : null;
+                if (!n) return <button className="chip" onClick={() => setSheet('income')} aria-label="Set when your money arrives">Set payday for a daily amount</button>;
                 return (
                   <button aria-label="Daily amount" onClick={() => setSheet('income')} style={{ all: 'unset', cursor: 'pointer', display: 'block', boxSizing: 'border-box', width: '100%', padding: '12px 14px', borderRadius: 'var(--radius)', background: 'var(--psoft)' }}>
                     <div className="amt">{pkr(perDay(toPaisa(s.data!.available), n.days))} a day</div>
-                    <span className="tiny muted">{n.days} day{n.days === 1 ? '' : 's'} to payday ({shortDate(n.date)})</span>
+                    <span className="tiny muted">{n.days} day{n.days === 1 ? '' : 's'} until money comes ({shortDate(n.date)})</span>
                   </button>
                 );
               })()}
@@ -242,7 +259,7 @@ export default function Home() {
       {sheet === 'txn' && accounts.data && <AddTransactionSheet accounts={accounts.data} onClose={() => setSheet(null)} />}
       {(sheet === 'ask' || sheet === 'voice') && accounts.data && pots.data && <AskTallySheet accounts={accounts.data} pots={pots.data} voice={sheet === 'voice'} onClose={() => setSheet(null)} />}
       {sheet === 'cash' && accounts.data && pots.data && <QuickCashSheet accounts={accounts.data} pots={pots.data} onClose={() => setSheet(null)} onMore={() => setSheet('txn')} />}
-      {sheet === 'income' && user && <IncomeDaySheet day={user.income_day} onClose={() => setSheet(null)} onSave={async (d) => { setUser(await api.updateMe({ income_day: d })); setSheet(null); }} />}
+      {sheet === 'income' && user && <IncomeDaySheet day={user.income_day} on={user.next_income_on ?? null} onClose={() => setSheet(null)} onSave={async (p) => { setUser(await api.updateMe(p)); setSheet(null); }} />}
     </div>
   );
 }

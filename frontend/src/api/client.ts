@@ -1,6 +1,6 @@
 import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
-  SpendPreview, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
+  SpendPreview, SpottedBill, Repeat, LoanKind, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
@@ -98,7 +98,7 @@ export const api = {
     request<Account>('PATCH', `/accounts/${id}`, patch),
   login: (email: string, password: string) => request<{ access_token: string }>('POST', '/auth/login', { email, password }),
   me: () => request<User>('GET', '/auth/me'),
-  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day' | 'digests'>>) => request<User>('PATCH', '/auth/me', patch),
+  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day' | 'next_income_on' | 'digests'>>) => request<User>('PATCH', '/auth/me', patch),
   deleteMe: () => request<void>('DELETE', '/auth/me', { confirm: 'DELETE' }),
 
   summary: () => request<Summary>('GET', '/summary'),
@@ -155,8 +155,8 @@ export const api = {
   resolveReview: (id: number) => request<void>('POST', `/review/${id}/resolve`),
   importCsv: (text: string) => request<ImportResult>('POST', '/imports/csv', text, 'text/csv'),
 
-  previewSpend: (pot_id: number, amount: string) =>
-    request<SpendPreview>('GET', `/preview/spend?pot_id=${pot_id}&amount=${encodeURIComponent(amount)}`),
+  previewSpend: (pot_id: number, amount: string, label_id?: number | null) =>
+    request<SpendPreview>('GET', `/preview/spend?pot_id=${pot_id}&amount=${encodeURIComponent(amount)}${label_id ? `&label_id=${label_id}` : ''}`),
   reconcile: (account_id: number, confirmed_balance: string, adjust: boolean) =>
     request<Reconciliation>('POST', '/reconciliations', { account_id, confirmed_balance, adjust }),
 
@@ -168,16 +168,18 @@ export const api = {
   runRules: () => request<{ sorted: number }>('POST', '/rules/run'),
 
   limits: () => request<Limit[]>('GET', '/limits'),
-  setLimit: (period: LimitPeriod, amount: string, pot_id: number | null) => request<Limit>('PUT', '/limits', { period, amount, pot_id }),
+  setLimit: (period: LimitPeriod, amount: string, pot_id: number | null, label_id: number | null = null) => request<Limit>('PUT', '/limits', { period, amount, pot_id, label_id }),
+  spottedBills: () => request<SpottedBill[]>('GET', '/commitments/spotted'),
+  dismissSpotted: (key: string) => request<void>('POST', '/commitments/spotted/dismiss', { key }),
   deleteLimit: (id: number) => request<void>('DELETE', `/limits/${id}`),
   commitments: (include_done = false) => request<Commitment[]>('GET', `/commitments${include_done ? '?include_done=true' : ''}`),
-  addCommitment: (c: { name: string; amount: string; due_date: string; pot_id: number | null }) => request<Commitment>('POST', '/commitments', c),
+  addCommitment: (c: { name: string; amount: string; due_date: string; pot_id: number | null; repeat?: Repeat | null }) => request<Commitment>('POST', '/commitments', c),
   updateCommitment: (id: number, patch: Partial<Omit<Commitment, 'id'>>) => request<Commitment>('PATCH', `/commitments/${id}`, patch),
   deleteCommitment: (id: number) => request<void>('DELETE', `/commitments/${id}`),
 
   loansFromTransactions: () => request<Loan[]>('GET', '/loans/from-transactions'),
   loans: () => request<LoanSummary>('GET', '/loans'),
-  createLoan: (l: { direction: LoanDirection; person: string; amount: string; started_at?: string; due_at?: string | null; pot_id?: number | null; note?: string | null }) =>
+  createLoan: (l: { direction: LoanDirection; person: string; amount: string; started_at?: string; due_at?: string | null; pot_id?: number | null; note?: string | null; kind?: LoanKind }) =>
     request<RegisteredLoan>('POST', '/loans', l),
   updateLoan: (id: number, patch: { person?: string; amount?: string; due_at?: string | null; pot_id?: number | null; note?: string | null }) =>
     request<RegisteredLoan>('PATCH', `/loans/${id}`, patch),
@@ -188,7 +190,7 @@ export const api = {
   openPair: (token: string) => request<PairPreview>('GET', `/pair/${token}`),
   acceptPair: (token: string, person_id?: number | null) => request<Person>('POST', `/pair/${token}`, { person_id: person_id ?? null }),
   deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
-  sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null }) =>
+  sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null; kind?: LoanKind }) =>
     request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),
   adoptLoans: () => request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt'),
   people: () => request<Person[]>('GET', '/people'),

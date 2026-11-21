@@ -16,6 +16,16 @@ export function nextIncome(day: number, now = new Date()): { date: Date; days: n
   return { date, days: Math.round((date.getTime() - t.getTime()) / 86_400_000) };
 }
 
+/** REQ-AFF-06: a date the user gave for money that isn't monthly wins while it is still ahead; then payday. */
+export function nextIncomeFor(u: { income_day: number | null; next_income_on?: string | null }, now = new Date()): { date: Date; days: number } | null {
+  const t = today(now);
+  if (u.next_income_on) {
+    const d = new Date(`${u.next_income_on}T00:00:00Z`);
+    if (d > t) return { date: d, days: Math.round((d.getTime() - t.getTime()) / 86_400_000) };
+  }
+  return u.income_day ? nextIncome(u.income_day, now) : null;
+}
+
 /** Whole rupees per day; never negative. */
 export function perDay(freePaisa: number, days: number): number {
   return Math.max(0, Math.floor(freePaisa / 100 / Math.max(1, days)));
