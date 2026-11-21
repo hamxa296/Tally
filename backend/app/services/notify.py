@@ -140,6 +140,13 @@ def after_alert(db: Session, user_id: int, result) -> None:
         t = db.get(Transaction, result.transaction_id)
         if t is None:
             return
+        if t.status == TxnStatus.pending and not result.paired_with:
+            from app.models import User
+            from app.services import autosort
+            u = db.get(User, user_id)
+            if u is not None and u.sort_mode == "unsure":   # REQ-SUG-10: sorted at once when Tally is sure
+                autosort.apply_due(db, u, only=t.id)
+                db.refresh(t)
         out = t.direction.value == "debit"
         who = (t.counterparty or "").strip()
         title = f"{'Spent' if out else 'Received'} {_money(t.amount)}" + (f" · {who[:40]}" if who else "")
@@ -151,6 +158,8 @@ def after_alert(db: Session, user_id: int, result) -> None:
             from app.models import Pot
             pot = db.get(Pot, t.pot_id) if t.pot_id else None
             body, link = (f"Sorted into {pot.name}." if pot else "Sorted by your rule."), "/transactions"
+            if t.auto_sorted:
+                body = f"Sorted into {pot.name} like last time. Tap to change." if pot else body
         notify(db, user_id, "money", title, body, link, key=f"txn:{t.id}")
         if out:
             check_limits(db, user_id)
@@ -168,8 +177,10 @@ def check_limits(db: Session, user_id: int) -> None:
         if level not in ("warn", "over"):
             continue
         start = budget.period_start(st.period, budget.today()).date().isoformat()
-        name = db.get(Pot, st.pot_id).name if st.pot_id else "Everything"
-        per = "today" if st.period.value == "day" else "this month"
+        from app.models import Label
+        name = (db.get(Label, st.label_id).name if st.label_id else db.get(Pot, st.pot_id).name if st.pot_id
+                else "Everything")
+        per = {"day": "today", "week": "this week"}.get(st.period.value, "this month")
         if level == "over":
             title, body = f"Over your {name} limit", f"{_money(st.spent)} spent {per}, limit {_money(st.limit)}."
         else:

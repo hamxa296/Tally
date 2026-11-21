@@ -82,7 +82,7 @@ def poll_inbox(x_cron_secret: str = Header(default=""), settings: Settings = Dep
             db.close()
     db = SessionLocal()  # REQ-SUG-09: apply unanswered suggestions for users who asked for that
     try:
-        for u in db.scalars(select(User).where(User.sort_mode == "auto")):
+        for u in db.scalars(select(User).where(User.sort_mode.in_(("auto", "unsure")))):
             autosort.apply_due(db, u)
     except Exception as exc:  # noqa: BLE001 - never let this break mail polling
         db.rollback()

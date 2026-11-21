@@ -1,4 +1,5 @@
 import secrets
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -10,7 +11,7 @@ from app.deps import current_user
 from app.models import User
 from app.schemas import Credentials, GoogleIn, ResetConfirmIn, ResetRequestIn, DeleteAccountIn, RegisterIn, TokenOut, UserOut, UserPatch
 from app.security import client_ip, create_token, hash_password, ip_limiter, login_limiter, verify_password
-from app.services import google_auth, ledger, mailer, resets
+from app.services import budget, google_auth, ledger, mailer, resets
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -113,7 +114,7 @@ def refresh(user: User = Depends(current_user)):
 def _user_out(u: User) -> UserOut:
     return UserOut(id=u.id, email=u.email, full_name=u.full_name, llm_opt_in=u.llm_opt_in,
                    security_discards=u.security_discards or 0, sort_mode=u.sort_mode or "ask",
-                   income_day=u.income_day, digests=[d for d in (u.digests or "").split(",") if d])
+                   income_day=u.income_day, next_income_on=u.next_income_on, digests=[d for d in (u.digests or "").split(",") if d])
 
 
 @router.get("/me", response_model=UserOut)
@@ -132,6 +133,11 @@ def update_me(body: UserPatch, user: User = Depends(current_user), db: Session =
             user.sort_mode = body.sort_mode
         if body.income_day is not None:
             user.income_day = body.income_day or None
+        if "next_income_on" in body.model_fields_set:   # REQ-AFF-06
+            d = body.next_income_on
+            if d is not None and not budget.today() < d <= budget.today() + timedelta(days=400):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Pick a date after today and within about a year")
+            user.next_income_on = d
         if body.digests is not None:
             user.digests = ",".join(p for p in ("day", "week", "month") if p in body.digests)
     return _user_out(user)

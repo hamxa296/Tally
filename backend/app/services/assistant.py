@@ -327,11 +327,10 @@ def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
         free = _free(db, user_id, ctx, b)
         from app.models import User
         user = db.get(User, user_id)
-        if user and user.income_day:
-            today = datetime.now(PKT).date()
-            day = min(user.income_day, 28)
-            nxt = today.replace(day=day) if today.day < day else (today.replace(day=1) + timedelta(days=32)).replace(day=day)
-            days = max((nxt - today).days, 1)
+        from app.services import budget
+        nxt = budget.next_income(user) if user else None
+        if nxt:
+            days = max((nxt - datetime.now(PKT).date()).days, 1)
             return f"{_money(free)} free to spend: about {_money(free // days)} a day for {days} days."
         return f"{_money(free)} free to spend."
     if q == "pot":
