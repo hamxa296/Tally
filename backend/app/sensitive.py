@@ -26,6 +26,8 @@ _BOILERPLATE = [
     "nayapay, its employees or agents will never ask you for your password, mpin, otp or debit card pin, "
     "via call, email, sms, web links or social media.",
     "for security purposes, please do not share this sensitive information with anyone.",
+    # Footer of every HBL alert (digital.banking@hbl.com).
+    "hbl will never ask for your password or any security information through email, sms, phone etc.",
     # NayaPay card alerts describe the terminal, e.g. "...terminal does not have pin entry capability."
     "does not have pin entry capability.",
     "pin entry mode unknown.",

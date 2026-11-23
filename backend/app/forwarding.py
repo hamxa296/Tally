@@ -34,6 +34,15 @@ FILTERS = {
         "query": 'from:(askari.inet@askaribank.com.pk) subject:("Raast Fund Transfer" OR "Funds Transfer") '
                  '-OTP -password -PIN',
     },
+    "hbl": {
+        # The footer of every alert says "HBL will never ask for your password", so security words
+        # are excluded from the SUBJECT only (a body -password would drop every real alert).
+        "from": "digital.banking@hbl.com",
+        "subject": "Transfer -OTP -password -PIN",
+        "has": '"funds transfer was successful"',
+        "query": 'from:(digital.banking@hbl.com) subject:Transfer "funds transfer was successful" '
+                 '-subject:OTP -subject:password -subject:PIN',
+    },
 }
 
 STEPS = [
