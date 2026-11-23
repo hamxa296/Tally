@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.models import AlertLog, Person
 from app.services import mailbox
 from tests.test_api import client, setup_workspace, signup  # noqa: F401
-from tests.test_mailbox import SETTINGS, bank_mail, fwd, me  # noqa: F401
+from tests.test_mailbox import SETTINGS, bank_mail, fresh, fwd, me  # noqa: F401
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 

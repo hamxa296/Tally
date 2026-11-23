@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import inbox
 from app.config import Settings
-from app.models import AccountKind, Forwarding, ForwardingStatus, Transaction
+from app.models import AccountKind, Forwarding, ForwardingSource, ForwardingStatus, Notification, Transaction
 from app.services import ledger, mailbox
 from tests.alerts import load
 from tests.conftest import make_user
@@ -62,8 +62,21 @@ def me(db):
 
 
 @pytest.fixture()
-def fwd(db, me):
+def fresh(db, me):
+    """A Tally address no inbox has been set up for yet."""
     return mailbox.get_or_create(db, me.id)
+
+
+@pytest.fixture()
+def fwd(db, fresh):
+    """The usual case: the student's Gmail (SRC) confirmed forwarding to their Tally address."""
+    assert mailbox.handle(db, confirmation(fresh.token), SETTINGS) == "confirmation"
+    return fresh
+
+
+def only_source(db, uid) -> ForwardingSource:
+    (src,) = mailbox.sources(db, uid)
+    return src
 
 
 def txns(db, uid):
@@ -139,32 +152,35 @@ def test_non_bank_sender_is_unsupported(db, me, fwd):
     assert mailbox.handle(db, raw, SETTINGS) == "unsupported"
 
 
-def test_gmail_confirmation_records_code_and_source(db, me, fwd):
-    assert mailbox.handle(db, confirmation(fwd.token), SETTINGS) == "confirmation"
-    db.refresh(fwd)
-    assert fwd.status == ForwardingStatus.awaiting_confirmation
-    assert fwd.confirm_code == "123456789" and fwd.source == SRC
+def test_gmail_confirmation_records_code_and_source(db, me, fresh):
+    assert mailbox.handle(db, confirmation(fresh.token), SETTINGS) == "confirmation"
+    db.refresh(fresh)
+    assert fresh.status == ForwardingStatus.awaiting_confirmation
+    src = only_source(db, me.id)
+    assert (src.address, src.provider, src.status, src.confirm_code) == (SRC, "gmail", "confirming", "123456789")
 
 
-def test_fake_confirmation_without_google_dkim_is_rejected(db, me, fwd):
-    assert mailbox.handle(db, confirmation(fwd.token, dkim_domain="evil.com"), SETTINGS) == "confirm_unverified"
-    db.refresh(fwd)
-    assert fwd.source is None and fwd.confirm_code is None
+def test_fake_confirmation_without_google_dkim_is_rejected(db, me, fresh):
+    assert mailbox.handle(db, confirmation(fresh.token, dkim_domain="evil.com"), SETTINGS) == "confirm_unverified"
+    assert mailbox.sources(db, me.id) == []
 
 
-def test_confirmation_signed_by_google_subdomain_is_accepted(db, me, fwd):
-    assert mailbox.handle(db, confirmation(fwd.token, dkim_domain="accounts.google.com"), SETTINGS) == "confirmation"
+def test_confirmation_signed_by_google_subdomain_is_accepted(db, me, fresh):
+    assert mailbox.handle(db, confirmation(fresh.token, dkim_domain="accounts.google.com"), SETTINGS) == "confirmation"
 
 
-def test_confirmation_code_read_from_body_when_subject_differs(db, me, fwd):
+def test_confirmation_code_read_from_body_when_subject_differs(db, me, fresh):
+    fwd = fresh
     raw = raw_mail(fwd.token, inbox.GMAIL_CONFIRM_SENDER, "Confirmación de reenvío",
                    f"<p>{SRC} has requested to automatically forward mail to your email address.</p>"
                    "<p>Confirmation code: 987654321</p>", dkim_domain="google.com", forwarded_for=None)
     assert mailbox.handle(db, raw, SETTINGS) == "confirmation"
-    assert fwd.confirm_code == "987654321" and fwd.source == SRC
+    src = only_source(db, me.id)
+    assert src.confirm_code == "987654321" and src.address == SRC
 
 
-def test_confirmation_with_only_a_link_is_accepted(db, me, fwd):
+def test_confirmation_with_only_a_link_is_accepted(db, me, fresh):
+    fwd = fresh
     link = "https://mail.google.com/mail/vf-%5BANGjdJ9_abc%5D-xyz123"
     raw = raw_mail(fwd.token, inbox.GMAIL_CONFIRM_SENDER,
                    f"Gmail Forwarding Confirmation - Receive Mail from {SRC}",
@@ -173,7 +189,8 @@ def test_confirmation_with_only_a_link_is_accepted(db, me, fwd):
                    f"address, please click the link below to confirm the request:</p><a href=\"{link}\">{link}</a>",
                    dkim_domain="google.com", forwarded_for=None)
     assert mailbox.handle(db, raw, SETTINGS) == "confirmation"
-    assert fwd.confirm_url == link and fwd.source == SRC and fwd.confirm_code is None
+    src = only_source(db, me.id)
+    assert src.confirm_url == link and src.address == SRC and src.confirm_code is None
     assert fwd.status == ForwardingStatus.awaiting_confirmation
 
 
@@ -182,19 +199,85 @@ def test_confirmation_link_must_be_on_mail_google_com():
     assert inbox.confirmation_url("https://mail.google.com.evil.io/mail/vf-abcdefghijkl") is None
 
 
-def test_unparseable_confirmation_is_reported(db, me, fwd):
-    raw = raw_mail(fwd.token, inbox.GMAIL_CONFIRM_SENDER, "Hello", "nothing here",
+def test_unparseable_confirmation_is_reported(db, me, fresh):
+    raw = raw_mail(fresh.token, inbox.GMAIL_CONFIRM_SENDER, "Hello", "nothing here",
                    dkim_domain="google.com", forwarded_for=None)
     assert mailbox.handle(db, raw, SETTINGS) == "confirm_unparsed"
 
 
-def test_after_confirmation_only_that_gmail_may_forward(db, me, fwd):
-    mailbox.handle(db, confirmation(fwd.token), SETTINGS)
-    assert mailbox.handle(db, bank_mail(fwd.token, forwarded_for="attacker@gmail.com"), SETTINGS) == "rejected_forwarder"
+def test_only_listed_inboxes_may_forward(db, me, fwd):
+    # an unknown inbox is not used: the user is asked whether it is theirs
+    assert mailbox.handle(db, bank_mail(fwd.token, forwarded_for="attacker@gmail.com"), SETTINGS) == "needs_approval"
     assert mailbox.handle(db, bank_mail(fwd.token, forwarded_for=None), SETTINGS) == "rejected_forwarder"
+    assert txns(db, me.id) == 0
     assert mailbox.handle(db, bank_mail(fwd.token), SETTINGS) == "posted"
+    src = next(s for s in mailbox.sources(db, me.id) if s.address == SRC)
+    assert src.status == "active" and src.confirm_code is None  # cleared once forwarding is proven to work
+
+
+def test_nothing_is_used_before_any_inbox_is_set_up(db, me, fresh):
+    assert mailbox.handle(db, bank_mail(fresh.token), SETTINGS) == "needs_approval"
+    assert txns(db, me.id) == 0
+
+
+def test_second_gmail_joins_without_locking_out_the_first(db, me, fwd):
+    other = "student.two@gmail.com"
+    assert mailbox.handle(db, confirmation(fwd.token, source=other, code="555555555"), SETTINGS) == "confirmation"
+    assert mailbox.handle(db, bank_mail(fwd.token), SETTINGS) == "posted"
+    assert mailbox.handle(db, bank_mail(fwd.token, "nayapay_sent", forwarded_for=other), SETTINGS) == "posted"
+    assert {s.address: s.status for s in mailbox.sources(db, me.id)} == {SRC: "active", other: "active"}
+
+
+def outlook_mail(token, name="meezan_debit", mailbox_addr="student@outlook.com"):
+    """Outlook forwarding has no X-Forwarded-For; Exchange names the mailbox in Inbox-Rules-Loop."""
+    raw = bank_mail(token, name, forwarded_for=None).replace(
+        b"From:", f"X-MS-Exchange-Inbox-Rules-Loop: {mailbox_addr}\nFrom:".encode(), 1)
+    return raw
+
+
+def test_outlook_inbox_needs_approval_then_works(db, me, fwd):
+    assert mailbox.handle(db, outlook_mail(fwd.token), SETTINGS) == "needs_approval"
+    assert txns(db, me.id) == 0
+    src = next(s for s in mailbox.sources(db, me.id) if s.address == "student@outlook.com")
+    assert (src.provider, src.status) == ("outlook", "approval")
+    note = db.scalar(select(Notification).where(Notification.user_id == me.id))
+    assert "student@outlook.com" in note.title and note.link == "/settings/forwarding"
+    assert mailbox.handle(db, outlook_mail(fwd.token), SETTINGS) == "needs_approval"  # still waiting, asked once
+    assert db.scalar(select(func.count()).select_from(Notification)) == 1
+    mailbox.set_source_status(db, me.id, src.id, "active")
+    assert mailbox.handle(db, outlook_mail(fwd.token, "nayapay_sent"), SETTINGS) == "posted"
+
+
+def test_blocked_inbox_is_refused_quietly(db, me, fwd):
+    mailbox.handle(db, outlook_mail(fwd.token), SETTINGS)
+    src = next(s for s in mailbox.sources(db, me.id) if s.provider == "outlook")
+    mailbox.set_source_status(db, me.id, src.id, "blocked")
+    assert mailbox.handle(db, outlook_mail(fwd.token), SETTINGS) == "rejected_forwarder"
+
+
+def test_removing_an_inbox_asks_again_if_it_keeps_forwarding(db, me, fwd):
+    assert mailbox.handle(db, bank_mail(fwd.token), SETTINGS) == "posted"
+    assert mailbox.remove_source(db, me.id, only_source(db, me.id).id)
     db.refresh(fwd)
-    assert fwd.confirm_code is None  # cleared once forwarding is proven to work
+    assert fwd.status == ForwardingStatus.not_set
+    assert mailbox.handle(db, bank_mail(fwd.token, "nayapay_sent"), SETTINGS) == "needs_approval"
+
+
+def test_someone_elses_inbox_cannot_be_approved(db, me, fwd):
+    other = make_user(db, email="other@example.com")
+    assert mailbox.set_source_status(db, other.id, only_source(db, me.id).id, "active") is None
+    assert not mailbox.remove_source(db, other.id, only_source(db, me.id).id)
+
+
+def test_forwarder_headers():
+    from email import message_from_bytes, policy
+    msg = lambda h: message_from_bytes(h.encode() + b"From: a@b.c\n\nx", policy=policy.default)
+    assert inbox.forwarder(msg("X-Forwarded-For: Me@Gmail.com tally.inbox+x@gmail.com\n")) == "me@gmail.com"
+    assert inbox.forwarder(msg("X-MS-Exchange-Inbox-Rules-Loop: me@outlook.com\n")) == "me@outlook.com"
+    assert inbox.forwarder(msg("Resent-From: Me <me@icloud.com>\n")) == "me@icloud.com"
+    assert inbox.forwarder(msg("")) is None
+    assert [inbox.provider_of(a) for a in ("a@gmail.com", "a@hotmail.com", "a@me.com", "a@giki.edu.pk")] == [
+        "gmail", "outlook", "icloud", "other"]
 
 
 def test_otp_forwarded_to_inbox_is_still_discarded(db, me, fwd):
@@ -206,7 +289,7 @@ def test_regenerate_kills_old_address(db, me, fwd):
     old = fwd.token
     mailbox.handle(db, confirmation(old), SETTINGS)
     new = mailbox.regenerate(db, me.id)
-    assert new.token != old and new.source is None and new.status == ForwardingStatus.not_set
+    assert new.token != old and mailbox.sources(db, me.id) == [] and new.status == ForwardingStatus.not_set
     assert mailbox.handle(db, bank_mail(old), SETTINGS) == "unknown_token"
 
 
@@ -218,7 +301,7 @@ def test_tokens_are_unique_and_readable():
 
 def test_deleting_user_removes_forwarding(db, me, fwd):
     ledger.delete_user(db, me.id)
-    assert db.get(Forwarding, me.id) is None
+    assert db.get(Forwarding, me.id) is None and mailbox.sources(db, me.id) == []
 
 
 # --- poller ----------------------------------------------------------------------------------
