@@ -118,6 +118,20 @@ export default function Forwarding() {
                   <li>Paste it, then <b>Next → Proceed → OK</b>. Leave “Disable forwarding” selected.</li>
                 </ol>
                 <Out href={`${GMAIL}#settings/fwdandpop`} primary={current === 1}>Open Gmail forwarding settings</Out>
+                <details className="small">
+                  <summary style={{ cursor: 'pointer', color: 'var(--primary)', fontWeight: 600 }}>No “Add a forwarding address” button?</summary>
+                  <div className="stack" style={{ marginTop: 10 }}>
+                    <p className="muted" style={{ margin: 0 }}>Some Gmail accounts only show a text box there, and Gmail rejects any address typed into it with “Invalid forwarding address”. Add it from a filter instead:</p>
+                    <ol style={{ margin: 0, paddingLeft: 18 }}>
+                      <li>Open a bank search (button below, or any bank in step 3), click the sliders icon in the search bar → <b>Create filter</b>.</li>
+                      <li>Next to <b>Forward it to</b>, click <b>add forwarding address</b>, paste your Tally address, then <b>Next → Proceed → OK</b>.</li>
+                      <li>Come back here for the code (step 2), then finish the filter.</li>
+                    </ol>
+                    {banks[0] && (
+                      <a className="btn sm" href={`${GMAIL}#search/${encodeURIComponent(filters.data!.filters[banks[0]].query)}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Open a bank search in Gmail</a>
+                    )}
+                  </div>
+                </details>
               </>
             )}
           </Step>
@@ -139,7 +153,7 @@ export default function Forwarding() {
             <button className="btn sm" onClick={markConfirmed}>I’ve confirmed it</button>
           </Step>
 
-          <Step n={3} title="Turn on your bank alerts" state={st(3)} pill={current === 3 ? <span className="pill warn">Waiting for an alert</span> : undefined}>
+          <Step n={3} title="Turn on your bank alerts" state={st(3)} keep={!active} pill={current === 3 ? <span className="pill warn">Waiting for an alert</span> : undefined}>
             {!active && (
               <>
                 <p className="small" style={{ margin: 0 }}>One file sets up {banks.map((b) => BANK[b] ?? b).join(', ')}.</p>
