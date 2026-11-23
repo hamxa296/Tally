@@ -280,6 +280,9 @@ class ForwardingStatus(str, enum.Enum):
 class Forwarding(Base):
     """The user's private forwarding address (SC-05): <inbox>+<token>@gmail.com.
 
+    Which inboxes may forward to it now lives in ForwardingSource (one row per inbox); the
+    `source` and `confirm_*` columns here are no longer written and are kept only so a deploy
+    can roll back.
     `source` is the Gmail address that forwards to us, learned from Gmail's confirmation email.
     Once known, mail forwarded from any other address is rejected even if it has the right token.
     The confirmation code is Gmail's forwarding-verification code (not a bank OTP); it is kept only
@@ -489,6 +492,28 @@ class PasswordReset(Base):
     code_hash: Mapped[str] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ForwardingSource(Base):
+    """One inbox allowed to forward to the user's Tally address (Gmail, Outlook, iCloud, ...).
+
+    A Gmail inbox is added by Gmail's own confirmation email (signed by Google, and only someone who
+    knows the address can ask for it), so it is trusted at once. Any other inbox is added the first
+    time it forwards something, as `approval`: nothing from it is used until the user says it is
+    theirs. `blocked` inboxes are refused without asking again.
+    """
+    __tablename__ = "forwarding_source"
+    __table_args__ = (UniqueConstraint("user_id", "address"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    address: Mapped[str] = mapped_column(String(320))
+    provider: Mapped[str] = mapped_column(String(16))        # gmail, outlook, icloud, other
+    status: Mapped[str] = mapped_column(String(16))          # confirming, approval, active, blocked
+    confirm_code: Mapped[str | None] = mapped_column(String(16))
+    confirm_url: Mapped[str | None] = mapped_column(String(1000))
+    confirm_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_alert_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

@@ -240,8 +240,9 @@ def delete_user(db: Session, user_id: int) -> None:
         db.execute(delete(CounterpartyAlias).where(CounterpartyAlias.counterparty_id.in_(cp_ids)))
         db.execute(delete(Counterparty).where(Counterparty.user_id == user_id))
         db.execute(delete(ReviewItem).where(ReviewItem.user_id == user_id))
+        from app.models import AlertLog, ForwardingSource, Notification, PasswordReset, PushSubscription
+        db.execute(delete(ForwardingSource).where(ForwardingSource.user_id == user_id))
         db.execute(delete(Forwarding).where(Forwarding.user_id == user_id))
-        from app.models import AlertLog, Notification, PasswordReset, PushSubscription
         db.execute(delete(AlertLog).where(AlertLog.user_id == user_id))
         db.execute(delete(Notification).where(Notification.user_id == user_id))
         from app.models import Label
