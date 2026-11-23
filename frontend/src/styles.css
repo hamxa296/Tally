@@ -164,6 +164,18 @@ h3 { font-size: 15px; margin: 0; }
 .amt.in { color: var(--primary); }
 
 /* list rows inside a card */
+.card.list { overflow: hidden; }
+.card.list > *:first-child,
+.card.list > .item:first-child {
+  border-top-left-radius: calc(var(--radius) - 1px);
+  border-top-right-radius: calc(var(--radius) - 1px);
+}
+.card.list > *:last-child,
+.card.list > .item:last-child {
+  border-bottom-left-radius: calc(var(--radius) - 1px);
+  border-bottom-right-radius: calc(var(--radius) - 1px);
+}
+.card.item { border-radius: var(--radius); }
 .list > * + * { border-top: 1px solid var(--line); }
 .item { display: flex; align-items: center; gap: 12px; padding: 13px 16px; width: 100%; background: none; border: 0; text-align: left; }
 button.item, a.item { cursor: pointer; }
