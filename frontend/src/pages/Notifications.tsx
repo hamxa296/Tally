@@ -80,7 +80,7 @@ export default function Notifications() {
   }
 
   return (
-    <div className="page" style={{ maxWidth: 720 }}>
+    <div className="page">
       <PageHead back title="Notifications" actions={(list.data?.unread ?? 0) > 0 && (
         <button className="btn sm" onClick={async () => {
           try { await api.markRead(); list.reload(); changed(); } catch (e) { setError(e); }

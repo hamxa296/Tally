@@ -89,7 +89,7 @@ export default function Forwarding() {
   };
 
   return (
-    <div className="page" style={{ maxWidth: 640 }}>
+    <div className="page">
       <PageHead back eyebrow="Settings" title="Email forwarding" />
       <ErrorNote error={fwd.error || filters.error || error} />
       {!f || !filters.data ? <Skeleton h={120} n={3} /> : (

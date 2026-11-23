@@ -124,7 +124,7 @@ export default function Rules() {
   };
 
   return (
-    <div className="page" style={{ maxWidth: 760 }}>
+    <div className="page">
       <PageHead back="/more" eyebrow={`${list.length} rule${list.length === 1 ? '' : 's'} · first match wins`} title="Rules" actions={<>
         {list.length > 0 && <button className="btn" onClick={async () => {
           const r = await api.runRules(); refresh();

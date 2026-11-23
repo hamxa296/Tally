@@ -468,7 +468,7 @@ export default function Loans() {
   const groups = useMemo(() => groupByPerson(all).map((g) => ({ ...g, linked: linked.has(g.key) })), [all, linked]);
 
   return (
-    <div className="page" style={{ maxWidth: 820 }}>
+    <div className="page">
       <PageHead back="/more" eyebrow="Who owes who" title="Loans"
         actions={<button className="btn primary" onClick={() => setSheet('new')}><Plus size={17} /> New loan</button>} />
       {toReview.length > 0 && (

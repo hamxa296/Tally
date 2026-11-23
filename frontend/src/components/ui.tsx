@@ -3,7 +3,7 @@ import { ArrowLeft, Check, CircleHelp, Copy, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { avatarColor, initials } from '../lib/pots';
 
-export function PageHead({ eyebrow, title, back, actions }: { eyebrow?: ReactNode; title: string; back?: string | boolean; actions?: ReactNode }) {
+export function PageHead({ title, back, actions }: { eyebrow?: ReactNode; title: string; back?: string | boolean; actions?: ReactNode }) {
   const nav = useNavigate();
   return (
     <header className="page-head">
@@ -13,7 +13,6 @@ export function PageHead({ eyebrow, title, back, actions }: { eyebrow?: ReactNod
         </button>
       )}
       <div className="titles">
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title}</h1>
       </div>
       {actions && <div className="head-actions">{actions}</div>}

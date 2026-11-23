@@ -18,11 +18,6 @@ import { AddAccountSheet, AddTransactionSheet, MoveMoneySheet, NewPotSheet } fro
 
 const addDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
 
-function greeting() {
-  const h = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'Asia/Karachi' }));
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-}
-
 /** REQ-AFF-05: the day of the month the allowance or pay arrives. */
 type IncomePatch = { income_day?: number; next_income_on?: string | null };
 const tomorrow = () => { const d = new Date(Date.now() + 86_400_000); return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }); };
@@ -125,7 +120,6 @@ export default function Home() {
   }, [params, setParams]);
   const ai = { data: h?.assistant };
 
-  const first = user?.full_name?.split(' ')[0];
   const userPots = (pots.data ?? []).filter((p) => p.kind === 'user' && !p.archived);
   const toReview = h?.to_review ?? 0;
   const setup = [
@@ -140,7 +134,6 @@ export default function Home() {
     <div className="page">
       <header className="page-head">
         <div className="titles">
-          <p className="eyebrow">{greeting()}{first ? `, ${first}` : ''}</p>
           <h1>Home</h1>
         </div>
         <div className="head-actions desktop-only">

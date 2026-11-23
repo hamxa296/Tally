@@ -167,7 +167,7 @@ export default function Plan() {
   const totalDue = (bills.data ?? []).reduce((s, c) => s + toPaisa(c.amount), 0) / 100;
 
   return (
-    <div className="page" style={{ maxWidth: 900 }}>
+    <div className="page">
       <PageHead back="/more" eyebrow="Plan ahead" title="Bills & limits" actions={
         <button className="btn primary" onClick={() => setSheet({})}><Plus size={17} /> Upcoming bill</button>} />
       <ErrorNote error={limits.error || bills.error} />

@@ -94,7 +94,7 @@ export default function Summaries() {
   const lastDay = (end: string) => { const d = new Date(`${end}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 
   return (
-    <div className="page" style={{ maxWidth: 900 }}>
+    <div className="page">
       <PageHead back="/more" eyebrow="Where your money went" title="Spending"
         actions={<button className="icon-btn" aria-label="Export" title="Export as CSV" onClick={() => setExporting(true)} disabled={!data}><Download size={18} /></button>} />
       {exporting && data && (
