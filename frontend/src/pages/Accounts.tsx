@@ -118,7 +118,7 @@ function EditAccountSheet({ account, onClose }: { account: Account; onClose: () 
   );
 }
 
-const SUB: Record<string, string> = { meezan: 'Meezan Bank', nayapay: 'NayaPay', askari: 'Askari Bank', other: 'Bank' };
+const SUB: Record<string, string> = { meezan: 'Meezan Bank', nayapay: 'NayaPay', askari: 'Askari Bank', hbl: 'HBL', other: 'Bank' };
 
 export default function Accounts() {
   const accounts = useLoad(api.accounts);
@@ -154,7 +154,7 @@ export default function Accounts() {
               {list.length === 0 && (
                 <button className="item" onClick={() => setSheet('add')}>
                   <span className="tile-icon"><Plus size={18} /></span>
-                  <span className="grow"><b>Add your first account</b><div className="sub">Meezan, NayaPay, Askari or cash</div></span>
+                  <span className="grow"><b>Add your first account</b><div className="sub">Meezan, NayaPay, Askari, HBL or cash</div></span>
                 </button>
               )}
             </div>
