@@ -151,6 +151,21 @@ def test_askari_internal_transfer():
     assert a.occurred_at == t(2026, 11, 20, 21, 5, 55)
 
 
+# ---------------------------------------------------------------- HBL
+def test_hbl_transfer_to_other_bank():
+    a = parse("hbl_transfer_other_bank")
+    assert isinstance(a, ParsedAlert)
+    assert (a.institution, a.kind, a.direction, a.amount) == ("hbl", "sent", Direction.debit, 2_000)
+    assert a.account_last_digits == "1803"
+    assert (a.counterparty.name, a.counterparty.institution) == ("TEST USER", "NayaPay")
+    assert a.reference == "0000000003"
+    assert a.occurred_at == t(2026, 11, 23, 13, 33)
+
+
+def test_hbl_other_subjects_ignored():
+    assert isinstance(parse_alert("digital.banking@hbl.com", "HBL Mobile | Login alert", "You logged in."), Ignored)
+
+
 # ---------------------------------------------------------------- misc
 def test_unknown_sender_returns_none():
     assert parse_alert("promo@shop.com", "Sale!", "Rs. 500 off") is None

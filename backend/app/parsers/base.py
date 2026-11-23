@@ -20,7 +20,7 @@ from app.models import CounterpartyKind, Direction
 from app.money import to_paisa
 from app.sensitive import looks_sensitive
 
-PKT = ZoneInfo("Asia/Karachi")  # all three banks print local time
+PKT = ZoneInfo("Asia/Karachi")  # every supported bank prints local time
 
 
 class ParseError(ValueError):
