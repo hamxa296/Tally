@@ -22,7 +22,7 @@ class Settings(BaseSettings):
 
     # SC-05: bank alerts are forwarded to one Gmail inbox, <inbox_user>+<token>@gmail.com,
     # which the backend reads over IMAP when the scheduler calls /internal/poll-inbox.
-    inbox_address: str = "tally.inbox@gmail.com"
+    inbox_address: str = "tallyapp.inbox@gmail.com"
     imap_host: str = "imap.gmail.com"
     smtp_host: str = "smtp.gmail.com"  # sends password reset codes from inbox_address (same app password)
     imap_password: str = ""          # Gmail app password for inbox_address; empty disables polling
