@@ -132,11 +132,11 @@ test('protected pots ask before money leaves', async ({ page }) => {
 test('forwarding address, login errors and account deletion', async ({ page }) => {
   const email = await register(page);
   await page.goto('/settings/forwarding');
-  await expect(page.getByText(/tally\.inbox\+/)).toBeVisible();
+  await expect(page.getByText(/tallyapp\.inbox\+/)).toBeVisible();
   await expect(page.getByText('OTP and password emails are never kept')).toBeVisible();
-  // guided setup: step 1 is current with a direct link into Gmail; later steps stay closed until it's their turn
+  // guided setup: step 1 is current with a link to Gmail's inbox (a cold #settings/fwdandpop link hides the Add button); later steps stay closed until it's their turn
   await expect(page.getByRole('region', { name: /Step 1/ })).toHaveAttribute('aria-current', 'step');
-  await expect(page.getByRole('link', { name: 'Open Gmail forwarding settings' })).toHaveAttribute('href', /#settings\/fwdandpop$/);
+  await expect(page.getByRole('link', { name: 'Open Gmail', exact: true })).toHaveAttribute('href', /#inbox$/);
   await expect(page.getByRole('button', { name: 'Download filter file' })).toHaveCount(0);
 
   await page.goto('/more');

@@ -5,7 +5,7 @@ import { refresh, useLoad } from '../lib/data';
 import { relative } from '../lib/dates';
 import { CopyButton, ErrorNote, InfoTip, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 
-const BANK: Record<string, string> = { meezan: 'Meezan', nayapay: 'NayaPay', askari: 'Askari' };
+const BANK: Record<string, string> = { meezan: 'Meezan', nayapay: 'NayaPay', askari: 'Askari', hbl: 'HBL' };
 const GMAIL = 'https://mail.google.com/mail/u/0/';
 const CONFIRMED_KEY = 'tally.fwd.confirmed';
 
@@ -114,24 +114,12 @@ export default function Forwarding() {
               <>
                 <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
                   <li>Copy the address above.</li>
-                  <li>Open Gmail’s forwarding settings and click <b>Add a forwarding address</b>.</li>
-                  <li>Paste it, then <b>Next → Proceed → OK</b>. Leave “Disable forwarding” selected.</li>
+                  <li>Open Gmail, click the gear icon → <b>See all settings</b> → <b>Forwarding and POP/IMAP</b>.</li>
+                  <li>Click <b>Add a forwarding address</b>, paste it, then <b>Next → Proceed → OK</b>. Leave “Disable forwarding” selected.</li>
                 </ol>
-                <Out href={`${GMAIL}#settings/fwdandpop`} primary={current === 1}>Open Gmail forwarding settings</Out>
-                <details className="small">
-                  <summary style={{ cursor: 'pointer', color: 'var(--primary)', fontWeight: 600 }}>No “Add a forwarding address” button?</summary>
-                  <div className="stack" style={{ marginTop: 10 }}>
-                    <p className="muted" style={{ margin: 0 }}>Some Gmail accounts only show a text box there, and Gmail rejects any address typed into it with “Invalid forwarding address”. Add it from a filter instead:</p>
-                    <ol style={{ margin: 0, paddingLeft: 18 }}>
-                      <li>Open a bank search (button below, or any bank in step 3), click the sliders icon in the search bar → <b>Create filter</b>.</li>
-                      <li>Next to <b>Forward it to</b>, click <b>add forwarding address</b>, paste your Tally address, then <b>Next → Proceed → OK</b>.</li>
-                      <li>Come back here for the code (step 2), then finish the filter.</li>
-                    </ol>
-                    {banks[0] && (
-                      <a className="btn sm" href={`${GMAIL}#search/${encodeURIComponent(filters.data!.filters[banks[0]].query)}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /> Open a bank search in Gmail</a>
-                    )}
-                  </div>
-                </details>
+                {/* Not a #settings/fwdandpop deep link: opened cold, Gmail renders that tab without the
+                    "Add a forwarding address" button (only a text box that rejects unverified addresses). */}
+                <Out href={`${GMAIL}#inbox`} primary={current === 1}>Open Gmail</Out>
               </>
             )}
           </Step>
@@ -153,7 +141,7 @@ export default function Forwarding() {
             <button className="btn sm" onClick={markConfirmed}>I’ve confirmed it</button>
           </Step>
 
-          <Step n={3} title="Turn on your bank alerts" state={st(3)} keep={!active} pill={current === 3 ? <span className="pill warn">Waiting for an alert</span> : undefined}>
+          <Step n={3} title="Turn on your bank alerts" state={st(3)} pill={current === 3 ? <span className="pill warn">Waiting for an alert</span> : undefined}>
             {!active && (
               <>
                 <p className="small" style={{ margin: 0 }}>One file sets up {banks.map((b) => BANK[b] ?? b).join(', ')}.</p>
