@@ -211,5 +211,8 @@ export const api = {
 
   forwarding: () => request<Forwarding>('GET', '/settings/forwarding'),
   regenerateForwarding: () => request<Forwarding>('POST', '/settings/forwarding/regenerate'),
+  approveForwardingSource: (id: number) => request<Forwarding>('POST', `/settings/forwarding/sources/${id}/approve`),
+  blockForwardingSource: (id: number) => request<Forwarding>('POST', `/settings/forwarding/sources/${id}/block`),
+  removeForwardingSource: (id: number) => request<Forwarding>('DELETE', `/settings/forwarding/sources/${id}`),
   forwardingFilters: () => request<ForwardingFilters>('GET', '/settings/forwarding-filters'),
 };

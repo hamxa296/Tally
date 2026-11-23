@@ -29,7 +29,8 @@ export interface SpendPreview {
 }
 export interface Reconciliation { id: number; account_id: number; as_of: string; confirmed_balance: string; recorded_balance: string; difference: string; adjusted: boolean }
 export interface ImportResult { posted: number; duplicates: number; sent_to_review: number; transaction_ids: number[] }
-export interface Forwarding { address: string; status: 'not_set' | 'awaiting_confirmation' | 'active'; source: string | null; confirmation_code: string | null; confirmation_url: string | null; last_alert_at: string | null }
+export interface ForwardingSource { id: number; address: string; provider: 'gmail' | 'outlook' | 'icloud' | 'other'; status: 'confirming' | 'approval' | 'active' | 'blocked'; confirmation_code: string | null; confirmation_url: string | null; last_alert_at: string | null }
+export interface Forwarding { address: string; status: 'not_set' | 'awaiting_confirmation' | 'active'; source: string | null; confirmation_code: string | null; confirmation_url: string | null; last_alert_at: string | null; sources: ForwardingSource[] }
 export interface ForwardingFilters { filters: Record<string, { from: string; query: string }>; steps: string[]; import_xml: string }
 export interface Rule {
   id: number; priority: number; enabled: boolean; counterparty_text: string | null; counterparty_id: number | null;
