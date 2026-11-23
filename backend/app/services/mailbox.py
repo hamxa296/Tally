@@ -3,8 +3,10 @@
 Called by POST /internal/poll-inbox, which a free external scheduler hits every minute.
 Security layers, in order (nothing about a rejected email is stored):
   1. Token: the +token in the address must belong to a user.
-  2. Forwarder: once Gmail's confirmation told us which Gmail account forwards for this user,
-     mail forwarded from any other account is rejected (a leaked address alone is not enough).
+  2. Forwarder: only inboxes on the user's list (ForwardingSource) may forward. A Gmail inbox joins
+     the list through Gmail's signed confirmation email; any other inbox (Outlook, iCloud) joins
+     as "approval" the first time it forwards, and nothing from it is used until the user confirms
+     in the app that it is theirs. A leaked address alone is not enough.
   3. Sender allow-list: exact bank sender addresses only (REQ-ING-03).
   4. DKIM: the bank's own signature must still pass, so a forged "From: bank" is rejected (TBD-3).
   5. Then the existing pipeline: OTP/password screening, parsing, posting, DB storage guard.
@@ -33,7 +35,7 @@ from app import inbox
 from app.config import Settings
 from app import sensitive
 from app.parsers.base import html_to_text
-from app.models import AlertLog, Forwarding, ForwardingStatus, ProcessedMail, ReviewReason, User
+from app.models import AlertLog, Forwarding, ForwardingSource, ForwardingStatus, ProcessedMail, ReviewReason, User
 from app.services import ingest, notify
 
 log = logging.getLogger("tally.mailbox")
@@ -65,12 +67,46 @@ def get_or_create(db: Session, user_id: int) -> Forwarding:
 
 
 def regenerate(db: Session, user_id: int) -> Forwarding:
-    """New address; the old one stops working immediately and the forwarder must be confirmed again."""
+    """New address; the old one stops working immediately and every inbox must be set up again."""
     fwd = get_or_create(db, user_id)
     fwd.token, fwd.source, fwd.status = new_token(), None, ForwardingStatus.not_set
     fwd.confirm_code = fwd.confirm_url = fwd.confirm_expires_at = None
+    db.execute(delete(ForwardingSource).where(ForwardingSource.user_id == user_id))
     db.commit()
     return fwd
+
+
+def sources(db: Session, user_id: int) -> list[ForwardingSource]:
+    return list(db.scalars(select(ForwardingSource).where(ForwardingSource.user_id == user_id)
+                           .order_by(ForwardingSource.created_at, ForwardingSource.id)))
+
+
+def _source(db: Session, user_id: int, address: str) -> ForwardingSource | None:
+    return db.scalar(select(ForwardingSource).where(ForwardingSource.user_id == user_id,
+                                                    ForwardingSource.address == address.lower()))
+
+
+def set_source_status(db: Session, user_id: int, source_id: int, status: str) -> ForwardingSource | None:
+    """The user approves (`active`) or blocks an inbox. Returns None if it isn't theirs."""
+    src = db.get(ForwardingSource, source_id)
+    if src is None or src.user_id != user_id:
+        return None
+    src.status = status
+    db.commit()
+    return src
+
+
+def remove_source(db: Session, user_id: int, source_id: int) -> bool:
+    """Forget an inbox. If it keeps forwarding, Tally asks again before using anything from it."""
+    src = db.get(ForwardingSource, source_id)
+    if src is None or src.user_id != user_id:
+        return False
+    db.delete(src)
+    fwd = db.get(Forwarding, user_id)
+    if fwd and not any(s.status == "active" for s in sources(db, user_id) if s.id != source_id):
+        fwd.status = ForwardingStatus.not_set
+    db.commit()
+    return True
 
 
 def _now() -> datetime:
@@ -96,16 +132,41 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
             # Header only: it names the checks Gmail ran, never message content.
             log.warning("forwarding confirmation not verified; auth-results=%s", mail.auth_results[:600])
             return "confirm_unverified"
-        fwd.confirm_code, fwd.confirm_url = mail.confirm_code, mail.confirm_url
-        fwd.confirm_expires_at = _now() + CONFIRM_TTL
-        fwd.source = mail.confirm_source
+        src = _source(db, fwd.user_id, mail.confirm_source)
+        if src is None:
+            src = ForwardingSource(user_id=fwd.user_id, address=mail.confirm_source.lower(),
+                                   provider=inbox.provider_of(mail.confirm_source), status="confirming")
+            db.add(src)
+        elif src.status == "blocked":
+            return "confirm_blocked"
+        src.provider = "gmail"  # only Gmail sends this confirmation, whatever the domain (Workspace too)
+        src.confirm_code, src.confirm_url = mail.confirm_code, mail.confirm_url
+        src.confirm_expires_at = _now() + CONFIRM_TTL
+        if src.status != "active":
+            src.status = "confirming"
         if fwd.status != ForwardingStatus.active:
             fwd.status = ForwardingStatus.awaiting_confirmation
         db.commit()
         return "confirmation"
 
-    if fwd.source and mail.forwarded_for != fwd.source:
+    if not mail.forwarded_for:
         return _logged(db, fwd, mail.sender, "rejected_forwarder")
+    src = _source(db, fwd.user_id, mail.forwarded_for)
+    if src is None:
+        # A new inbox (Outlook, iCloud, ...): remember it and ask the user. Its email is not used.
+        src = ForwardingSource(user_id=fwd.user_id, address=mail.forwarded_for,
+                               provider=inbox.provider_of(mail.forwarded_for), status="approval")
+        db.add(src)
+        db.flush()
+        notify.notify(db, fwd.user_id, "review", f"Is {src.address} yours?",
+                      "An inbox started forwarding to Tally. Approve it to add its bank alerts.",
+                      link="/settings/forwarding", key=f"fwd-approval:{src.id}")
+        db.commit()
+        return _logged(db, fwd, mail.sender, "needs_approval")
+    if src.status == "blocked":
+        return _logged(db, fwd, mail.sender, "rejected_forwarder")
+    if src.status == "approval":
+        return _logged(db, fwd, mail.sender, "needs_approval")
     if mail.sender not in BANK_SENDERS:
         return _logged(db, fwd, mail.sender, "unsupported")
     if settings.require_dkim and not inbox.dkim_aligned(mail.sender, mail.dkim_domains):
@@ -133,7 +194,8 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
     except Exception:  # noqa: BLE001 - a notification must never cost the alert itself
         log.exception("mailbox: notification failed")
     fwd.status, fwd.last_alert_at = ForwardingStatus.active, _now()
-    fwd.confirm_code = fwd.confirm_url = fwd.confirm_expires_at = None  # forwarding works, the code is no longer needed
+    src.status, src.last_alert_at = "active", fwd.last_alert_at
+    src.confirm_code = src.confirm_url = src.confirm_expires_at = None  # forwarding works, the code is no longer needed
     db.commit()
     return _logged(db, fwd, mail.sender, result.outcome.value, result.transaction_id)
 

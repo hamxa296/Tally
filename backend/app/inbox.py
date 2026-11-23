@@ -4,7 +4,8 @@ Users forward bank alerts from their own Gmail to <inbox>+<token>@gmail.com. Thi
 the raw message into the few facts the pipeline needs, without logging or storing the content:
 
   token          which user it is for (from Delivered-To / X-Forwarded-To)
-  forwarded_for  which Gmail account forwarded it (first address in X-Forwarded-For)
+  forwarded_for  which inbox forwarded it: Gmail's X-Forwarded-For, else Outlook's
+                 X-MS-Exchange-Inbox-Rules-Loop, else an RFC 5322 Resent-From (see forwarder())
   sender         the original From address (Gmail keeps it when it auto-forwards)
   dkim_domains   domains with a passing DKIM signature, from the Authentication-Results header that
                  OUR Gmail added on arrival (the topmost one); headers further down could be forged
@@ -128,12 +129,40 @@ def redacted_shape(text: str) -> str:
     return re.sub(r"\d", "9", _EMAIL.sub("<addr>", text))[:300]
 
 
+_PROVIDERS = {
+    "gmail": {"gmail.com", "googlemail.com"},
+    "outlook": {"outlook.com", "hotmail.com", "live.com", "msn.com", "outlook.sa", "hotmail.co.uk"},
+    "icloud": {"icloud.com", "me.com", "mac.com"},
+}
+
+
+def provider_of(address: str | None) -> str:
+    domain = (address or "").rpartition("@")[2].lower()
+    return next((p for p, ds in _PROVIDERS.items() if domain in ds), "other")
+
+
+def forwarder(msg: EmailMessage) -> str | None:
+    """The inbox that forwarded this email to us, or None when it can't be told.
+
+    Gmail auto-forwarding: first address in X-Forwarded-For.
+    Outlook / Microsoft 365 rules and forwarding: X-MS-Exchange-Inbox-Rules-Loop names the mailbox.
+    Anything that redirects per RFC 5322 (iCloud rules, some clients): Resent-From.
+    """
+    for header in ("X-Forwarded-For", "X-MS-Exchange-Inbox-Rules-Loop", "Resent-From"):
+        value = str(msg.get(header, "") or "").strip()
+        if not value:
+            continue
+        first = _addr(value.split()[0]) if header == "X-Forwarded-For" else _addr(value)
+        if "@" in first:
+            return first.lower()
+    return None
+
+
 def parse(raw: bytes, inbox_address: str) -> InboundMail:
     msg = message_from_bytes(raw, policy=policy.default)
     sender = _addr(msg.get("From"))
     subject = " ".join(str(msg.get("Subject", "")).split())
-    forwarded = msg.get("X-Forwarded-For", "")
-    forwarded_for = forwarded.split()[0].strip().lower() if forwarded.strip() else None
+    forwarded_for = forwarder(msg)
     mail = InboundMail(
         token=extract_token(msg, inbox_address),
         forwarded_for=forwarded_for,

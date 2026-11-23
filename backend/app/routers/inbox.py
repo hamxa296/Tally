@@ -17,26 +17,64 @@ router = APIRouter()
 log = logging.getLogger("tally.inbox")
 
 
-def _out(fwd, settings: Settings) -> dict:
+def _source_out(s) -> dict:
     from datetime import datetime, timezone
-    code, url = fwd.confirm_code, fwd.confirm_url
-    if fwd.confirm_expires_at and fwd.confirm_expires_at.replace(tzinfo=fwd.confirm_expires_at.tzinfo or timezone.utc) < datetime.now(timezone.utc):
+    code, url = s.confirm_code, s.confirm_url
+    if s.confirm_expires_at and s.confirm_expires_at.replace(tzinfo=s.confirm_expires_at.tzinfo or timezone.utc) < datetime.now(timezone.utc):
         code = url = None
+    return {"id": s.id, "address": s.address, "provider": s.provider, "status": s.status,
+            "confirmation_code": code, "confirmation_url": url,
+            "last_alert_at": _utc(s.last_alert_at) if s.last_alert_at else None}
+
+
+def _out(fwd, settings: Settings, db: Session) -> dict:
+    srcs = [_source_out(s) for s in mailbox.sources(db, fwd.user_id)]
+    # The newest inbox still being confirmed drives the guided setup (step 2).
+    pending = next((s for s in reversed(srcs) if s["status"] == "confirming"), None)
+    newest = pending or (srcs[-1] if srcs else None)
     return {
         "address": mailbox.address_for(fwd.token, settings.inbox_address),
         "status": fwd.status.value,
-        "source": fwd.source,
-        "confirmation_code": code,
-        "confirmation_url": url,
+        "source": newest["address"] if newest else None,
+        "confirmation_code": pending["confirmation_code"] if pending else None,
+        "confirmation_url": pending["confirmation_url"] if pending else None,
         "last_alert_at": _utc(fwd.last_alert_at) if fwd.last_alert_at else None,
+        "sources": srcs,
     }
 
 
 @router.get("/settings/forwarding", tags=["settings"])
 def get_forwarding(user: User = Depends(current_user), db: Session = Depends(get_db),
                    settings: Settings = Depends(get_settings)):
-    """The user's private forwarding address and its setup status."""
-    return _out(mailbox.get_or_create(db, user.id), settings)
+    """The user's private forwarding address, the inboxes forwarding to it, and setup status."""
+    return _out(mailbox.get_or_create(db, user.id), settings, db)
+
+
+@router.post("/settings/forwarding/sources/{source_id}/approve", tags=["settings"])
+def approve_source(source_id: int, user: User = Depends(current_user), db: Session = Depends(get_db),
+                   settings: Settings = Depends(get_settings)):
+    """The user confirms an inbox (Outlook, iCloud, ...) is theirs: its alerts are used from now on."""
+    if mailbox.set_source_status(db, user.id, source_id, "active") is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Inbox not found")
+    return _out(mailbox.get_or_create(db, user.id), settings, db)
+
+
+@router.post("/settings/forwarding/sources/{source_id}/block", tags=["settings"])
+def block_source(source_id: int, user: User = Depends(current_user), db: Session = Depends(get_db),
+                 settings: Settings = Depends(get_settings)):
+    """Not the user's inbox: everything it forwards is refused, without asking again."""
+    if mailbox.set_source_status(db, user.id, source_id, "blocked") is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Inbox not found")
+    return _out(mailbox.get_or_create(db, user.id), settings, db)
+
+
+@router.delete("/settings/forwarding/sources/{source_id}", tags=["settings"])
+def delete_source(source_id: int, user: User = Depends(current_user), db: Session = Depends(get_db),
+                  settings: Settings = Depends(get_settings)):
+    """Stop using an inbox. If it still forwards, Tally asks again before using anything from it."""
+    if not mailbox.remove_source(db, user.id, source_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Inbox not found")
+    return _out(mailbox.get_or_create(db, user.id), settings, db)
 
 
 @router.get("/settings/forwarding/log", tags=["settings"])
@@ -58,7 +96,7 @@ def _iso(d):
 def regenerate_forwarding(user: User = Depends(current_user), db: Session = Depends(get_db),
                           settings: Settings = Depends(get_settings)):
     """Issue a new address (e.g. if the old one leaked). The old one stops working at once."""
-    return _out(mailbox.regenerate(db, user.id), settings)
+    return _out(mailbox.regenerate(db, user.id), settings, db)
 
 
 @router.post("/internal/poll-inbox", tags=["internal"], include_in_schema=False)
