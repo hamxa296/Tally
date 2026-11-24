@@ -544,7 +544,9 @@ def complete_transfer(db: Session, user_id: int, transaction_id: int,
     with atomic(db):
         txn = _owned(db, Transaction, transaction_id, user_id)
         if txn.related_txn_id is not None:
-            raise InvalidOperation("This transaction is already linked to another one")
+            relinked = _resume_linked_transfer(db, user_id, txn, other_account_id)
+            if relinked is not None:
+                return relinked
         if other_account_id is not None:
             other_acct = _owned(db, Account, other_account_id, user_id)
             if other_acct.id == txn.account_id:
@@ -633,6 +635,45 @@ def link_as_transfer(db: Session, user_id: int, out_id: int, in_id: int) -> Tran
                 assign_transaction(db, user_id, t.id, Intent.own_transfer)
         flag_transfer_pots(db, user_id, out)
     return out
+
+
+def _resume_linked_transfer(db: Session, user_id: int, txn: Transaction,
+                            other_account_id: int | None) -> Transaction | None:
+    """A transaction already linked to another one is being sorted as a transfer.
+
+    Before both sides went back to Review together, sending one side back left it linked to the other
+    (still sorted as a transfer), so sorting it again was refused. Now: if the linked side is its
+    matching other side (opposite way, same amount ignoring fees, in the chosen account if one was
+    chosen), the transfer is simply sorted again. Otherwise the old link is stale: it is undone, the
+    old side goes back to Review too, and the transfer is matched afresh (returns None).
+    A link that isn't a transfer (a reversal) is never undone here.
+    """
+    if txn.status == TxnStatus.assigned and txn.intent == Intent.own_transfer:
+        raise InvalidOperation("This transaction is already linked to another one")
+    other = db.get(Transaction, txn.related_txn_id)
+    if other is not None and Intent.reversal in (txn.intent, other.intent):
+        raise InvalidOperation("This is linked to the payment it reverses. Send that back to Review first")
+    fits = (other is not None and other.user_id == user_id and other.related_txn_id == txn.id
+            and other.direction != txn.direction and other.account_id != txn.account_id
+            and other.amount - (other.fee or 0) == txn.amount - (txn.fee or 0)
+            and (other_account_id is None or other.account_id == other_account_id)
+            and (other.status == TxnStatus.pending or other.intent in TRANSFER_RESORTABLE))
+    if fits:
+        for t in (txn, other):
+            if t.status == TxnStatus.assigned and t.intent != Intent.own_transfer:
+                unassign_transaction(db, user_id, t.id)
+            if t.status == TxnStatus.pending:
+                assign_transaction(db, user_id, t.id, Intent.own_transfer)
+        flag_transfer_pots(db, user_id, txn)
+        return txn
+    txn.related_txn_id = None
+    if other is not None and other.related_txn_id == txn.id:
+        other.related_txn_id = None
+        if other.status == TxnStatus.assigned and other.intent == Intent.own_transfer:
+            if other.assignment_entry_id is not None:
+                _reverse(db, user_id, other.assignment_entry_id, new_operation_id())
+            other.intent, other.pot_id, other.status, other.assignment_entry_id = None, None, TxnStatus.pending, None
+    return None
 
 
 def unpaired_transfers(db: Session, user_id: int) -> list[Transaction]:
