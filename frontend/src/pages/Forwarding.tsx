@@ -6,7 +6,7 @@ import { refresh, useLoad } from '../lib/data';
 import { relative } from '../lib/dates';
 import { CopyButton, ErrorNote, InfoTip, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 
-const BANK: Record<string, string> = { meezan: 'Meezan', nayapay: 'NayaPay', askari: 'Askari', hbl: 'HBL' };
+const BANK: Record<string, string> = { meezan: 'Meezan', nayapay: 'NayaPay', askari: 'Askari', hbl: 'HBL', easypaisa: 'Easypaisa' };
 const GMAIL = 'https://mail.google.com/mail/u/0/';
 const CONFIRMED_KEY = 'tally.fwd.confirmed';
 

@@ -7,7 +7,7 @@ import { parseAmount, pkr } from '../lib/money';
 import { INTENT_LABEL, potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 
-const SOURCES: Record<string, string> = { email: 'Bank alert emails', 'email:meezan': 'Meezan alerts', 'email:nayapay': 'NayaPay alerts', 'email:askari': 'Askari alerts', 'email:hbl': 'HBL alerts', csv: 'CSV imports', manual: 'Added by hand' };
+const SOURCES: Record<string, string> = { email: 'Bank alert emails', 'email:meezan': 'Meezan alerts', 'email:nayapay': 'NayaPay alerts', 'email:askari': 'Askari alerts', 'email:hbl': 'HBL alerts', 'email:easypaisa': 'Easypaisa alerts', csv: 'CSV imports', manual: 'Added by hand' };
 
 /** "Money out to anything containing "Ali Store" → Spending, Mess" */
 export function describeRule(r: Rule, pots: Pot[], accounts: Account[]): { when: string; then: string } {

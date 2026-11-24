@@ -2,7 +2,7 @@ export type AccountKind = 'bank' | 'wallet' | 'cash';
 export type PotKind = 'user' | 'pending' | 'unallocated';
 export type Direction = 'debit' | 'credit';
 export type Intent = 'purchase' | 'own_transfer' | 'reversal' | 'income' | 'loan_given' | 'loan_repayment' | 'other';
-export type Institution = 'meezan' | 'nayapay' | 'askari' | 'hbl' | 'other';
+export type Institution = 'meezan' | 'nayapay' | 'askari' | 'hbl' | 'easypaisa' | 'other';
 
 export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'unsure' | 'auto' | 'off'; income_day: number | null; next_income_on?: string | null; digests: Period[] }
 export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string }

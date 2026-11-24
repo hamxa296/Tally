@@ -34,6 +34,7 @@ const BANKS = [
   { v: 'nayapay', label: 'NayaPay', kind: 'wallet' },
   { v: 'askari', label: 'Askari Bank', kind: 'bank' },
   { v: 'hbl', label: 'HBL', kind: 'bank' },
+  { v: 'easypaisa', label: 'Easypaisa', kind: 'wallet' },
   { v: 'other', label: 'Other bank or wallet', kind: 'bank' },
   { v: 'cash', label: 'Cash', kind: 'cash' },
 ] as const;
