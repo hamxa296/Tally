@@ -377,7 +377,8 @@ def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
             n = max(1, min(int(a.get("count") or 5), 20))
         except (TypeError, ValueError):
             n = 5
-        qy = select(Transaction).where(Transaction.user_id == user_id, Transaction.parent_id.is_(None))
+        qy = select(Transaction).where(Transaction.user_id == user_id, Transaction.parent_id.is_(None),
+                                       Transaction.status != TxnStatus.discarded)
         lid, pid = _label(ctx, a.get("label")), _pot(ctx, a.get("pot"))
         if lid is not None:
             qy = qy.where(Transaction.label_id == lid)

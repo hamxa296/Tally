@@ -118,3 +118,100 @@ def test_moving_pot_money_between_accounts_creates_a_move(db, w):
     ledger.reallocate(db, w["u"].id, w["food"].id, w["rent"].id, 40_00)                                     # Rent in Meezan
     (m,) = moves.open_moves(db, w["u"].id)
     assert (m.from_account_id, m.to_account_id, m.amount) == (w["nay"].id, w["mez"].id, 40_00)
+
+
+# ---------------------------------------------------------------- alerts that came before "I've moved it"
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _count(db, w):
+    from app.models import Transaction, TxnStatus
+    return db.query(Transaction).filter(Transaction.user_id == w["u"].id, Transaction.status != TxnStatus.discarded).count()
+
+
+def _planned_move(db, w):
+    ledger.assign_transaction(db, w["u"].id, incoming(db, w).id, Intent.income, w["rent"].id)
+    (m,) = moves.open_moves(db, w["u"].id)
+    return m
+
+
+def test_alerts_already_in_review_become_the_move_instead_of_adding_two_more(db, w):
+    m = _planned_move(db, w)
+    out, _ = ledger.record_transaction(db, w["u"].id, w["nay"].id, 13_000_00, Direction.debit, _now(), counterparty="H.ARIF")
+    inc, _ = ledger.record_transaction(db, w["u"].id, w["mez"].id, 13_000_00, Direction.credit, _now(), counterparty="H.ARIF")
+    n = _count(db, w)
+    moves.mark_done(db, w["u"].id, m.id)
+    assert _count(db, w) == n
+    db.refresh(out), db.refresh(inc)
+    assert out.intent == inc.intent == Intent.own_transfer and out.related_txn_id == inc.id
+    assert bal(db, w, w["nay"]) == 0 and bal(db, w, w["mez"]) == 13_000_00
+    ledger.check_invariant(db, w["u"].id)
+
+
+def test_alerts_already_paired_as_a_transfer_add_nothing(db, w):
+    from app.services import ingest
+    m = _planned_move(db, w)
+    out, _ = ledger.record_transaction(db, w["u"].id, w["nay"].id, 13_000_00, Direction.debit, _now())
+    inc, _ = ledger.record_transaction(db, w["u"].id, w["mez"].id, 13_000_00, Direction.credit, _now())
+    assert ingest.pair_own_transfer(db, w["u"].id, inc) == out.id
+    n = _count(db, w)
+    moves.mark_done(db, w["u"].id, m.id)
+    assert _count(db, w) == n and moves.open_moves(db, w["u"].id) == []
+    assert bal(db, w, w["mez"]) == 13_000_00
+
+
+def test_only_the_sending_alert_came_so_the_other_side_is_added(db, w):
+    m = _planned_move(db, w)
+    out, _ = ledger.record_transaction(db, w["u"].id, w["nay"].id, 13_000_00, Direction.debit, _now())
+    moves.mark_done(db, w["u"].id, m.id)
+    db.refresh(out)
+    leg = db.get(type(out), out.related_txn_id)
+    assert (leg.account_id, leg.source) == (w["mez"].id, ledger.TRANSFER_LEG_SOURCE)
+    assert bal(db, w, w["mez"]) == 13_000_00 and bal(db, w, w["nay"]) == 0
+
+
+def test_income_of_the_same_amount_is_never_taken_over(db, w):
+    m = _planned_move(db, w)
+    salary, _ = ledger.record_transaction(db, w["u"].id, w["mez"].id, 13_000_00, Direction.credit, _now(), counterparty="Payroll")
+    ledger.assign_transaction(db, w["u"].id, salary.id, Intent.income, w["rent"].id)
+    moves.mark_done(db, w["u"].id, m.id)
+    db.refresh(salary)
+    assert salary.intent == Intent.income and salary.related_txn_id is None
+
+
+def test_late_alert_with_a_fee_attaches_and_the_fee_is_kept_apart(db, w):
+    m = _planned_move(db, w)
+    moves.mark_done(db, w["u"].id, m.id)
+    leg = ledger.adopt_transfer_leg(db, w["u"].id, w["nay"].id, 13_000_00 + 15_00, Direction.debit, _now(),
+                                    source="email:nayapay", external_ref="NP9", counterparty="Meezan",
+                                    counterparty_id=None, fee=15_00)
+    assert leg is not None and leg.amount == 13_000_00
+    from app.models import Transaction, TxnStatus
+    fee = db.query(Transaction).filter_by(user_id=w["u"].id, external_ref="NP9:fee").one()
+    assert fee.amount == 15_00 and fee.status == TxnStatus.pending
+    assert bal(db, w, w["nay"]) == -15_00   # the 13,000 left, plus the bank's fee
+
+
+# ---------------------------------------------------------------- discarding from Review
+def test_discard_takes_the_money_back_and_restore_puts_it_back(db, w):
+    from app.models import TxnStatus
+    t, _ = ledger.record_transaction(db, w["u"].id, w["nay"].id, 500_00, Direction.credit, _now(), counterparty="Test",
+                                     source="email:nayapay", external_ref="NP-DUP")
+    assert bal(db, w, w["nay"]) == 500_00
+    ledger.discard_transaction(db, w["u"].id, t.id)
+    assert t.status == TxnStatus.discarded and bal(db, w, w["nay"]) == 0
+    ledger.check_invariant(db, w["u"].id)
+    again, created = ledger.record_transaction(db, w["u"].id, w["nay"].id, 500_00, Direction.credit, t.occurred_at,
+                                               counterparty="Test", source="email:nayapay", external_ref="NP-DUP")
+    assert not created and again.id == t.id   # the same alert again is not added back
+    ledger.restore_transaction(db, w["u"].id, t.id)
+    assert t.status == TxnStatus.pending and bal(db, w, w["nay"]) == 500_00
+    ledger.check_invariant(db, w["u"].id)
+
+
+def test_only_transactions_in_review_can_be_discarded(db, w):
+    t = incoming(db, w)
+    ledger.assign_transaction(db, w["u"].id, t.id, Intent.income, w["food"].id)
+    with pytest.raises(InvalidOperation, match="Review"):
+        ledger.discard_transaction(db, w["u"].id, t.id)

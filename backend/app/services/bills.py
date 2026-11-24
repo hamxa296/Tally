@@ -74,6 +74,7 @@ def spot(db: Session, user_id: int) -> list[Spotted]:
     rows = db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.direction == Direction.debit,
         Transaction.occurred_at >= _utc(since), Transaction.parent_id.is_(None),
+        Transaction.status != TxnStatus.discarded,
     ))
     aliases = {a.normalized: a.counterparty_id for a in db.scalars(
         select(CounterpartyAlias).join(Counterparty).where(Counterparty.user_id == user_id))}
