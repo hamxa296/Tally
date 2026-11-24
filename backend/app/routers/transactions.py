@@ -55,6 +55,8 @@ def list_transactions(status_: TxnStatus | None = Query(None, alias="status"), l
     q = select(Transaction).where(Transaction.user_id == user.id, Transaction.parent_id.is_(None))
     if status_:
         q = q.where(Transaction.status == status_)
+    else:
+        q = q.where(Transaction.status != TxnStatus.discarded)
     q = q.order_by(Transaction.occurred_at.desc(), Transaction.id.desc()).limit(limit).offset(offset)
     rows = list(db.scalars(q))
     parts = part_outs(db, [t.id for t in rows if t.status == TxnStatus.assigned])
@@ -153,6 +155,18 @@ def assign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: 
     if body.label_id is not None:   # after sorting, so a refused sort leaves the label alone too
         t = labels.set_label(db, user.id, txn_id, body.label_id)
     return txn_out(t)
+
+
+@router.post("/transactions/{txn_id}/discard", response_model=TransactionOut, tags=["review"])
+def discard(txn_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Remove a transaction from Review (a duplicate, a test, not a real payment). Its money is taken
+    back off the account; it can be restored."""
+    return txn_out(ledger.discard_transaction(db, user.id, txn_id))
+
+
+@router.post("/transactions/{txn_id}/restore", response_model=TransactionOut, tags=["review"])
+def restore(txn_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return txn_out(ledger.restore_transaction(db, user.id, txn_id))
 
 
 @router.post("/transactions/{txn_id}/unassign", response_model=TransactionOut)

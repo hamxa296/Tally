@@ -61,6 +61,7 @@ class Direction(str, enum.Enum):
 class TxnStatus(str, enum.Enum):
     pending = "pending"
     assigned = "assigned"
+    discarded = "discarded"   # removed from Review by the user: its money is reversed, it stays as a record
 
 
 class Intent(str, enum.Enum):

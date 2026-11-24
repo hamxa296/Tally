@@ -686,15 +686,17 @@ def unpaired_transfers(db: Session, user_id: int) -> list[Transaction]:
 
 def adopt_transfer_leg(db: Session, user_id: int, account_id: int, amount: int, direction: Direction,
                        occurred_at: datetime, *, source: str, external_ref: str | None,
-                       counterparty: str | None, counterparty_id: int | None) -> Transaction | None:
+                       counterparty: str | None, counterparty_id: int | None, fee: int = 0) -> Transaction | None:
     """A bank alert that arrives after the user added that side of a transfer by hand is matched to
     the hand-added side instead of being counted twice (REQ-CPY-10). Exactly one candidate, same
-    account, direction and amount, within a day."""
+    account and direction, same amount without the bank's fee, within a day. A fee is recorded on its
+    own, in Review, since the side added by hand never included it."""
     when = occurred_at.replace(tzinfo=None) if occurred_at.tzinfo is None else \
         occurred_at.astimezone(timezone.utc).replace(tzinfo=None)
     cands = [c for c in db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.account_id == account_id, Transaction.direction == direction,
-        Transaction.source == TRANSFER_LEG_SOURCE, Transaction.amount == amount))
+        Transaction.source == TRANSFER_LEG_SOURCE, Transaction.amount == amount - (fee or 0),
+        Transaction.status != TxnStatus.discarded))
         if abs((_when(c) - when).total_seconds()) <= TRANSFER_MATCH_WINDOW_S]
     if len(cands) != 1:
         return None
@@ -706,7 +708,65 @@ def adopt_transfer_leg(db: Session, user_id: int, account_id: int, amount: int, 
         leg.source, leg.external_ref, leg.fingerprint = source, external_ref, fp
         leg.counterparty = counterparty or leg.counterparty
         leg.counterparty_id = counterparty_id or leg.counterparty_id
+        if fee:
+            record_transaction(db, user_id, account_id, fee, Direction.debit, occurred_at,
+                               counterparty=f"Bank fee: {counterparty or 'transfer'}", source=source,
+                               external_ref=f"{external_ref}:fee" if external_ref else None)
     return leg
+
+
+def _posting(db: Session, user_id: int, txn: Transaction) -> JournalEntry | None:
+    """The live (not reversed) entry that put this transaction's money on its account."""
+    entries = list(db.scalars(select(JournalEntry).where(
+        JournalEntry.user_id == user_id, JournalEntry.transaction_id == txn.id,
+        JournalEntry.kind == EntryKind.transaction).order_by(JournalEntry.id)))
+    reversed_ids = set(db.scalars(select(JournalEntry.reverses_id).where(
+        JournalEntry.reverses_id.in_([e.id for e in entries])))) if entries else set()
+    live = [e for e in entries if e.id not in reversed_ids]
+    return live[-1] if live else None
+
+
+def discard_transaction(db: Session, user_id: int, transaction_id: int) -> Transaction:
+    """Remove a transaction from Review that shouldn't be there (a duplicate, a test, an alert that
+    wasn't a real payment). Its money is taken back off the account; the row stays, marked discarded,
+    so the same alert is recognised and not added again, and so it can be restored."""
+    with atomic(db):
+        txn = _owned(db, Transaction, transaction_id, user_id)
+        if txn.status != TxnStatus.pending:
+            raise InvalidOperation("Only transactions still in Review can be discarded. Send it back to Review first")
+        if txn.parent_id is not None:
+            raise InvalidOperation("This is one part of a split payment")
+        entry = _posting(db, user_id, txn)
+        if entry is not None:
+            accs = [(p.account_id, -p.amount) for p in entry.postings if p.account_id is not None]
+            pots = [(p.pot_id, -p.amount) for p in entry.postings if p.pot_id is not None]
+            _post(db, user_id, new_operation_id(), EntryKind.reversal, accs, pots, reverses_id=entry.id,
+                  transaction_id=txn.id, memo=f"Discarded: reverses entry {entry.id}")
+        if txn.related_txn_id is not None:
+            other = db.get(Transaction, txn.related_txn_id)
+            if other is not None and other.related_txn_id == txn.id:
+                other.related_txn_id = None
+                other.pot_move_pending = False
+            txn.related_txn_id = None
+        from app.services import moves
+        moves.cancel_for(db, txn.id)
+        txn.status, txn.auto_sorted = TxnStatus.discarded, False
+    return txn
+
+
+def restore_transaction(db: Session, user_id: int, transaction_id: int) -> Transaction:
+    """Undo a discard: the money goes back on the account and the transaction back to Review."""
+    with atomic(db):
+        txn = _owned(db, Transaction, transaction_id, user_id)
+        if txn.status != TxnStatus.discarded:
+            raise InvalidOperation("This transaction isn't discarded")
+        signed = txn.amount if txn.direction == Direction.credit else -txn.amount
+        pending = system_pot(db, user_id, PotKind.pending)
+        _post(db, user_id, new_operation_id(), EntryKind.transaction, [(txn.account_id, signed)],
+              [(pending.id, signed)], actor=Actor.user, effective_at=txn.occurred_at, transaction_id=txn.id,
+              memo=txn.counterparty)
+        txn.status = TxnStatus.pending
+    return txn
 
 
 def flag_transfer_pots(db: Session, user_id: int, txn: Transaction) -> None:
