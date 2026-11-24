@@ -10,7 +10,7 @@ from typing import Literal
 
 from app.models import LimitPeriod, AccountKind, CounterpartyKind, Direction, Intent, LoanDirection, PotKind, ReviewReason, TxnStatus
 
-Institution = Literal["meezan", "nayapay", "askari", "hbl", "other"]
+Institution = Literal["meezan", "nayapay", "askari", "hbl", "easypaisa", "other"]
 from app.money import MoneyError, to_paisa
 
 

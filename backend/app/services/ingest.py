@@ -26,7 +26,7 @@ class Outcome(str, enum.Enum):
     ignored = "ignored"            # login alerts, card frozen, failed payments...
     discarded = "discarded"        # contained an OTP/password: nothing stored
     review = "review"              # couldn't be posted safely
-    unsupported = "unsupported"    # not from a bank Tally can read (Meezan, NayaPay, Askari, HBL)
+    unsupported = "unsupported"    # not from a bank Tally can read (Meezan, NayaPay, Askari, HBL, Easypaisa)
 
 
 @dataclass

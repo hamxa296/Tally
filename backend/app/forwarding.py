@@ -43,6 +43,15 @@ FILTERS = {
         "query": 'from:(digital.banking@hbl.com) subject:Transfer "funds transfer was successful" '
                  '-subject:OTP -subject:password -subject:PIN',
     },
+    "easypaisa": {
+        # Same sender as the monthly e-statement (which may carry a PDF password hint), so only
+        # "Transaction Successful" pages pass and statements are excluded by subject.
+        "from": "e.statement@telenorbank.pk",
+        "subject": "-statement -OTP -password -PIN",
+        "has": '"Transaction Successful"',
+        "query": 'from:(e.statement@telenorbank.pk) "Transaction Successful" -subject:statement '
+                 '-subject:OTP -subject:password -subject:PIN',
+    },
 }
 
 STEPS = [
