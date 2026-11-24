@@ -123,6 +123,20 @@ def sort_as_transfer(txn_id: int, body: TransferSortIn, user: User = Depends(cur
     return txn_out(ledger.complete_transfer(db, user.id, txn_id, body.other_account_id))
 
 
+@router.get("/transfers/suspected", tags=["review"])
+def transfers_counted_as_spending(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Pairs that look like a transfer between the user's own accounts but are counted as spending,
+    income or other, so their stats are off. The user confirms each one."""
+    return [{"out": txn_out(o), "in": txn_out(i)} for o, i in ledger.suspected_transfers(db, user.id)]
+
+
+@router.post("/transfers/link", response_model=TransactionOut, tags=["review"])
+def link_transfer(out_id: int = Body(...), in_id: int = Body(...), user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    """Count two transactions as one transfer between the user's own accounts (undoing how each was sorted)."""
+    return txn_out(ledger.link_as_transfer(db, user.id, out_id, in_id))
+
+
 @router.get("/transfers/unpaired", response_model=list[TransactionOut], tags=["review"])
 def transfers_missing_other_side(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Own transfers recorded with only one side (before REQ-CPY-09), for the user to complete."""

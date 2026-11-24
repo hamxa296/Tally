@@ -520,6 +520,8 @@ def _pair_sorted_transfer(db: Session, user_id: int, txn: Transaction) -> None:
 
 
 TRANSFER_LEG_SOURCE = "manual:transfer"   # the side of a transfer Tally added because no alert came
+# Sorts that may turn out to be one side of a transfer between the user's own accounts.
+TRANSFER_RESORTABLE = {Intent.own_transfer, Intent.purchase, Intent.income, Intent.other}
 TRANSFER_MATCH_WINDOW_S = 24 * 3600
 
 
@@ -557,9 +559,13 @@ def complete_transfer(db: Session, user_id: int, transaction_id: int,
             Transaction.related_txn_id.is_(None),
             Transaction.account_id == other_account_id if other_account_id is not None
             else Transaction.account_id != txn.account_id)
+        # The other side may still be in Review, already a transfer, or sorted as something else by
+        # mistake (income, purchase, other): then it is moved into the transfer instead of Tally adding
+        # a second copy of it. Loan sides and split parts are left alone.
         cands = [c for c in db.scalars(q)
-                 if c.amount - (c.fee or 0) == principal
-                 and (c.status == TxnStatus.pending or c.intent == Intent.own_transfer)
+                 if c.amount - (c.fee or 0) == principal and c.parent_id is None
+                 and (c.status == TxnStatus.pending or c.intent in TRANSFER_RESORTABLE)
+                 and not db.scalar(select(Transaction.id).where(Transaction.parent_id == c.id).limit(1))
                  and abs((_when(c) - _when(txn)).total_seconds()) <= window]
         cands.sort(key=lambda c: abs((_when(c) - _when(txn)).total_seconds()))
         if cands and (other_account_id is not None or len(cands) == 1):
@@ -579,6 +585,54 @@ def complete_transfer(db: Session, user_id: int, transaction_id: int,
                 assign_transaction(db, user_id, t.id, Intent.own_transfer)
         flag_transfer_pots(db, user_id, txn)
     return txn
+
+
+def suspected_transfers(db: Session, user_id: int) -> list[tuple[Transaction, Transaction]]:
+    """Money that left one of the user's accounts and arrived in another (same amount ignoring fees,
+    within 30 minutes) but is counted as spending, income or other instead of a transfer. Each pair
+    is returned (outgoing, incoming) only when neither side has any other candidate."""
+    rows = list(db.scalars(select(Transaction).where(
+        Transaction.user_id == user_id, Transaction.related_txn_id.is_(None), Transaction.parent_id.is_(None),
+        Transaction.status == TxnStatus.assigned,
+        Transaction.intent.in_([Intent.purchase, Intent.income, Intent.other]))))
+    split_parents = set(db.scalars(select(Transaction.parent_id).where(
+        Transaction.user_id == user_id, Transaction.parent_id.is_not(None))))
+    rows = [t for t in rows if t.id not in split_parents]
+    outs = [t for t in rows if t.direction == Direction.debit]
+    ins = [t for t in rows if t.direction == Direction.credit]
+
+    def match(a: Transaction, b: Transaction) -> bool:
+        return (a.account_id != b.account_id and a.amount - (a.fee or 0) == b.amount - (b.fee or 0)
+                and abs((_when(a) - _when(b)).total_seconds()) <= TRANSFER_PAIR_WINDOW_S)
+    pairs = []
+    for o in outs:
+        cand = [i for i in ins if match(o, i)]
+        if len(cand) == 1 and sum(match(x, cand[0]) for x in outs) == 1:
+            pairs.append((o, cand[0]))
+    return sorted(pairs, key=lambda p: _when(p[0]), reverse=True)
+
+
+def link_as_transfer(db: Session, user_id: int, out_id: int, in_id: int) -> Transaction:
+    """Count two transactions the user confirmed as one transfer between their own accounts."""
+    with atomic(db):
+        out, inc = _owned(db, Transaction, out_id, user_id), _owned(db, Transaction, in_id, user_id)
+        if (out.direction, inc.direction) != (Direction.debit, Direction.credit) or out.account_id == inc.account_id:
+            raise InvalidOperation("Choose money leaving one of your accounts and arriving in another")
+        if out.amount - (out.fee or 0) != inc.amount - (inc.fee or 0):
+            raise InvalidOperation("The two amounts don't match")
+        if out.related_txn_id is not None or inc.related_txn_id is not None:
+            raise InvalidOperation("One of these is already linked to another transaction")
+        for t in (out, inc):
+            if t.parent_id is not None or (t.status == TxnStatus.assigned and t.intent not in TRANSFER_RESORTABLE):
+                raise InvalidOperation("Undo the loan or split on this payment first")
+        out.related_txn_id, inc.related_txn_id = inc.id, out.id
+        for t in (out, inc):
+            if t.status == TxnStatus.assigned and t.intent != Intent.own_transfer:
+                unassign_transaction(db, user_id, t.id)
+            if t.status == TxnStatus.pending:
+                assign_transaction(db, user_id, t.id, Intent.own_transfer)
+        flag_transfer_pots(db, user_id, out)
+    return out
 
 
 def unpaired_transfers(db: Session, user_id: int) -> list[Transaction]:
@@ -778,14 +832,26 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
         db.flush()
         if txn.intent in (Intent.loan_given, Intent.loan_repayment):
             _unlink_loan(db, txn)
+        other_side = None
         if txn.intent == Intent.own_transfer and (legs := _transfer_legs(db, txn)) is not None:
             for e in _transfer_entries(db, user_id, legs[0].id):  # un-sorting a transfer undoes its pot moves
                 _reverse(db, user_id, e.id, new_operation_id())
             legs[0].pot_move_pending = False
+            other_side = legs[1] if legs[0].id == txn.id else legs[0]
         if txn.assignment_entry_id is not None:
             _reverse(db, user_id, txn.assignment_entry_id, operation_id or new_operation_id())
         txn.intent, txn.pot_id, txn.status, txn.assignment_entry_id = None, None, TxnStatus.pending, None
         txn.rule_id = None  # a user correction means no rule is responsible any more
+        if other_side is not None:
+            # A transfer has two sides: sending one back to Review sends the other too, and unlinks
+            # them, so neither stays counted on its own. Sorting either side as a transfer again
+            # relinks them (a side Tally added is matched, not added twice).
+            txn.related_txn_id = other_side.related_txn_id = None
+            if other_side.status == TxnStatus.assigned:
+                if other_side.assignment_entry_id is not None:
+                    _reverse(db, user_id, other_side.assignment_entry_id, new_operation_id())
+                other_side.intent, other_side.pot_id, other_side.status = None, None, TxnStatus.pending
+                other_side.assignment_entry_id, other_side.rule_id, other_side.auto_sorted = None, None, False
     return txn
 
 
