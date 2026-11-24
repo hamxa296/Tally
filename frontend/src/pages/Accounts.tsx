@@ -71,7 +71,7 @@ export function CheckBalance({ accounts, initial }: { accounts: Account[]; initi
 export function CheckBalancePage() {
   const accounts = useLoad(api.accounts);
   return (
-    <div className="page" style={{ maxWidth: 560 }}>
+    <div className="page">
       <PageHead back eyebrow="Make sure Tally matches your bank" title="Check balance" />
       {accounts.data ? <CheckBalance accounts={accounts.data.filter((a) => !a.archived)} /> : <Skeleton h={160} />}
     </div>

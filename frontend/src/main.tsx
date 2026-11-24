@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
+import { lazy, StrictMode, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import '@fontsource/plus-jakarta-sans/400.css';
@@ -9,6 +9,7 @@ import './styles.css';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ui';
 import { SessionProvider, useSession } from './lib/session';
+import { ThemeProvider, useTheme } from './lib/theme';
 import { startPwa } from './lib/pwa';
 import Auth from './pages/Auth';
 import Home from './pages/Home';
@@ -50,39 +51,57 @@ function Public({ children }: { children: ReactNode }) {
   return user ? <Navigate to={back} replace /> : <>{children}</>;
 }
 
+/**
+ * Bridges the signed-in user's ID into the theme context so each account
+ * remembers its own light/dark preference.
+ * Must be rendered inside both SessionProvider and ThemeProvider.
+ */
+function ThemeSync() {
+  const { user } = useSession();
+  const { adoptUser, releaseUser } = useTheme();
+  useEffect(() => {
+    if (user) adoptUser(String(user.id));
+    else releaseUser();
+  }, [user, adoptUser, releaseUser]);
+  return null;
+}
+
 export function App() {
   return (
-    <SessionProvider>
-      <ToastProvider>
-        <Suspense fallback={null}>
-        <Routes>
-          <Route path="/login" element={<Public><Auth mode="login" /></Public>} />
-          <Route path="/register" element={<Public><Auth mode="register" /></Public>} />
-          <Route path="/reset" element={<Public><Reset /></Public>} />
-          <Route element={<Private><Layout /></Private>}>
-            <Route index element={<Home />} />
-            <Route path="welcome" element={<Navigate to="/" replace />} />
-            <Route path="review" element={<Review />} />
-            <Route path="pots" element={<Pots />} />
-            <Route path="accounts" element={<Accounts />} />
-            <Route path="transactions" element={<Transactions />} />
-            <Route path="summaries" element={<Summaries />} />
-            <Route path="afford" element={<Afford />} />
-            <Route path="check-balance" element={<CheckBalancePage />} />
-            <Route path="settings" element={<Settings />} />
-            <Route path="settings/forwarding" element={<Forwarding />} />
-            <Route path="more" element={<More />} />
-            <Route path="rules" element={<Rules />} />
-            <Route path="plan" element={<Plan />} />
-            <Route path="loans" element={<Loans />} />
-            <Route path="pair/:token" element={<PairLink />} />
-            <Route path="notifications" element={<Notifications />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-        </Suspense>
-      </ToastProvider>
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <ToastProvider>
+          <ThemeSync />
+          <Suspense fallback={null}>
+          <Routes>
+            <Route path="/login" element={<Public><Auth mode="login" /></Public>} />
+            <Route path="/register" element={<Public><Auth mode="register" /></Public>} />
+            <Route path="/reset" element={<Public><Reset /></Public>} />
+            <Route element={<Private><Layout /></Private>}>
+              <Route index element={<Home />} />
+              <Route path="welcome" element={<Navigate to="/" replace />} />
+              <Route path="review" element={<Review />} />
+              <Route path="pots" element={<Pots />} />
+              <Route path="accounts" element={<Accounts />} />
+              <Route path="transactions" element={<Transactions />} />
+              <Route path="summaries" element={<Summaries />} />
+              <Route path="afford" element={<Afford />} />
+              <Route path="check-balance" element={<CheckBalancePage />} />
+              <Route path="settings" element={<Settings />} />
+              <Route path="settings/forwarding" element={<Forwarding />} />
+              <Route path="more" element={<More />} />
+              <Route path="rules" element={<Rules />} />
+              <Route path="plan" element={<Plan />} />
+              <Route path="loans" element={<Loans />} />
+              <Route path="pair/:token" element={<PairLink />} />
+              <Route path="notifications" element={<Notifications />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+          </Suspense>
+        </ToastProvider>
+      </SessionProvider>
+    </ThemeProvider>
   );
 }
 

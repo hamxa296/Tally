@@ -34,7 +34,7 @@ export default function Afford() {
   const after = res ? toPaisa(res.pot_balance_after) : 0;
 
   return (
-    <div className="page" style={{ maxWidth: 560 }}>
+    <div className="page">
       <PageHead back eyebrow="Quick check. Nothing moves." title="Can I afford it?" />
       {!pots.data ? <Skeleton h={200} /> : (
         <div className="stack">

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Bell, CalendarClock, Check, Download, ChevronRight, CircleHelp, HandCoins, LineChart, LogOut, Mail, Minus, Settings as Cog, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Bell, CalendarClock, Check, Download, ChevronRight, CircleHelp, HandCoins, LineChart, LogOut, Mail, Minus, Moon, Settings as Cog, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { refresh, useLoad } from '../lib/data';
 import { useSession } from '../lib/session';
@@ -8,9 +8,24 @@ import { Avatar, ErrorNote, InfoTip, PageHead, Sheet, Switch, useToast } from '.
 import { startTour } from '../components/Tour';
 import { IncomeDaySheet } from './Home';
 import { nextIncomeFor, shortDate } from '../lib/allowance';
+import { useTheme } from '../lib/theme';
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 import { canPrompt, currentSubscription, disablePush, enablePush, isInstalled, isIos, onPwaChange, promptInstall, pushSupported } from '../lib/pwa';
+
+/** Dark mode toggle card — sits right above Notifications. */
+function DarkModeSection() {
+  const { theme, toggleTheme } = useTheme();
+  return (
+    <section className="card pad row" aria-label="Appearance">
+      <span className="tile-icon"><Moon size={19} /></span>
+      <span className="grow"><b>Dark mode</b>
+        <div className="small muted">Switch between light and dark themes</div>
+      </span>
+      <Switch checked={theme === 'dark'} label="Toggle dark mode" onChange={toggleTheme} />
+    </section>
+  );
+}
 
 /** REQ-NOT-03/04: this device on or off, and which kinds reach the phone. */
 function NotifySection() {
@@ -41,7 +56,7 @@ function NotifySection() {
 
   return (
     <section className="card pad stack" aria-label="Notifications">
-      <div className="row" style={{ alignItems: 'flex-start' }}>
+      <div className="row">
         <span className="tile-icon"><Bell size={19} /></span>
         <span className="grow"><b>Notifications on this device</b>
           {why ? <div className="small muted">{why}</div> : c.devices > 1 && <div className="small muted">On for {c.devices} devices</div>}</span>
@@ -186,6 +201,7 @@ export default function Settings() {
           </Link>
 
           <InstallSection />
+          <DarkModeSection />
           <NotifySection />
           <LabelsSection />
 

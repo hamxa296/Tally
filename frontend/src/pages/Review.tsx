@@ -275,7 +275,7 @@ export default function Review() {
   useEffect(() => { document.title = total ? `(${total}) Review · Tally` : 'Review · Tally'; return () => { document.title = 'Tally'; }; }, [total]);
 
   return (
-    <div className="page" style={{ maxWidth: 760 }}>
+    <div className="page">
       <PageHead eyebrow={total ? `${total} waiting` : 'Nothing waiting'} title="Review"
         actions={<button className="btn sm" onClick={() => setNewPot(true)}><Plus size={16} /> New pot</button>} />
       <ErrorNote error={pending.error || items.error} />

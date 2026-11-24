@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, LineChart, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHome } from '../lib/home';
 import { useSession } from '../lib/session';
@@ -16,8 +16,8 @@ const SIDE = [
   { to: '/loans', label: 'Loans', icon: HandCoins },
   { to: '/plan', label: 'Bills & limits', icon: CalendarClock },
   { to: '/rules', label: 'Rules', icon: Wand2 },
-  { to: '/summaries', label: 'Spending', icon: LineChart },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/more', label: 'More', icon: MoreHorizontal },
 ];
 
 const TABS = [
@@ -78,10 +78,6 @@ export default function Layout() {
               {badge && count > 0 && <span className="count" aria-label={`${count} to review`}>{count}</span>}
             </NavLink>
           ))}
-          <NavLink to="/notifications">
-            <Bell size={18} /> Notifications
-            {unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread}</span>}
-          </NavLink>
         </nav>
         <NavLink to="/settings" className="me">
           <Avatar name={user?.full_name || user?.email} light />
@@ -93,7 +89,7 @@ export default function Layout() {
       </aside>
       <main className="content">
         {here.pathname !== '/notifications' && (
-          <Link to="/notifications" className="bell mobile-only" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+          <Link to="/notifications" className="bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
             <Bell size={20} />{unread > 0 && <span className="bell-dot">{unread > 9 ? '9+' : unread}</span>}
           </Link>
         )}

@@ -3,7 +3,7 @@ import { ArrowLeft, Check, CircleHelp, Copy, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { avatarColor, initials } from '../lib/pots';
 
-export function PageHead({ eyebrow, title, back, actions }: { eyebrow?: ReactNode; title: string; back?: string | boolean; actions?: ReactNode }) {
+export function PageHead({ title, back, actions }: { eyebrow?: ReactNode; title: string; back?: string | boolean; actions?: ReactNode }) {
   const nav = useNavigate();
   return (
     <header className="page-head">
@@ -13,7 +13,6 @@ export function PageHead({ eyebrow, title, back, actions }: { eyebrow?: ReactNod
         </button>
       )}
       <div className="titles">
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title}</h1>
       </div>
       {actions && <div className="head-actions">{actions}</div>}
@@ -120,7 +119,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 /** A small ⓘ that shows a short explanation when tapped, so screens don't carry paragraphs of help text. */
 export function InfoTip({ children, label = 'What is this?' }: { children: ReactNode; label?: string }) {
-  const [at, setAt] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [at, setAt] = useState<{ top?: number; bottom?: number; left: number; width: number } | null>(null);
   const ref = useRef<HTMLSpanElement>(null);
   const open = at !== null;
   useEffect(() => {
@@ -142,19 +141,22 @@ export function InfoTip({ children, label = 'What is this?' }: { children: React
   const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault(); e.stopPropagation();
     if (open) { setAt(null); return; }
-    // Placed under the icon but always kept on screen, whichever side of the screen the icon is on.
+    // Placed above the icon (6px gap), kept on screen. Falls back below if too close to viewport top.
     const r = e.currentTarget.getBoundingClientRect();
     const width = Math.min(280, window.innerWidth - 24);
     const left = Math.max(12, Math.min(r.left - 12, window.innerWidth - width - 12));
-    const below = r.bottom + 6;
-    setAt({ top: below + 140 > window.innerHeight ? Math.max(12, r.top - 6 - 140) : below, left, width });
+    if (r.top < 140) {
+      setAt({ top: r.bottom + 6, left, width });
+    } else {
+      setAt({ bottom: window.innerHeight - r.top + 6, left, width });
+    }
   };
   return (
     <span className="info-tip" ref={ref}>
       <button type="button" className="info-btn" aria-label={label} aria-expanded={open} onClick={toggle}>
         <CircleHelp size={15} />
       </button>
-      {at && <span className="info-pop" role="note" style={{ top: at.top, left: at.left, width: at.width }}>{children}</span>}
+      {at && <span className="info-pop" role="note" style={{ top: at.top, bottom: at.bottom, left: at.left, width: at.width }}>{children}</span>}
     </span>
   );
 }
