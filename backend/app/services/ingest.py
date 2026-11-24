@@ -95,7 +95,7 @@ def post_alert(db: Session, user: User, alert: ParsedAlert, raw: str | None = No
     adopted = ledger.adopt_transfer_leg(
         db, user.id, acct.id, alert.amount, alert.direction, alert.occurred_at, source=alert.source,
         external_ref=alert.reference, counterparty=alert.counterparty.name if alert.counterparty else None,
-        counterparty_id=cp.id if cp else None) if not alert.fee else None
+        counterparty_id=cp.id if cp else None, fee=alert.fee or 0)
     if adopted is not None:
         return IngestResult(Outcome.duplicate, transaction_id=adopted.id, paired_with=adopted.related_txn_id)
 
