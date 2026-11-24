@@ -636,3 +636,75 @@ def test_an_empty_pot_cannot_pay_and_a_failed_resort_changes_nothing(db, setup):
     ledger.reallocate(db, s["u"].id, s["food"].id, s["unalloc"].id, ledger.balances(db, s["u"].id).pots[s["food"].id])
     loans.sort_as_loan(db, s["u"].id, t.id, action=LoanAction.lend, pot_id=s["food"].id)
     ledger.check_invariant(db, s["u"].id)
+
+
+# ---------------------------------------------------------------- correcting transfers sorted the wrong way
+def test_sending_one_side_of_a_transfer_back_sends_both(db, setup):
+    s = setup
+    out, inc = own_transfer(db, s)
+    ledger.unassign_transaction(db, s["u"].id, inc.id)
+    db.refresh(out), db.refresh(inc)
+    for t in (out, inc):
+        assert t.status == TxnStatus.pending and t.intent is None and t.related_txn_id is None
+    ledger.complete_transfer(db, s["u"].id, out.id)   # sorting it again links the same two sides
+    db.refresh(out), db.refresh(inc)
+    assert out.related_txn_id == inc.id and inc.intent == Intent.own_transfer
+
+
+def test_resending_a_transfer_with_a_side_tally_added_does_not_add_another(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0)
+    ledger.complete_transfer(db, s["u"].id, out.id, s["naya"].id)
+    db.refresh(out)
+    leg_id = out.related_txn_id
+    ledger.unassign_transaction(db, s["u"].id, out.id)
+    n = db.query(type(out)).filter_by(user_id=s["u"].id, account_id=s["naya"].id).count()
+    ledger.complete_transfer(db, s["u"].id, out.id, s["naya"].id)
+    db.refresh(out)
+    assert out.related_txn_id == leg_id
+    assert db.query(type(out)).filter_by(user_id=s["u"].id, account_id=s["naya"].id).count() == n
+
+
+def test_transfer_sorted_as_spending_and_income_is_found_and_fixed(db, setup):
+    s = setup
+    before = bal(db, s["u"].id)
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0 + timedelta(hours=1))
+    inc, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 300_000, Direction.credit,
+                                       T0 + timedelta(hours=1, minutes=2))
+    ledger.assign_transaction(db, s["u"].id, out.id, Intent.purchase, s["mess"].id)
+    ledger.assign_transaction(db, s["u"].id, inc.id, Intent.income, s["food"].id)
+    assert [(a.id, b.id) for a, b in ledger.suspected_transfers(db, s["u"].id)] == [(out.id, inc.id)]
+    ledger.link_as_transfer(db, s["u"].id, out.id, inc.id)
+    db.refresh(out), db.refresh(inc)
+    assert out.intent == inc.intent == Intent.own_transfer and out.related_txn_id == inc.id
+    after = bal(db, s["u"].id)
+    assert after.pots[s["mess"].id] == before.pots[s["mess"].id]   # the "spending" is given back
+    assert after.pots[s["food"].id] == before.pots[s["food"].id]   # and the "income" taken out
+    assert ledger.suspected_transfers(db, s["u"].id) == []
+
+
+def test_sorting_one_side_as_transfer_moves_the_other_side_out_of_income(db, setup):
+    s = setup
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, T0 + timedelta(hours=1))
+    inc, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 300_000, Direction.credit,
+                                       T0 + timedelta(hours=1, minutes=2))
+    ledger.assign_transaction(db, s["u"].id, inc.id, Intent.income, s["food"].id)
+    n = db.query(type(out)).filter_by(user_id=s["u"].id, account_id=s["naya"].id).count()
+    ledger.complete_transfer(db, s["u"].id, out.id)
+    db.refresh(inc)
+    assert inc.intent == Intent.own_transfer and inc.related_txn_id == out.id
+    assert db.query(type(out)).filter_by(user_id=s["u"].id, account_id=s["naya"].id).count() == n
+
+
+def test_ambiguous_or_mismatched_pairs_are_not_suggested(db, setup):
+    s = setup
+    at = T0 + timedelta(hours=1)
+    out, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 300_000, Direction.debit, at)
+    ledger.assign_transaction(db, s["u"].id, out.id, Intent.purchase, s["mess"].id)
+    for k in (1, 2):   # two possible incoming sides: leave it to the user
+        i, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 300_000, Direction.credit,
+                                         at + timedelta(minutes=k), counterparty=f"x{k}")
+        ledger.assign_transaction(db, s["u"].id, i.id, Intent.income, s["food"].id)
+    assert ledger.suspected_transfers(db, s["u"].id) == []
+    with pytest.raises(ledger.InvalidOperation):
+        ledger.link_as_transfer(db, s["u"].id, out.id, out.id)
