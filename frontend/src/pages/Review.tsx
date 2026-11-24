@@ -16,6 +16,37 @@ import { MissingSideCard, OtherAccountField } from '../components/TransferSide';
 import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { SplitSheet } from '../components/Split';
 
+const SUSPECT_HIDE = 'tally.notTransfer';
+
+/** Money that left one of your accounts and arrived in another, but is counted as spending and income. */
+function SuspectedTransferCard({ pair, accounts, onHide }: { pair: { out: Transaction; in: Transaction }; accounts: Account[]; onHide: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const name = (id: number) => accounts.find((a) => a.id === id)?.name ?? 'account';
+  const label = (t: Transaction) => (t.intent ? INTENT_LABEL[t.intent] : 'not sorted');
+  return (
+    <section className="card pad stack" aria-label="Looks like a transfer">
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><ArrowLeftRight size={18} /></span>
+        <div className="grow">
+          <b>Looks like a transfer between your accounts</b>
+          <div className="small">{pkr(pair.out.amount)} left {name(pair.out.account_id)} and arrived in {name(pair.in.account_id)}, {dayLabel(pair.out.occurred_at)}, {time(pair.out.occurred_at)}.</div>
+          <div className="tiny muted">Counted now as {label(pair.out).toLowerCase()} and {label(pair.in).toLowerCase()}, so it shows up in your spending.</div>
+        </div>
+      </div>
+      <ErrorNote error={error} />
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className="btn primary grow" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try { await api.linkTransfer(pair.out.id, pair.in.id); toast('Counted as a transfer'); refresh(); } catch (e) { setError(e); } finally { setBusy(false); }
+        }}><Check size={16} /> Count as a transfer</button>
+        <button className="btn grow" disabled={busy} onClick={onHide}>It isn’t</button>
+      </div>
+    </section>
+  );
+}
+
 const OUT_INTENTS: Intent[] = ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'];
 const IN_INTENTS: Intent[] = ['income', 'own_transfer', 'loan_repayment', 'reversal', 'other'];
 const NO_POT = new Set<Intent>(['own_transfer', 'reversal']);
@@ -230,11 +261,16 @@ export default function Review() {
   const sugs = useLoad(api.suggestions);
   const transfers = useLoad(api.transfersNeedingPots);
   const unpaired = useLoad(api.transfersUnpaired);
+  const suspected = useLoad(api.transfersSuspected);
+  const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(SUSPECT_HIDE) || '[]'); } catch { return []; } });
+  const pairKey = (p: { out: Transaction; in: Transaction }) => `${p.out.id}-${p.in.id}`;
+  const suspects = (suspected.data ?? []).filter((p) => !hidden.includes(pairKey(p)));
+  const hide = (k: string) => { const next = [...hidden, k]; setHidden(next); try { localStorage.setItem(SUSPECT_HIDE, JSON.stringify(next)); } catch { /* private mode */ } };
   const [newPot, setNewPot] = useState(false);
   const [busyItem, setBusyItem] = useState<number | null>(null);
 
   const list = useMemo(() => [...(pending.data ?? [])].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)), [pending.data]);
-  const total = list.length + (items.data?.length ?? 0) + (transfers.data?.length ?? 0) + (unpaired.data?.length ?? 0);
+  const total = list.length + (items.data?.length ?? 0) + (transfers.data?.length ?? 0) + (unpaired.data?.length ?? 0) + suspects.length;
   const ready = pending.data && pots.data && accounts.data && items.data;
   useEffect(() => { document.title = total ? `(${total}) Review · Tally` : 'Review · Tally'; return () => { document.title = 'Tally'; }; }, [total]);
 
@@ -263,6 +299,8 @@ export default function Review() {
               }}>Dismiss</button>
             </div>
           ))}
+
+          {suspects.map((p) => <SuspectedTransferCard key={pairKey(p)} pair={p} accounts={accounts.data!} onHide={() => hide(pairKey(p))} />)}
 
           {(unpaired.data ?? []).map((t) => <MissingSideCard key={t.id} t={t} accounts={accounts.data!} />)}
 

@@ -101,7 +101,9 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
         )}
         {splitting && <SplitSheet t={t} pots={pots} onClose={() => { setSplitting(false); onClose(); }} />}
         {t.status === 'assigned' && (
-          <button className="btn block" disabled={busy} onClick={() => act(() => api.unassign(t.id), 'Moved back to Review')}>Send back to Review</button>
+          <button className="btn block" disabled={busy} onClick={() => act(() => api.unassign(t.id), t.intent === 'own_transfer' && t.related_txn_id ? 'Both sides moved back to Review' : 'Moved back to Review')}>
+            {t.intent === 'own_transfer' && t.related_txn_id ? 'Send both sides back to Review' : 'Send back to Review'}
+          </button>
         )}
       </div>
     </Sheet>

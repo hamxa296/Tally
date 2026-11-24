@@ -204,6 +204,8 @@ export const api = {
 
   sortAsTransfer: (txnId: number, other_account_id: number | null) => request<Transaction>('POST', `/transactions/${txnId}/transfer`, { other_account_id }),
   transfersUnpaired: () => request<Transaction[]>('GET', '/transfers/unpaired'),
+  transfersSuspected: () => request<{ out: Transaction; in: Transaction }[]>('GET', '/transfers/suspected'),
+  linkTransfer: (out_id: number, in_id: number) => request<Transaction>('POST', '/transfers/link', { out_id, in_id }),
   transfersNeedingPots: () => request<TransferPending[]>('GET', '/transfers/pending-pots'),
   moveTransferPots: (txnId: number, moves: PotMove[], confirm_protected = false) =>
     request<Transaction>('POST', `/transactions/${txnId}/transfer-pots`, { moves, confirm_protected, operation_id: opId() }),
