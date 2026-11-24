@@ -133,6 +133,8 @@ export const api = {
   splitTransaction: (id: number, parts: SplitPartIn[]) =>
     request<Transaction>('POST', `/transactions/${id}/split`, { parts, operation_id: opId() }),
   unassign: (id: number) => request<Transaction>('POST', `/transactions/${id}/unassign`),
+  discard: (id: number) => request<Transaction>('POST', `/transactions/${id}/discard`),
+  restore: (id: number) => request<Transaction>('POST', `/transactions/${id}/restore`),
 
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
   assistantStatus: () => request<{ available: boolean; allowed: boolean }>('GET', '/assistant/status'),

@@ -1,7 +1,7 @@
 import { LabelPicker } from '../components/Labels';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Scissors, Sparkles, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Scissors, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useSession } from '../lib/session';
 import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
@@ -217,11 +217,25 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           </button>
         )}
       </div>
-      {!isTransfer && intent !== 'reversal' && (
-        <button type="button" className="btn sm" style={{ border: 0, background: 'none', alignSelf: 'center' }} disabled={busy} onClick={() => setSplitting(true)}>
-          <Scissors size={14} /> Split it
+      <div className="row wrap" style={{ justifyContent: 'center', gap: 4 }}>
+        {!isTransfer && intent !== 'reversal' && (
+          <button type="button" className="btn sm" style={{ border: 0, background: 'none' }} disabled={busy} onClick={() => setSplitting(true)}>
+            <Scissors size={14} /> Split it
+          </button>
+        )}
+        <button type="button" className="btn sm" style={{ border: 0, background: 'none' }} disabled={busy}
+          aria-label={`Discard ${t.counterparty || 'transaction'}`}
+          title="Not a real payment, a duplicate or a test: take it out of Tally"
+          onClick={async () => {
+            setBusy(true); setError(undefined);
+            try {
+              await api.discard(t.id); refresh();
+              toast('Discarded', { label: 'Undo', run: async () => { await api.restore(t.id); refresh(); } });
+            } catch (e) { setError(e); } finally { setBusy(false); }
+          }}>
+          <Trash2 size={14} /> Discard
         </button>
-      )}
+      </div>
       {splitting && <SplitSheet t={t} pots={pots} onClose={() => setSplitting(false)} />}
     </article>
   );
