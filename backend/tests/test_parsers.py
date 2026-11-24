@@ -166,6 +166,22 @@ def test_hbl_other_subjects_ignored():
     assert isinstance(parse_alert("digital.banking@hbl.com", "HBL Mobile | Login alert", "You logged in."), Ignored)
 
 
+# ---------------------------------------------------------------- Easypaisa
+def test_easypaisa_raast_payment():
+    a = parse("easypaisa_raast_sent")
+    assert isinstance(a, ParsedAlert)
+    assert (a.institution, a.kind, a.direction, a.amount, a.fee) == ("easypaisa", "sent", Direction.debit, 10_000, 0)
+    assert a.account_last_digits == "4000"  # last digits of the Easypaisa mobile number
+    assert (a.counterparty.name, a.counterparty.institution, a.counterparty.last_digits) == ("TEST PAYEE", "HBL", "9999")
+    assert a.reference == "00000000004"
+    assert a.occurred_at == t(2026, 11, 23, 22, 21, 10)
+
+
+def test_easypaisa_statement_is_ignored():
+    r = parse_alert("e.statement@telenorbank.pk", "Your Monthly e-Statement", "Please find attached your statement.")
+    assert isinstance(r, Ignored)
+
+
 # ---------------------------------------------------------------- misc
 def test_unknown_sender_returns_none():
     assert parse_alert("promo@shop.com", "Sale!", "Rs. 500 off") is None

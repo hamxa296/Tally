@@ -1,0 +1,25 @@
+From: e.statement@telenorbank.pk
+Subject: Money Transfer via Raast Payment
+
+<div style="opacity:0">.</div>
+<p>Transaction Successful</p>
+<p>Hi Test User ,</p>
+<p>Money Transfer of <span style="font-weight:bold">Rs. 100.0</span> on <span>23-Nov-2026</span> to <span>Raast ID/IBAN</span> was successful</p>
+<div>TRANSACTION DETAILS</div>
+<table><tbody>
+<tr><td>Transaction Type </td><td>Raast Payment </td></tr>
+<tr><td>Transaction ID </td><td>00000000004 </td></tr>
+<tr><td>Date &amp; Time </td><td>23-Nov-2026 22:21:10 </td></tr>
+<tr><td>Raast ID/IBAN </td><td>PK**HABB*********9999 </td></tr>
+<tr><td>Account Title </td><td>TEST PAYEE </td></tr>
+<tr><td>Sender Name </td><td>Test User </td></tr>
+<tr><td>Sender Number </td><td>03000004000 </td></tr>
+</tbody></table>
+<div>AMOUNT DETAILS</div>
+<table><tbody>
+<tr><td>Transfer amount </td><td>Rs. 100.0 </td></tr>
+<tr><td>Fee </td><td>Rs. 0.00 </td></tr>
+</tbody></table>
+<table><tbody><tr><td>Total </td><td>Rs. 100.0 </td></tr></tbody></table>
+<div>For any queries, please call the Easypaisa helpline on 3737, 111-003-737 or send an email to <a href="mailto:complaints@telenorbank.pk">complaints@telenorbank.pk</a></div>
+<p>Disclaimer:<br>This message contains confidential and proprietary information and is intended for the individual addressed only.</p>
