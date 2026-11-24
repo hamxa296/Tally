@@ -708,3 +708,36 @@ def test_ambiguous_or_mismatched_pairs_are_not_suggested(db, setup):
     assert ledger.suspected_transfers(db, s["u"].id) == []
     with pytest.raises(ledger.InvalidOperation):
         ledger.link_as_transfer(db, s["u"].id, out.id, out.id)
+
+
+def _old_style_sent_back(db, s, side, other):
+    """What sending one side back to Review did before 24 Nov: that side pending, the other side
+    still sorted as a transfer, and the two still linked."""
+    ledger.unassign_transaction(db, s["u"].id, side.id)   # (now sends both back)
+    side.related_txn_id, other.related_txn_id = other.id, side.id
+    ledger.assign_transaction(db, s["u"].id, other.id, Intent.own_transfer)
+    db.commit()
+
+
+def test_side_left_linked_by_the_old_send_back_can_be_sorted_again_and_asks_about_pots(db, setup):
+    s = setup
+    out, inc = own_transfer(db, s)
+    _old_style_sent_back(db, s, inc, out)
+    ledger.complete_transfer(db, s["u"].id, inc.id, s["meezan"].id)   # was: "already linked to another one"
+    db.refresh(out), db.refresh(inc)
+    assert inc.intent == out.intent == Intent.own_transfer and inc.related_txn_id == out.id
+    assert out.pot_move_pending is True   # the pot question comes back
+    n = db.query(type(out)).filter_by(user_id=s["u"].id).count()
+    assert ledger.unpaired_transfers(db, s["u"].id) == [] and n == db.query(type(out)).filter_by(user_id=s["u"].id).count()
+
+
+def test_stale_link_to_a_different_account_is_undone_and_the_old_side_goes_to_review(db, setup):
+    s = setup
+    askari = ledger.create_account(db, s["u"].id, "Askari", AccountKind.bank, 0)
+    out, inc = own_transfer(db, s)
+    _old_style_sent_back(db, s, inc, out)
+    ledger.complete_transfer(db, s["u"].id, inc.id, askari.id)   # it really came from Askari
+    db.refresh(out), db.refresh(inc)
+    assert out.status == TxnStatus.pending and out.related_txn_id is None   # the Meezan side is back in Review
+    other = db.get(type(out), inc.related_txn_id)
+    assert other.account_id == askari.id and inc.intent == Intent.own_transfer
