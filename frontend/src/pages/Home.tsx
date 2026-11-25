@@ -102,7 +102,7 @@ export default function Home() {
   const accounts = { data: h?.accounts };
   const limits = { data: h?.limits };
   const bills = { data: h?.bills };
-  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice' | 'aioptin'>(null);
+  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice' | 'aioptin' | 'aioff'>(null);
   // Home-screen shortcuts of the installed app (REQ-PWA-01): /?open=ask or /?open=cash
   const [params, setParams] = useSearchParams();
   useEffect(() => {
@@ -196,9 +196,10 @@ export default function Home() {
             )}
           </section>
 
-          <div className={`home-actions${ai.data?.available ? '' : ' two'}`} data-tour="home-quick">
+          <div className="home-actions" data-tour="home-quick">
             <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="ha-icon cta"><Plus size={22} strokeWidth={2.4} /></span>Add spending</button>
-            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally"><span className="ha-icon"><Mic size={20} /></span>Ask Tally</button>}
+            {/* Always here; on a server without an AI key it explains instead of opening the chat. */}
+            <button onClick={() => (ai.data?.available ? askOpen() : setSheet('aioff'))} aria-label="Ask Tally"><span className="ha-icon"><Mic size={20} /></span>Ask Tally</button>
             <button onClick={() => setSheet('move')}><span className="ha-icon"><ArrowLeftRight size={20} /></span>Move money</button>
           </div>
 
@@ -300,6 +301,14 @@ export default function Home() {
       {sheet === 'move' && pots.data && <MoveMoneySheet pots={pots.data} onClose={() => setSheet(null)} />}
       {sheet === 'txn' && accounts.data && <AddTransactionSheet accounts={accounts.data} onClose={() => setSheet(null)} />}
       {(sheet === 'ask' || sheet === 'voice') && accounts.data && pots.data && <AskTallySheet accounts={accounts.data} pots={pots.data} voice={sheet === 'voice'} onClose={() => setSheet(null)} />}
+      {sheet === 'aioff' && (
+        <Sheet title="Ask Tally isn’t on here" onClose={() => setSheet(null)}>
+          <div className="stack">
+            <p style={{ margin: 0 }}>Ask Tally turns a sentence like “paid 450 for lunch” into a draft you check and save. It needs the AI service, and this copy of Tally doesn’t have it switched on.</p>
+            <button className="btn primary" onClick={() => setSheet('cash')}>Add spending instead</button>
+          </div>
+        </Sheet>
+      )}
       {sheet === 'aioptin' && <AiOptInSheet onClose={() => setSheet(null)} onOn={async () => { setUser(await api.updateMe({ llm_opt_in: true })); refresh('data'); setSheet('ask'); }} />}
       {sheet === 'cash' && accounts.data && pots.data && <QuickCashSheet accounts={accounts.data} pots={pots.data} onClose={() => setSheet(null)} onMore={() => setSheet('txn')} />}
       {sheet === 'income' && user && <IncomeDaySheet day={user.income_day} on={user.next_income_on ?? null} onClose={() => setSheet(null)} onSave={async (p) => { setUser(await api.updateMe(p)); setSheet(null); }} />}
