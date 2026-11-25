@@ -89,6 +89,20 @@ function useCompactBar(path: string) {
   return compact;
 }
 
+/** True once the page has scrolled: the frosted strip at the top fades in so text slides under glass. */
+function useScrolled() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const check = () => { frame = 0; setOn(window.scrollY > 8); };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(check); };
+    check();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
+  }, []);
+  return on;
+}
+
 export default function Layout() {
   const { user } = useSession();
   const { data: home } = useHome();
@@ -96,6 +110,7 @@ export default function Layout() {
   const unread = useUnread(home?.unread);
   const here = useLocation();
   const compact = useCompactBar(here.pathname);
+  const scrolled = useScrolled();
 
   return (
     <div className="app">
@@ -127,6 +142,7 @@ export default function Layout() {
           <Suspense fallback={<div className="page"><Skeleton h={90} n={3} /></div>}><Outlet /></Suspense>
         </div>
       </main>
+      <div className={`top-glass${scrolled ? ' on' : ''}`} aria-hidden />
       <TabBar tabs={TABS} compact={compact} count={count} />
       <Tour />
     </div>

@@ -46,11 +46,12 @@
 [data-theme="dark"] {
   /* True black ground, warm neutral greys, beige text. */
   --bg: #000000;
-  --surface: #121110;
-  --surface-hover: #1A1917;
+  /* OLED: cards are only a breath above black, so almost every pixel stays off. */
+  --surface: #0B0A09;
+  --surface-hover: #151412;
   --ink: #EDE6D6;
   --muted: #A39E93;
-  --line: #2A2722;
+  --line: #24211D;
   --primary: #E8823E;
   --primary-hover: #F09455;
   --psoft: #2A1C12;
@@ -740,3 +741,73 @@ button.item:active, a.item:active, a.card:active, button.card:active, .note:acti
 .person-side .num { font-size: 16px; font-weight: 600; }
 .person-body { display: flex; flex-direction: column; gap: 10px; padding: 0 0 16px; }
 @media (min-width: 960px) { .loans-col { max-width: 640px; } }
+
+
+/* ---------- OLED and glass ----------
+   Dark mode is pure #000 under everything, the status bar included. Glass is frosted (real backdrop
+   blur, a faint white tint and a hairline top edge) and is kept to things that float over content:
+   the tab bar, the top strip while scrolling, sheets, the sticky Sort bar, toasts. No coloured glows. */
+:root { --glass-bg: rgba(251, 248, 242, .62); --glass-line: rgba(18, 55, 42, .10); --glass-hi: rgba(255, 255, 255, .7);
+  --blur: blur(24px) saturate(170%); }
+[data-theme="dark"] { --glass-bg: rgba(28, 27, 25, .58); --glass-line: rgba(255, 255, 255, .09); --glass-hi: rgba(255, 255, 255, .10); }
+html[data-theme="dark"], [data-theme="dark"] body { background: #000; }
+@media (max-width: 959.98px) { main.content { padding-top: calc(20px + env(safe-area-inset-top)); } }
+.bell { top: calc(16px + env(safe-area-inset-top)); }
+.auth { padding-top: calc(32px + env(safe-area-inset-top)); }
+
+.top-glass { position: fixed; z-index: 15; inset: 0 0 auto 0; height: calc(env(safe-area-inset-top) + 14px); pointer-events: none;
+  background: var(--glass-bg); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--glass-line); opacity: 0; transition: opacity .25s; }
+.top-glass.on { opacity: 1; }
+@media (min-width: 960px) { .top-glass { display: none; } }
+
+.tabbar { --glass: var(--glass-bg); box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line);
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%); }
+[data-theme="dark"] .tabbar { --glass: rgba(22, 21, 19, .62); box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line); }
+.tab-lens::before { background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: inset 0 1px 0 var(--glass-hi); }
+
+.overlay { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+[data-theme="dark"] .overlay { background: rgba(0, 0, 0, .55); }
+.sheet { background: var(--glass-bg); -webkit-backdrop-filter: blur(40px) saturate(170%); backdrop-filter: blur(40px) saturate(170%);
+  border-top: 0; box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line); }
+[data-theme="dark"] .sheet { background: rgba(20, 19, 17, .72); }
+:root:not([data-theme="dark"]) .sheet { background: rgba(243, 237, 225, .86); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sheet, [data-theme="dark"] .sheet { background: var(--bg); }
+  .top-glass { background: var(--bg); }
+}
+
+.toast { background: var(--glass-bg); color: var(--ink); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line); }
+
+.ro-actions { background: none; margin: 0 -10px; padding: 8px; border-radius: 35px;
+  background: var(--glass-bg); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-line); }
+.ro-actions .btn { height: 50px; border-radius: 25px; }
+.ro-skip { background: transparent; border-color: var(--glass-line); }
+@media (min-width: 960px) { .ro-actions { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; margin: 0; } }
+
+/* Balance card: a sheet of green glass. A soft sheen inside the card and a lit top edge, nothing outside it. */
+.balance-card { position: relative; overflow: hidden; isolation: isolate;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(140, 199, 161, .20), transparent 55%),
+    radial-gradient(90% 70% at 0% 100%, rgba(0, 0, 0, .28), transparent 60%),
+    var(--brand);
+  box-shadow: inset 0 1px 0 rgba(237, 230, 214, .16), inset 0 0 0 1px rgba(237, 230, 214, .06); }
+.balance-card::after { content: ''; position: absolute; inset: 0 0 auto 0; height: 45%; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, .06), transparent); }
+
+/* Round buttons and cards: frosted, a hair lighter than the ground, lit along the top. */
+[data-theme="dark"] .round-btn, [data-theme="dark"] .bell, [data-theme="dark"] .ha-icon:not(.cta), [data-theme="dark"] .fab-sm + .bell {
+  background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.round-btn, .bell, .ha-icon:not(.cta) { box-shadow: inset 0 1px 0 var(--glass-hi), inset 0 0 0 1px var(--line); }
+.ha-icon.cta, .fab-sm { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+[data-theme="dark"] .card, [data-theme="dark"] .totals2 > div, [data-theme="dark"] .ro-pot, [data-theme="dark"] .ro-intents {
+  background-color: rgba(255, 255, 255, .03); }
+[data-theme="dark"] .card, [data-theme="dark"] .ro-pot:not(.on), [data-theme="dark"] .ro-intents { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), inset 0 0 0 1px var(--line); border-color: transparent; }
+[data-theme="dark"] .ro-pot.on { background: rgba(232, 130, 62, .12); }
+[data-theme="dark"] .totals2 { background: var(--line); }
+[data-theme="dark"] .totals2 > div { background: #000; background-image: linear-gradient(rgba(255, 255, 255, .03), rgba(255, 255, 255, .03)); }
+[data-theme="dark"] .ro-intents button.on { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); }
+[data-theme="dark"] .nudge { background: rgba(255, 255, 255, .02); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04); }

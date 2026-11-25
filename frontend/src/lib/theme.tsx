@@ -60,6 +60,8 @@ function applyTheme(theme: Theme) {
   document.documentElement.setAttribute('data-theme', theme);
   // Status bar / browser chrome: black in dark mode, brand green in light.
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#F3EDE1');
+  // OLED: in dark mode the page runs under the status bar, so those pixels stay fully off too.
+  document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default');
 }
 
 /* ---------- context ---------- */

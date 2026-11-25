@@ -241,7 +241,10 @@ export default function Home() {
           {h && toPaisa(h.week.spent) > 0 && (
             <Link to="/summaries?period=week" className="plain-row week-row" aria-label="Spending this week">
               <span className="grow"><span className="muted">Spent this week</span>
-                {h.week.by_label[0] && <span className="muted small"> · mostly <span className="swatch" style={{ background: h.week.by_label[0].color, width: 8, height: 8 }} /> {h.week.by_label[0].name}</span>}</span>
+                {(() => {
+                  const top = h.week.by_label.find((x) => x.name !== 'No label');
+                  return top && <span className="muted small"> · mostly <span className="swatch" style={{ background: top.color, width: 8, height: 8 }} /> {top.name}</span>;
+                })()}</span>
               <span className="num">{pkr(h.week.spent)}</span>
               <ChevronRight size={16} className="muted" />
             </Link>
