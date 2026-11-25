@@ -166,7 +166,7 @@ export function InfoTip({ children, label = 'What is this?' }: { children: React
 /** An amount the way the brand shows it: a small grey "PKR" and the number in Inter Tight. */
 export function Money({ value, className, sign }: { value: string; className?: string; sign?: '-' | '+' | '' }) {
   const [, cur, num] = /^(.*?PKR) (.*)$/.exec(pkr(value, sign === undefined ? {} : { sign })) ?? [];
-  return <span className={`money${className ? ` ${className}` : ''}`}><small>{cur}</small>{num}</span>;
+  return <span className={`money${className ? ` ${className}` : ''}`}><small>{cur}</small> {num}</span>;
 }
 
 /** The tally-mark logo: four strokes and a slash. */

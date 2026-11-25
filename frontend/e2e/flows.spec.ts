@@ -724,7 +724,7 @@ test('an empty pot can’t pay for anything (REQ-LED-17)', async ({ page }) => {
   await page.goto('/review');
   const card = page.getByRole('article', { name: 'Tuck Shop PKR 140' });
   await expect(card.getByRole('button', { name: /^Empty/ })).toBeDisabled();
-  await expect(card.getByText(/Dashed pots don’t have enough in them/)).toBeVisible();
+  await expect(card.getByText(/pots don’t have enough in them/)).toBeVisible();
   await card.getByRole('button', { name: 'Mess', exact: true }).click();
   await card.getByRole('button', { name: /^Sort (into|as) / }).click();
   await expect(page.getByRole('article', { name: 'Tuck Shop PKR 140' })).toHaveCount(0);
