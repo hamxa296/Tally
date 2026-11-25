@@ -508,6 +508,27 @@ main.content { position: relative; }
   background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 400; line-height: 1.4; box-shadow: 0 8px 24px rgba(0,0,0,.18);
   text-align: left; white-space: normal; letter-spacing: 0; text-transform: none; }
 
+/* Review: a waiting transaction is one row until tapped open */
+.review-card { padding: 12px 14px; }
+.review-card.open { padding: 16px; }
+.rc-head { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.rc-toggle { display: block; width: 100%; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer; }
+.rc-pick { display: flex; align-items: center; gap: 6px; margin-top: 2px; min-width: 0; }
+.rc-chip { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 1px 8px; border-radius: 999px; background: var(--bg); color: var(--ink); }
+.rc-chip.sug { background: var(--psoft); color: var(--primary); }
+.rc-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.rc-side .amt { font-size: 16px; }
+.review-card.open .rc-side .amt { font-size: 18px; }
+.rc-apply.btn.sm { height: 32px; padding: 0 12px; gap: 5px; }
+.rc-more { display: inline-flex; align-items: center; gap: 3px; height: 32px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.rc-caret { color: var(--muted); transform: rotate(180deg); }
+.rc-body { margin-top: 14px; }
+
+/* a pot that can't pay: still readable, just clearly off-limits */
+.chip.short, .chip.short:disabled { opacity: 1; background: var(--bg); color: var(--muted); border-style: dashed; cursor: not-allowed; }
+.chip.short .swatch { opacity: .55; }
+.chip-note { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+
 /* Transactions filters: search on its own line, then a 2x2 grid of selects on phones; one row on wider screens. */
 .tx-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
 .tx-filters .tx-search { grid-column: 1 / -1; }
