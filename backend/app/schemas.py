@@ -173,6 +173,7 @@ class PotOut(BaseModel):
     account_id: int | None = None
     owed: str = "0.00"   # still owed on borrowed loans kept in this pot (REQ-LON-07)
     free: str = "0.00"   # balance - owed: what is really yours to spend
+    spent_month: str = "0.00"   # spent from this pot this calendar month (Pakistan time), as Summaries counts it
 
 
 class SummaryOut(BaseModel):
