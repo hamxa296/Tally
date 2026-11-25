@@ -151,6 +151,13 @@ export default function Home() {
               <p className="muted small" style={{ margin: 0 }}>Free to spend</p>
               <div className="big" style={{ fontSize: 34 }}>{pkr(s.data!.available)}</div>
               <p className="muted small" style={{ margin: '2px 0 10px' }}>of {pkr(s.data!.combined_balance)}{toPaisa(s.data!.reserved) > 0 ? ` · ${pkr(s.data!.reserved)} protected` : ''}</p>
+              {toPaisa(s.data!.unsorted_out ?? '0') > 0 && (
+                // Unsorted payments are already taken off the figure above; say how much, and where to sort them.
+                <Link to="/review" className="unsorted-note small">
+                  <span className="grow">{pkr(s.data!.unsorted_out!)} spent, not sorted yet</span>
+                  <ChevronRight size={16} />
+                </Link>
+              )}
               {(() => {
                 // REQ-AFF-05: what that is per day until money next arrives.
                 const n = user ? nextIncomeFor(user) : null;
@@ -270,7 +277,7 @@ export default function Home() {
       {sheet === 'move' && pots.data && <MoveMoneySheet pots={pots.data} onClose={() => setSheet(null)} />}
       {sheet === 'txn' && accounts.data && <AddTransactionSheet accounts={accounts.data} onClose={() => setSheet(null)} />}
       {(sheet === 'ask' || sheet === 'voice') && accounts.data && pots.data && <AskTallySheet accounts={accounts.data} pots={pots.data} voice={sheet === 'voice'} onClose={() => setSheet(null)} />}
-      {sheet === 'aioptin' && <AiOptInSheet onClose={() => setSheet(null)} onOn={async () => { setUser(await api.updateMe({ llm_opt_in: true })); refresh(); setSheet('ask'); }} />}
+      {sheet === 'aioptin' && <AiOptInSheet onClose={() => setSheet(null)} onOn={async () => { setUser(await api.updateMe({ llm_opt_in: true })); refresh('data'); setSheet('ask'); }} />}
       {sheet === 'cash' && accounts.data && pots.data && <QuickCashSheet accounts={accounts.data} pots={pots.data} onClose={() => setSheet(null)} onMore={() => setSheet('txn')} />}
       {sheet === 'income' && user && <IncomeDaySheet day={user.income_day} on={user.next_income_on ?? null} onClose={() => setSheet(null)} onSave={async (p) => { setUser(await api.updateMe(p)); setSheet(null); }} />}
     </div>

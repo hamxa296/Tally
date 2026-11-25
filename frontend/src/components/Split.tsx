@@ -63,7 +63,7 @@ function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; o
         ...(me ? [{ amount: amt(mine), intent: 'purchase' as Intent, pot_id: pot!, account_id: acct }] : []),
         ...friends.map((f) => ({ amount: amt(share), intent: 'loan_given' as Intent, pot_id: pot!, account_id: acct, person: f })),
       ]);
-      refresh();
+      refresh('data');
       toast(`${friends.length === 1 ? `${friends[0]} owes` : `${friends.length} friends each owe`} you ${pkr(amt(share))}`);
       onClose();
     } catch (e) { setError(e); setBusy(false); }
@@ -154,7 +154,7 @@ function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose
     setBusy(true); setError(undefined);
     try {
       await api.splitTransaction(t.id, rows.map((r) => ({ amount: parseAmount(r.amount)!, intent: r.intent, pot_id: r.pot!, loan_id: isLoan(r) ? r.loan : null, account_id: accountOf(r) })));
-      refresh(); toast('Split saved'); onClose();
+      refresh('data'); toast('Split saved'); onClose();
     } catch (e) { setError(e); setBusy(false); }
   };
 

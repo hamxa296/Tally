@@ -39,7 +39,7 @@ function SuspectedTransferCard({ pair, accounts, onHide }: { pair: { out: Transa
       <div className="row wrap" style={{ gap: 8 }}>
         <button className="btn primary grow" disabled={busy} onClick={async () => {
           setBusy(true);
-          try { await api.linkTransfer(pair.out.id, pair.in.id); toast('Counted as a transfer'); refresh(); } catch (e) { setError(e); } finally { setBusy(false); }
+          try { await api.linkTransfer(pair.out.id, pair.in.id); toast('Counted as a transfer'); refresh('data'); } catch (e) { setError(e); } finally { setBusy(false); }
         }}><Check size={16} /> Count as a transfer</button>
         <button className="btn grow" disabled={busy} onClick={onHide}>It isn’t</button>
       </div>
@@ -109,7 +109,7 @@ function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pot
     setBusy(true); setError(undefined);
     try {
       await api.assign(t.id, intent === 'other' ? 'other' : 'income', unalloc!.id, accountId);
-      refresh(); toast(`Kept in ${accountName(accountId)} for now`);
+      refresh('data'); toast(`Kept in ${accountName(accountId)} for now`);
     } catch (e) { setError(e); setBusy(false); }
   }
   const accountName = (id: number) => accounts.find((a) => a.id === id)?.name ?? 'the account';
@@ -123,34 +123,34 @@ function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pot
       const where = needsPot ? chosen?.name : INTENT_LABEL[intent];
       if (asRule) {
         const r = await api.createRule({ counterparty_text: t.counterparty, direction: t.direction, intent, pot_id: needsPot ? pot : null, apply_now: true });
-        refresh();
+        refresh('data');
         toast(`Rule saved: “${t.counterparty}” → ${where}${r.sorted_now > 1 ? `. Sorted ${r.sorted_now} waiting.` : ''}`);
         return;
       }
       if (isLoan) {
         const r = await sortLoan(t, loan, pot!);
-        refresh();
+        refresh('data');
         const l = r.loan;
         toast(loan.settleWith != null ? `Settled up with ${l.person}` : loan.action === 'repay' ? `Repayment recorded: ${pkr(l.outstanding)} still owed by ${l.direction === 'lent' ? l.person : 'you'}`
           : l.kind === 'claim' ? `To claim back from ${l.person}: ${pkr(l.amount)}`
           : `Loan recorded: ${l.direction === 'lent' ? `${l.person} owes you` : `you owe ${l.person}`} ${pkr(l.amount)}`, {
-          label: 'Undo', run: async () => { await api.unassign(t.id); refresh(); },
+          label: 'Undo', run: async () => { await api.unassign(t.id); refresh('data'); },
         });
         return;
       }
       if (isTransfer) {
         await api.sortAsTransfer(t.id, otherAcct);
-        refresh();
+        refresh('data');
         toast(`Transfer recorded with ${accounts.find((a) => a.id === otherAcct)?.name ?? 'the other account'}`, {
-          label: 'Undo', run: async () => { await api.unassign(t.id); refresh(); },
+          label: 'Undo', run: async () => { await api.unassign(t.id); refresh('data'); },
         });
         return;
       }
       await api.assign(t.id, intent, needsPot ? pot : null, undefined, labelled ? label : undefined);
-      refresh();
+      refresh('data');
       toast(`Sorted into ${where}`, {
         label: 'Undo',
-        run: async () => { await api.unassign(t.id); refresh(); },
+        run: async () => { await api.unassign(t.id); refresh('data'); },
       });
     } catch (e) {
       setError(e);
@@ -274,8 +274,8 @@ function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pot
           onClick={async () => {
             setBusy(true); setError(undefined);
             try {
-              await api.discard(t.id); refresh();
-              toast('Discarded', { label: 'Undo', run: async () => { await api.restore(t.id); refresh(); } });
+              await api.discard(t.id); refresh('data');
+              toast('Discarded', { label: 'Undo', run: async () => { await api.restore(t.id); refresh('data'); } });
             } catch (e) { setError(e); } finally { setBusy(false); }
           }}>
           <Trash2 size={14} /> Discard
@@ -355,7 +355,7 @@ export default function Review() {
               </div>
               <button className="btn sm" disabled={busyItem === it.id} onClick={async () => {
                 setBusyItem(it.id);
-                try { await api.resolveReview(it.id); refresh(); } finally { setBusyItem(null); }
+                try { await api.resolveReview(it.id); refresh('data'); } finally { setBusyItem(null); }
               }}>Dismiss</button>
             </div>
           ))}
@@ -388,7 +388,7 @@ export default function Review() {
                       <Avatar name={t.counterparty} />
                       <span className="grow"><b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || 'Transaction'}</b>
                         <span className="sub">{INTENT_LABEL[t.intent ?? 'other']}{p ? ` · ${potLabel(p)}` : ''}{t.auto_sorted ? ' · sorted by Tally' : ''}</span></span>
-                      {t.auto_sorted && <button className="btn sm" aria-label={`Undo ${t.counterparty || 'transaction'}`} onClick={async () => { await api.unassign(t.id); refresh(); }}>Undo</button>}
+                      {t.auto_sorted && <button className="btn sm" aria-label={`Undo ${t.counterparty || 'transaction'}`} onClick={async () => { await api.unassign(t.id); refresh('data'); }}>Undo</button>}
                       <span className={`amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</span>
                     </div>
                   );
