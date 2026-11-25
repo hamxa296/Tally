@@ -36,7 +36,7 @@ export default function PairLink() {
               </label>
               <button className="btn primary block" disabled={busy} onClick={async () => {
                 setBusy(true); setError(undefined);
-                try { await api.acceptPair(token, who === '' ? null : who); refresh(); toast(`Linked with ${v.owner_name}`); nav('/loans'); }
+                try { await api.acceptPair(token, who === '' ? null : who); refresh('data'); toast(`Linked with ${v.owner_name}`); nav('/loans'); }
                 catch (e) { setError(e); setBusy(false); }
               }}>Link</button>
             </>
