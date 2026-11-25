@@ -254,7 +254,7 @@ def test_ask_how_money_was_spent_and_for_the_last_ten(client):
     assert ask(question="spent", label="food", period="month") == "You spent PKR 636 on Food this month."
     ten = ask(question="recent", count=10).split("\n")
     assert ten[0] == "Your last 10:" and len(ten) == 11
-    assert ten[1].endswith("Foodpanda · Food") or ten[1].endswith("Careem · Transport")
+    assert "Foodpanda · Food" in ten[1] or "Careem · Transport" in ten[1]   # then the account
     assert len(ask(question="recent", count=500).split("\n")) == 13      # at most 20; only 12 exist
     assert all("Food" in x for x in ask(question="recent", label="Food").split("\n")[1:])
     month = datetime.now(PKT).strftime("%Y-%m")
