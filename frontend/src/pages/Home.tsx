@@ -151,6 +151,13 @@ export default function Home() {
               <p className="muted small" style={{ margin: 0 }}>Free to spend</p>
               <div className="big" style={{ fontSize: 34 }}>{pkr(s.data!.available)}</div>
               <p className="muted small" style={{ margin: '2px 0 10px' }}>of {pkr(s.data!.combined_balance)}{toPaisa(s.data!.reserved) > 0 ? ` · ${pkr(s.data!.reserved)} protected` : ''}</p>
+              {toPaisa(s.data!.unsorted_out ?? '0') > 0 && (
+                // Unsorted payments are already taken off the figure above; say how much, and where to sort them.
+                <Link to="/review" className="unsorted-note small">
+                  <span className="grow">{pkr(s.data!.unsorted_out!)} spent, not sorted yet</span>
+                  <ChevronRight size={16} />
+                </Link>
+              )}
               {(() => {
                 // REQ-AFF-05: what that is per day until money next arrives.
                 const n = user ? nextIncomeFor(user) : null;

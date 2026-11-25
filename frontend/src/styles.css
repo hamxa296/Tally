@@ -479,3 +479,6 @@ main.content { position: relative; }
   .tx-filters .tx-search { flex: 1 1 220px; }
   .tx-filters select.input { width: auto; }
 }
+
+/* Home: spending already taken off Free to spend but not sorted into a pot yet. */
+.unsorted-note { display: flex; align-items: center; gap: 6px; margin: -4px 0 10px; color: var(--accent); font-weight: 600; text-decoration: none; }
