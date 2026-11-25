@@ -157,8 +157,8 @@ export default function Tour() {
         <div className="tiny muted">Step {i + 1} of {TOUR.length}</div>
         <h2>{step.title}</h2>
         {step.body.map((b) => <p key={b}>{b}</p>)}
-        <div className="row" style={{ gap: 8, marginTop: 14 }}>
-          {!last && <button className="btn sm" style={{ border: 0, background: 'none', paddingLeft: 0 }} onClick={end}>Skip tour</button>}
+        <div className="row tour-actions" style={{ gap: 8, marginTop: 14 }}>
+          {!last && <button className="tour-skip" onClick={end}>Skip tour</button>}
           <span className="grow" />
           {i > 0 && <button className="btn sm" onClick={() => move(-1)}>Back</button>}
           <button className="btn sm primary" autoFocus onClick={() => move(1)}>{last ? 'Start using Tally' : i === 0 ? 'Show me around' : 'Next'}</button>
