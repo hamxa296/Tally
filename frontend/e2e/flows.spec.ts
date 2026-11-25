@@ -210,6 +210,34 @@ test('review suggests the pot used last time for the same payee', async ({ page 
   await expect(page.getByText('Sorted into Mess')).toBeVisible();
 });
 
+test('waiting cards are one row: Tally’s pick applies in one tap, a tap opens the rest', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Mess 5,000
+  const [acct] = await apiAs(page, 'GET', '/accounts');
+  const at = (h: number) => new Date(Date.now() - h * 3600e3).toISOString();
+  for (const [amount, h] of [['200', 3], ['250', 2], ['300', 1]] as const) {
+    await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount, direction: 'debit', occurred_at: at(h), counterparty: 'Chai Dhaba' });
+  }
+  await page.goto('/review');
+  const first = page.getByRole('article', { name: 'Chai Dhaba PKR 200' });
+  await first.getByRole('button', { name: 'Mess', exact: true }).click();   // the oldest one opens on its own
+  await first.getByRole('button', { name: 'Apply once' }).click();
+  await expect(first).toHaveCount(0);
+
+  // the others stay one row with Tally’s pick, and Apply takes it as it is
+  const second = page.getByRole('article', { name: 'Chai Dhaba PKR 250' });
+  await expect(second.getByText('What was it?')).toHaveCount(0);
+  await second.getByRole('button', { name: 'Apply once: Mess' }).click();
+  await expect(page.getByText('Sorted into Mess')).toBeVisible();
+  await expect(second).toHaveCount(0);
+
+  // a tap opens the card to change the pick
+  const third = page.getByRole('article', { name: 'Chai Dhaba PKR 300' });
+  await third.getByRole('button', { name: 'Chai Dhaba' }).click();
+  await expect(third.getByText('What was it?')).toBeVisible();
+  await expect(third.getByRole('button', { name: /Apply once:/ })).toHaveCount(0);
+});
+
 test('bills and limits show up in the afford check and on Home', async ({ page }) => {
   await register(page);
   await setUp(page);
@@ -694,7 +722,7 @@ test('an empty pot can’t pay for anything (REQ-LED-17)', async ({ page }) => {
   await page.goto('/review');
   const card = page.getByRole('article', { name: 'Tuck Shop PKR 140' });
   await expect(card.getByRole('button', { name: /^Empty/ })).toBeDisabled();
-  await expect(card.getByText(/Greyed out: not enough in the pot/)).toBeVisible();
+  await expect(card.getByText(/Dashed pots don’t have enough in them/)).toBeVisible();
   await card.getByRole('button', { name: 'Mess', exact: true }).click();
   await card.getByRole('button', { name: 'Apply once' }).click();
   await expect(page.getByRole('article', { name: 'Tuck Shop PKR 140' })).toHaveCount(0);

@@ -17,11 +17,15 @@ const samePerson = (l: RegisteredLoan, t: Transaction) => {
 };
 
 /** REQ-LON-09: a transaction sorted as a loan says which kind, and who; it is then on the Loans page. */
-export function useLoanChoice(t: Transaction, sug?: Suggestion) {
-  const [c, setC] = useState<LoanChoice>({
+export function loanChoiceFrom(t: Transaction, sug?: Suggestion): LoanChoice {
+  return {
     action: sug?.loan_action === 'settle' ? 'repay' : sug?.loan_action ?? null, loanId: sug?.loan_id ?? null,
     settleWith: sug?.loan_action === 'settle' ? sug.person_id ?? null : null, person: t.counterparty ?? '', due: '',
-  });
+  };
+}
+
+export function useLoanChoice(t: Transaction, sug?: Suggestion) {
+  const [c, setC] = useState<LoanChoice>(() => loanChoiceFrom(t, sug));
   return [c, setC] as const;
 }
 

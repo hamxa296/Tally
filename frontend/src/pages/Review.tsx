@@ -1,7 +1,7 @@
 import { LabelPicker } from '../components/Labels';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Scissors, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, ChevronDown, LineChart, Plus, Scissors, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useSession } from '../lib/session';
 import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
@@ -13,7 +13,7 @@ import { Avatar, ErrorNote, InfoTip, PageHead, Skeleton, useToast } from '../com
 import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
 import { MissingSideCard, OtherAccountField } from '../components/TransferSide';
-import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
+import { LoanFields, loanChoiceFrom, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { SplitSheet } from '../components/Split';
 
 const SUSPECT_HIDE = 'tally.notTransfer';
@@ -64,11 +64,16 @@ export function acctName(accounts: Account[] | undefined, id: number) {
   return a ? `${a.name}${a.identifier ? ` ..${a.identifier}` : ''}` : '';
 }
 
-function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; accounts: Account[]; sug?: Suggestion }) {
+const sugKey = (s?: Suggestion) => (s ? `${s.intent}|${s.pot_id}|${s.loan_action}|${s.loan_id}|${s.person_id}` : '');
+
+/** One waiting transaction. Collapsed it is a single row with Tally's pick and a one-tap Apply; tap it to change the pick. */
+function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pots: Pot[]; accounts: Account[]; sug?: Suggestion; startOpen?: boolean }) {
   const toast = useToast();
   const out = t.direction === 'debit';
-  const [intent, setIntent] = useState<Intent>(sug?.intent ?? (out ? 'purchase' : 'income'));
-  const [pot, setPot] = useState<number | null>(sug?.pot_id ?? null);
+  const bodyId = useId();
+  const [open, setOpen] = useState(!!startOpen);
+  const [intent, setIntentRaw] = useState<Intent>(sug?.intent ?? (out ? 'purchase' : 'income'));
+  const [pot, setPotRaw] = useState<number | null>(sug?.pot_id ?? null);
   const following = !!sug && intent === sug.intent && pot === sug.pot_id;
   const [busy, setBusy] = useState(false);
   const [splitting, setSplitting] = useState(false);
@@ -76,7 +81,17 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const needsPot = !NO_POT.has(intent);
   const isLoan = intent === 'loan_given' || intent === 'loan_repayment';
-  const [loan, setLoan] = useLoanChoice(t, sug);
+  const [loan, setLoanRaw] = useLoanChoice(t, sug);
+  // Suggestions arrive after the card (and again after every save): take Tally's newer pick, but never over the user's own.
+  const touched = useRef(false);
+  const setIntent = (i: Intent) => { touched.current = true; setIntentRaw(i); };
+  const setPot = (p: number | null) => { touched.current = true; setPotRaw(p); };
+  const setLoan = (c: typeof loan) => { touched.current = true; setLoanRaw(c); };
+  const sk = sugKey(sug);
+  useEffect(() => {
+    if (!sug || touched.current) return;
+    setIntentRaw(sug.intent); setPotRaw(sug.pot_id); setLoanRaw(loanChoiceFrom(t, sug));
+  }, [sk]); // eslint-disable-line react-hooks/exhaustive-deps
   const isTransfer = intent === 'own_transfer';
   const [otherAcct, setOtherAcct] = useState<number | null>(null);
   const [label, setLabel] = useState<number | null>(t.label_id ?? null);   // REQ-LBL-02: Tally's guess, changeable
@@ -86,7 +101,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
   // REQ-LED-17: money out has to come from a pot that holds it
   const short = (p: Pot) => out && toPaisa(p.balance) < toPaisa(t.amount);
   const anyShort = choices.some(short);
-  useEffect(() => { if (chosen && short(chosen)) setPot(null); }, [chosen?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (chosen && short(chosen)) setPotRaw(null); }, [chosen?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const unalloc = pots.find((p) => p.kind === 'unallocated');
   const liveAccounts = accounts.filter((a) => !a.archived);
   // REQ-REV-10: leave it in an account and in no pot; if that is not the account it arrived in, it becomes a move to do.
@@ -143,16 +158,47 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
     }
   }
 
+  const applyBlocked = busy || (needsPot && pot === null) || (isLoan && !loanReady(loan)) || (isTransfer && otherAcct === null);
+  const pick = needsPot ? (chosen ? potLabel(chosen) : null) : INTENT_LABEL[intent];
+  const summary = pick && (intent === 'purchase' || intent === 'income' || !needsPot ? pick : `${INTENT_LABEL[intent]} · ${pick}`);
+  const name = t.counterparty || (out ? 'Money out' : 'Money in');
+
   return (
-    <article className="card pad stack" aria-label={`${t.counterparty ?? 'Transaction'} ${pkr(t.amount)}`}>
-      <div className="row">
+    <article className={`card review-card${open ? ' open' : ''}`} aria-label={`${t.counterparty ?? 'Transaction'} ${pkr(t.amount)}`}>
+      <div className="rc-head" onClick={(e) => { if (!(e.target as HTMLElement).closest('.rc-apply')) setOpen((o) => !o); }}>
         <Avatar name={t.counterparty || (out ? 'Out' : 'In')} />
         <div className="grow">
-          <b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || (out ? 'Money out' : 'Money in')}</b>
-          <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)}</div>
+          <button type="button" className="rc-toggle ellipsis" aria-expanded={open} aria-controls={bodyId}
+            onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>{name}</button>
+          {open ? (
+            <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)}</div>
+          ) : (
+            <div className="small muted rc-pick">
+              <span className="nowrap">{dayLabel(t.occurred_at)}</span>
+              {summary && !applyBlocked ? (
+                <span className={`rc-chip${following ? ' sug' : ''}`} title={following ? sug!.explanation : undefined}>
+                  {following && <Sparkles size={12} aria-label="Tally’s suggestion" />}
+                  {chosen && needsPot && <span className="swatch" style={{ background: potColor(chosen, pots) }} />}
+                  <span className="ellipsis">{summary}</span>
+                </span>
+              ) : <span className="ellipsis">Needs sorting</span>}
+            </div>
+          )}
         </div>
-        <div className={`amt${out ? '' : ' in'}`} style={{ fontSize: 18 }}>{pkr(t.amount, { sign: out ? '-' : '+' })}</div>
+        <div className="rc-side">
+          <div className={`amt${out ? '' : ' in'}`}>{pkr(t.amount, { sign: out ? '-' : '+' })}</div>
+          {!open && (applyBlocked ? (
+            <span className="rc-more" aria-hidden><ChevronDown size={16} /> Sort</span>
+          ) : (
+            <button type="button" className="btn sm primary rc-apply" disabled={busy} onClick={() => save(false)}
+              aria-label={`Apply once: ${summary ?? ''}`}>
+              <Check size={15} /> Apply
+            </button>
+          ))}
+          {open && <ChevronDown size={18} className="rc-caret" aria-hidden />}
+        </div>
       </div>
+      {open && <div className="rc-body stack" id={bodyId}>
       {t.fee && Number(t.fee) > 0 && <div className="small muted">Includes a bank fee of {pkr(t.fee)}</div>}
       {t.category && <div className="small muted">Bank says: {t.category}</div>}
       {sug && (
@@ -182,15 +228,14 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           <div className="small muted" style={{ marginBottom: 6 }}>{out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
           <div className="chips">
             {choices.map((p) => (
-              <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}`} disabled={short(p)}
-                title={short(p) ? `${potLabel(p)} has ${pkr(p.balance)}` : undefined} onClick={() => setPot(p.id)}
-                style={short(p) ? { opacity: 0.45 } : undefined}>
+              <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}${short(p) ? ' short' : ''}`} disabled={short(p)}
+                title={short(p) ? `${potLabel(p)} has ${pkr(p.balance)}` : undefined} onClick={() => setPot(p.id)}>
                 <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
-                {short(p) && <span className="tiny" style={{ marginLeft: 4 }}>{pkr(p.balance)}</span>}
+                {short(p) && <span className="chip-note">has {pkr(p.balance)}</span>}
               </button>
             ))}
           </div>
-          {anyShort && <div className="tiny muted" style={{ marginTop: 6 }}>Greyed out: not enough in the pot<InfoTip>Move money into one first, or split the payment across pots.</InfoTip></div>}
+          {anyShort && <div className="tiny muted" style={{ marginTop: 6 }}>Dashed pots don’t have enough in them<InfoTip>Move money into one first, or split the payment across pots.</InfoTip></div>}
           {!out && !isLoan && unalloc && (
             <div style={{ marginTop: 10 }}>
               <div className="chips">
@@ -208,7 +253,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
 
       <ErrorNote error={error} />
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn primary grow" disabled={busy || (needsPot && pot === null) || (isLoan && !loanReady(loan)) || (isTransfer && otherAcct === null)} onClick={() => save(false)}>
+        <button className="btn primary grow" disabled={applyBlocked} onClick={() => save(false)}>
           <Check size={17} /> {isTransfer ? (otherAcct === null ? 'Choose the other account' : 'Record transfer') : isLoan && !loanReady(loan) ? 'Add the loan details' : needsPot && pot === null ? 'Choose a pot' : isLoan ? 'Record loan' : 'Apply once'}
         </button>
         {canRule && (
@@ -236,6 +281,7 @@ function ReviewCard({ t, pots, accounts, sug }: { t: Transaction; pots: Pot[]; a
           <Trash2 size={14} /> Discard
         </button>
       </div>
+      </div>}
       {splitting && <SplitSheet t={t} pots={pots} onClose={() => setSplitting(false)} />}
     </article>
   );
@@ -320,7 +366,7 @@ export default function Review() {
 
           {(transfers.data ?? []).map((t) => <TransferPotsCard key={t.transaction_id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
 
-          {list.map((t) => <ReviewCard key={`${t.id}-${sugs.data ? 's' : 'n'}`} t={t} pots={pots.data!} accounts={accounts.data!} sug={sugs.data?.find((x) => x.transaction_id === t.id)} />)}
+          {list.map((t, i) => <ReviewCard key={t.id} t={t} pots={pots.data!} accounts={accounts.data!} startOpen={i === 0} sug={sugs.data?.find((x) => x.transaction_id === t.id)} />)}
 
           {total === 0 && (
             <div className="empty">
