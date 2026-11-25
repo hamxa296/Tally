@@ -150,7 +150,10 @@ export default function Home() {
             <section className="card pad" data-tour="home-balance">
               <p className="muted small" style={{ margin: 0 }}>Free to spend</p>
               <div className="big" style={{ fontSize: 34 }}>{pkr(s.data!.available)}</div>
-              <p className="muted small" style={{ margin: '2px 0 10px' }}>of {pkr(s.data!.combined_balance)}{toPaisa(s.data!.reserved) > 0 ? ` · ${pkr(s.data!.reserved)} protected` : ''}</p>
+              {/* Only worth a line when something is held back; otherwise it repeats the number above. */}
+              {toPaisa(s.data!.reserved) > 0
+                ? <p className="muted small" style={{ margin: '2px 0 10px' }}>of {pkr(s.data!.combined_balance)} · {pkr(s.data!.reserved)} protected</p>
+                : <div style={{ height: 10 }} />}
               {toPaisa(s.data!.unsorted_out ?? '0') > 0 && (
                 // Unsorted payments are already taken off the figure above; say how much, and where to sort them.
                 <Link to="/review" className="unsorted-note small">

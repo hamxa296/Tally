@@ -469,7 +469,7 @@ export default function Loans() {
 
   return (
     <div className="page">
-      <PageHead back="/more" eyebrow="Who owes who" title="Loans"
+      <PageHead eyebrow="Who owes who" title="Loans"
         actions={<button className="btn primary" onClick={() => setSheet('new')}><Plus size={17} /> New loan</button>} />
       {toReview.length > 0 && (
         <section className="card" aria-label="To review">
