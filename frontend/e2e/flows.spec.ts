@@ -407,7 +407,7 @@ test('a new user is shown around every part of the app and can replay the tour (
   await tour.getByRole('button', { name: 'Show me around' }).click();
   const seen = ['Welcome to Tally'];
   for (let n = 0; n < 40; n++) {
-    seen.push(await tour.getByRole('heading').innerText());
+    seen.push(await tour.getByRole('heading').textContent() ?? '');
     await expect(tour.locator('.tour-card')).toBeInViewport({ ratio: 1 });
     const next = tour.getByRole('button', { name: 'Next' });
     if (!(await next.count())) break;

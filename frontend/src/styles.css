@@ -1049,3 +1049,13 @@ h2, .sheet-head h2 { font-family: var(--display); font-weight: 400; text-transfo
 .route { animation: botb-fade-up .5s var(--ease-out-expo) backwards; }
 @keyframes botb-fade-up { from { opacity: 0; transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { .route { animation: none; } }
+
+/* ===== No offset shadows (hamza: keep the poster look, drop the retro offsets) ===== */
+:root, [data-theme="dark"] { --hard-sm: none; --hard: none; --hard-lg: none; }
+h1, [data-theme="dark"] h1, .bc-amount, .ro-amount { text-shadow: none; }
+.btn:active:not(:disabled), .bell:active, .round-btn:active, .back:active,
+.home-actions button:active .ha-icon, .fab-sm:active { transform: scale(.96) !important; box-shadow: none !important; }
+.nudge:active { transform: scale(.98); box-shadow: none !important; }
+.ro-pot.on, [data-theme="dark"] .ro-pot.on { transform: none; }
+.btn.sm, [data-theme="dark"] .balance-card, .tabbar.dragging .tab-lens::before { box-shadow: none; }
+.input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 30%, transparent); }

@@ -45,7 +45,7 @@ function useUnread(initial: number | undefined) {
       const q = new URLSearchParams(loc.search);
       q.delete('n');
       nav({ pathname: loc.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true });
-    }
+    } else void load(); // fresh count on every page, so the bell never shows a stale cached number
     const t = window.setInterval(load, 60_000);
     const vis = () => { if (document.visibilityState === 'visible') void load(); };
     document.addEventListener('visibilitychange', vis);
