@@ -747,7 +747,7 @@ class PairIn(BaseModel):
 
 class ChatTurn(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
-    content: str = Field(max_length=600)
+    content: str = Field(max_length=1000)
 
 
 class AssistantIn(BaseModel):
@@ -911,3 +911,40 @@ class HomeOut(BaseModel):
     loans: dict
     assistant: dict
     week: dict
+
+
+class DescribeIn(BaseModel):
+    """Review: the user describes one payment in their own words (REQ-AI-07 for Review)."""
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=500)]
+    history: list[ChatTurn] = Field(default_factory=list, max_length=8)
+    default_pot_id: int | None = None   # the pot picked on the card, used when the words name none
+
+
+class PlanPartIO(BaseModel):
+    kind: str = Field(pattern="^(spend|income|lent|borrowed|repayment|transfer|other)$")
+    amount: str = Field(max_length=20)
+    pot_id: int | None = None
+    label_id: int | None = None
+    person: str | None = Field(default=None, max_length=120)
+    loan_id: int | None = None
+    claim: bool = False
+    to_account_id: int | None = None
+    text: str = Field(default="", max_length=300)
+
+
+class PlanOut(BaseModel):
+    transaction_id: int
+    parts: list[PlanPartIO]
+    reply: str | None = None
+    missing: list[str] = Field(default_factory=list)
+    heard: str | None = None
+
+
+class PlanApplyIn(BaseModel):
+    parts: list[PlanPartIO] = Field(min_length=1, max_length=12)
+    pot_id: int | None = None   # fills any part the plan left without a pot
+    operation_id: str | None = Field(default=None, max_length=64)
+
+
+class PlanApplied(BaseModel):
+    done: str

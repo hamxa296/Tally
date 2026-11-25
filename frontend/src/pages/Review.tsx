@@ -15,6 +15,7 @@ import { TransferPotsCard } from '../components/TransferPots';
 import { MissingSideCard, OtherAccountField } from '../components/TransferSide';
 import { LoanFields, loanChoiceFrom, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { SplitSheet } from '../components/Split';
+import { DescribePayment } from '../components/DescribePayment';
 
 const SUSPECT_HIDE = 'tally.notTransfer';
 
@@ -67,7 +68,7 @@ export function acctName(accounts: Account[] | undefined, id: number) {
 const sugKey = (s?: Suggestion) => (s ? `${s.intent}|${s.pot_id}|${s.loan_action}|${s.loan_id}|${s.person_id}` : '');
 
 /** The one payment being sorted right now: who, how much, what it was and which pot paid. */
-function ReviewCard({ t, pots, accounts, sug, onSkip }: { t: Transaction; pots: Pot[]; accounts: Account[]; sug?: Suggestion; onSkip?: () => void }) {
+function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; pots: Pot[]; accounts: Account[]; sug?: Suggestion; onSkip?: () => void; ai?: boolean }) {
   const toast = useToast();
   const out = t.direction === 'debit';
   const [intent, setIntentRaw] = useState<Intent>(sug?.intent ?? (out ? 'purchase' : 'income'));
@@ -185,8 +186,10 @@ function ReviewCard({ t, pots, accounts, sug, onSkip }: { t: Transaction; pots: 
         </div>
       )}
 
+      {ai && <DescribePayment t={t} pot={needsPot ? pot : null} />}
+
       <div className="stack" style={{ gap: 10 }}>
-        <div className="ro-q">What was it?</div>
+        <div className="ro-q">{ai ? 'Or sort it yourself: what was it?' : 'What was it?'}</div>
         <div className="ro-intents" role="group" aria-label="What was it?">
           {(out ? OUT_INTENTS : IN_INTENTS).filter((i) => i !== 'reversal' || t.related_txn_id != null).map((i) => (
             <button key={i} type="button" aria-pressed={intent === i} className={intent === i ? 'on' : ''} onClick={() => setIntent(i)}>
@@ -358,7 +361,7 @@ export default function Review() {
           {(transfers.data ?? []).map((t) => <TransferPotsCard key={t.transaction_id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
 
           {current && (
-            <ReviewCard key={current.id} t={current} pots={pots.data!} accounts={accounts.data!}
+            <ReviewCard key={current.id} t={current} pots={pots.data!} accounts={accounts.data!} ai={!!user?.llm_opt_in}
               sug={sugs.data?.find((x) => x.transaction_id === current.id)}
               onSkip={queue.length > 1 ? () => setSkipped((k) => [...k.filter((x) => x !== current.id), current.id]) : undefined} />
           )}

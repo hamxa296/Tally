@@ -688,6 +688,20 @@ button.item:active, a.item:active, a.card:active, button.card:active, .note:acti
 .ro-sug.on { color: var(--ink); padding: 12px 14px; border-radius: 16px; background: var(--psoft); }
 .ro-sug.on svg { color: var(--primary); }
 .ro-q { font-size: 15px; color: var(--muted); }
+/* Review: describe the payment in your own words */
+.describe { display: flex; flex-direction: column; gap: 8px; }
+.describe-bar { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 4px 6px 4px 14px; border-radius: 25px;
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.describe-bar:focus-within { box-shadow: inset 0 0 0 1.5px var(--cta); }
+.describe-bar input { min-width: 0; height: 40px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; }
+.describe-bar input::placeholder { color: var(--muted); }
+.describe-bar .icon-btn { width: 40px; height: 40px; border: 0; background: transparent; color: var(--ink); }
+.describe-bar .icon-btn.primary { background: var(--cta); color: var(--bg); }
+.describe-icon { flex: none; color: var(--primary); }
+.describe-hint { padding-left: 16px; }
+.describe.plan { padding: 14px 16px; border-radius: 18px; background: var(--psoft); gap: 10px; }
+.describe-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.describe-parts { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .ro-intents { display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
   overflow-x: auto; scrollbar-width: none; }
 .ro-intents::-webkit-scrollbar { display: none; }

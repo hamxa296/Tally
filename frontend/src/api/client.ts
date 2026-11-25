@@ -1,4 +1,4 @@
-import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft,
+import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft, PaymentPlan, PlanPart,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, SpottedBill, Repeat, LoanKind, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
@@ -146,6 +146,16 @@ export const api = {
   askVoice: (audio: Blob, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; heard: string | null }>(
     'POST', '/assistant/voice', audio, audio.type || 'audio/webm',
     history.length ? { 'X-Ask-History': b64url(JSON.stringify(history)) } : undefined),
+  // Review: describe one payment in your own words; Tally plans pot, label, split and loans for one-tap confirm.
+  describePayment: (id: number, text: string, history: ChatTurn[] = [], default_pot_id: number | null = null) =>
+    request<PaymentPlan>('POST', `/assistant/describe/${id}`, { text, history, default_pot_id }),
+  describeVoice: (id: number, audio: Blob, history: ChatTurn[] = [], default_pot_id: number | null = null) => request<PaymentPlan>(
+    'POST', `/assistant/describe/${id}/voice`, audio, audio.type || 'audio/webm', {
+      ...(history.length ? { 'X-Ask-History': b64url(JSON.stringify(history)) } : {}),
+      ...(default_pot_id ? { 'X-Default-Pot': String(default_pot_id) } : {}),
+    }),
+  applyPlan: (id: number, parts: PlanPart[], pot_id: number | null, operation_id: string) =>
+    request<{ done: string }>('POST', `/assistant/describe/${id}/apply`, { parts, pot_id, operation_id }),
   applyDrafts: (drafts: Draft[], operation_id: string) => request<{ done: string[]; failed: string[] }>('POST', '/assistant/apply', { drafts, operation_id }),
   notifications: () => request<{ unread: number; items: AppNotification[] }>('GET', '/notifications'),
   unread: () => request<{ unread: number }>('GET', '/notifications/unread'),

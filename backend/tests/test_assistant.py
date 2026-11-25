@@ -73,7 +73,7 @@ def test_invented_or_malformed_calls_are_dropped(ws):
     assert len(p.drafts) == 1 and p.drafts[0].amount is None and "amount" in p.drafts[0].missing
 
 
-def test_prompt_carries_names_only(ws):
+def test_prompt_carries_totals_but_no_account_numbers(ws):
     client, h, a, *_ = ws
     seen = {}
     def spy(messages):
@@ -82,7 +82,9 @@ def test_prompt_carries_names_only(ws):
     client.patch(f"/accounts/{a['id']}", json={"identifier": "4321"}, headers=h)
     assistant.parse(_db(client), Settings(), _uid(client, h), "hi", call=spy)
     assert "Meezan" in seen["sys"] and "Everyday" in seen["sys"]
-    assert "4321" not in seen["sys"] and "20000" not in seen["sys"] and "20,000" not in seen["sys"]
+    assert "4321" not in seen["sys"]                       # never account numbers
+    assert "Savings PKR 20,000 (protected)" in seen["sys"]  # but totals, so it can answer in its own words
+    assert "Free to spend" in seen["sys"] and "This month so far" in seen["sys"]
 
 
 def test_afford_is_answered_without_a_second_call(ws):
@@ -143,7 +145,7 @@ def test_endpoint_needs_opt_in_and_a_key(client):
 
 def test_falls_back_to_the_second_model(monkeypatch):
     tried = []
-    def call(settings, model, messages, timeout):
+    def call(settings, model, messages, timeout, json_mode=True):
         tried.append(model)
         if model == "first":
             raise urllib.error.HTTPError("u", 429, "busy", {}, None)
@@ -279,7 +281,7 @@ def test_fenced_json_and_unknown_types_are_handled(ws):
     assert [d.kind for d in p.drafts] == ["move"] and p.reply == "Two things."
     broken = lambda m: {"choices": [{"message": {"content": "{not json"}}]}
     p = assistant.parse(_db(client), Settings(), _uid(client, h), "x", call=broken)
-    assert p.drafts == [] and p.reply.startswith("I couldn't")  # half-written JSON is never shown
+    assert p.drafts == [] and p.reply.startswith("I didn't catch")  # half-written JSON is never shown
 
 
 def test_questions_are_answered_from_the_ledger_not_the_model(ws):
@@ -322,7 +324,7 @@ def test_history_reaches_the_model_and_is_trimmed(ws):
     assistant.parse(_db(client), Settings(), _uid(client, h), "actually from meezan", call=spy, history=hist)
     roles = [m["role"] for m in seen["m"]]
     assert roles[0] == "system" and roles.count("system") == 1 and roles[-1] == "user"
-    assert len(seen["m"]) <= 10 and all(len(m["content"]) <= 600 for m in seen["m"][1:])
+    assert len(seen["m"]) <= 10 and all(len(m["content"]) <= 1000 for m in seen["m"][1:])
 
 
 def test_parse_endpoint_accepts_history(ws, monkeypatch):
@@ -348,3 +350,39 @@ def test_the_request_asks_for_json_with_room_to_think(monkeypatch):
     b = sent["body"]
     assert b["model"] == "openai/gpt-oss-120b" and b["response_format"] == {"type": "json_object"}
     assert "tools" not in b and b["max_completion_tokens"] >= 1000 and b["reasoning_effort"] == "low"
+
+
+def test_a_looked_up_answer_is_written_up_by_a_second_call(ws):
+    client, h, *_ = ws
+    seen = []
+    def model(messages):
+        seen.append(messages)
+        if len(seen) == 1:
+            return {"choices": [{"message": {"content": json.dumps(
+                {"reply": "", "actions": [{"type": "ask", "question": "spent", "period": "last_month"}]})}}]}
+        return {"choices": [{"message": {"content": "You spent nothing last month, nice."}}]}
+    p = assistant.parse(_db(client), Settings(), _uid(client, h), "what did i spend last month", call=model)
+    assert p.reply == "You spent nothing last month, nice."
+    facts = seen[1][-1]["content"]
+    assert seen[1][-1]["role"] == "system" and "You spent PKR 0" in facts  # the facts came from the ledger
+
+
+def test_the_model_answers_from_the_snapshot_in_one_call(ws):
+    client, h, *_ = ws
+    n = []
+    def model(messages):
+        n.append(1)
+        return {"choices": [{"message": {"content": json.dumps({"reply": "Everyday has PKR 15,000.50 left.", "actions": []})}}]}
+    p = assistant.parse(_db(client), Settings(), _uid(client, h), "how much in everyday", call=model)
+    assert p.reply == "Everyday has PKR 15,000.50 left." and len(n) == 1
+
+
+def test_afford_says_what_protected_money_would_cover(ws):
+    client, h, *_ = ws
+    db, uid = _db(client), _uid(client, h)
+    ask = lambda amt: assistant.parse(db, Settings(), uid, "x", call=fake(("check_afford", {"amount": amt}))).reply
+    free = assistant.parse(db, Settings(), uid, "x", call=js("", {"type": "ask", "question": "free"})).reply
+    assert free.startswith("PKR ")
+    r = ask(30000)          # more than free money, less than free + Savings (20,000, protected)
+    assert r.startswith("Only by using protected money") and "Savings (PKR 20,000)" in r
+    assert ask(5_000_000_000).startswith("No. Even with protected pots")

@@ -1033,3 +1033,23 @@ test('from the second interviews: split with friends, claims, label limits, repe
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   expect((await apiAs(page, 'GET', '/auth/me')).sort_mode).toBe('unsure');
 });
+
+test('in Review, saying what a payment was sorts it, split and loan included, in one tap', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
+  test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
+  const accounts = await apiAs(page, 'GET', '/accounts');
+  await apiAs(page, 'POST', '/transactions', { account_id: accounts[0].id, amount: '2000', direction: 'debit',
+    occurred_at: new Date().toISOString(), counterparty: 'Cheezious' });
+  await page.goto('/review');
+  await page.getByLabel('Tell Tally what this payment was').fill('lunch with ali, split 50/50, he owes me, food');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const plan = page.getByRole('region', { name: "Tally's plan for this payment" });
+  await expect(plan.getByText(/PKR 1,000 spending from Mess · Food/)).toBeVisible();
+  await expect(plan.getByText(/PKR 1,000 lent to Ali/)).toBeVisible();
+  await plan.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText(/Split into/)).toBeVisible();
+  await page.goto('/loans');
+  await expect(page.getByText('Ali').first()).toBeVisible();
+});

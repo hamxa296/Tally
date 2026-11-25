@@ -11,7 +11,7 @@ const SUGGESTIONS = ['chai 120 from NayaPay, Mess', 'How did I spend my money la
 const MAX_SECONDS = 30;
 
 /** Record a short voice note with the browser's MediaRecorder (webm/opus on Android and desktop, mp4 on iPhone). */
-function useRecorder(onDone: (b: Blob) => void) {
+export function useRecorder(onDone: (b: Blob) => void) {
   const rec = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const [secs, setSecs] = useState<number | null>(null);
