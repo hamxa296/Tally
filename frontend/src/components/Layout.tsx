@@ -6,6 +6,7 @@ import { useHome } from '../lib/home';
 import { useSession } from '../lib/session';
 import { Avatar, Skeleton } from './ui';
 import Tour from './Tour';
+import TabBar, { type Tab } from './TabBar';
 
 const SIDE = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -20,7 +21,7 @@ const SIDE = [
   { to: '/more', label: 'More', icon: MoreHorizontal },
 ];
 
-const TABS = [
+const TABS: Tab[] = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/review', label: 'Review', icon: Inbox, badge: true },
   { to: '/pots', label: 'Pots', icon: Layers },
@@ -127,15 +128,7 @@ export default function Layout() {
           <Suspense fallback={<div className="page"><Skeleton h={90} n={3} /></div>}><Outlet /></Suspense>
         </div>
       </main>
-      <nav className={compact ? 'tabbar compact' : 'tabbar'} aria-label="Main">
-        {TABS.map(({ to, label, icon: I, end, badge }) => (
-          <NavLink key={to} to={to} end={end}>
-            <I size={21} />
-            <span className="tab-label">{label}</span>
-            {badge && count > 0 && <span className="dot">{count}</span>}
-          </NavLink>
-        ))}
-      </nav>
+      <TabBar tabs={TABS} compact={compact} count={count} />
       <Tour />
     </div>
   );

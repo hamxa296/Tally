@@ -125,11 +125,27 @@ main.content { padding: 20px 16px calc(var(--tabbar) + env(safe-area-inset-botto
   transition: color .2s, transform .18s var(--spring);
 }
 .tabbar a:active { transform: scale(.9); }
-.tabbar a.active { color: var(--primary); font-weight: 600; }
-/* The soft lens behind the current tab. */
-.tabbar a.active::before {
-  content: ''; position: absolute; inset: 6px 5px; border-radius: 24px; z-index: -1;
-  background: color-mix(in srgb, var(--primary) 13%, transparent); animation: lens .34s var(--spring) backwards;
+.tabbar a.active, .tabbar a.lensed { color: var(--primary); font-weight: 600; }
+.tabbar.dragging a.active:not(.lensed) { color: var(--muted); font-weight: 400; }
+.tabbar a { z-index: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tabbar, .tabbar a { touch-action: none; }
+.tabbar.dragging a:active { transform: none; }
+/* The soft glass lens behind the current tab. It is one element that slides between tabs,
+   and follows your finger when you drag across the bar (see TabBar.tsx). */
+.tab-lens {
+  position: absolute; z-index: 0; left: 4px; top: 6px; bottom: 6px; width: calc((100% - 8px) / 6);
+  pointer-events: none; transition: transform .42s var(--spring), opacity .2s, top .38s var(--spring), bottom .38s var(--spring);
+}
+.tab-lens::before {
+  content: ''; position: absolute; inset: 0 5px; border-radius: 24px;
+  background: color-mix(in srgb, var(--primary) 13%, transparent);
+  transition: transform .3s var(--spring), background .2s, box-shadow .2s, inset .38s var(--spring);
+}
+.tabbar.dragging .tab-lens { transition: opacity .2s; }
+.tabbar.dragging .tab-lens::before {
+  transform: scale(1.12, 1.18);
+  background: color-mix(in srgb, var(--primary) 18%, color-mix(in srgb, var(--surface) 40%, transparent));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .18), inset 0 1px 0 var(--glass-edge), 0 0 0 .5px color-mix(in srgb, var(--primary) 35%, transparent);
 }
 .tabbar svg { transition: transform .38s var(--spring); }
 .tab-label { line-height: 1.2; transition: opacity .2s, transform .38s var(--spring); }
@@ -142,8 +158,8 @@ main.content { padding: 20px 16px calc(var(--tabbar) + env(safe-area-inset-botto
 .tabbar.compact svg { transform: translateY(7px) scale(.86); }
 .tabbar.compact .tab-label { opacity: 0; transform: translateY(6px); }
 .tabbar.compact .dot { transform: translateY(1px) scale(.85); }
-.tabbar.compact a.active::before { inset: 4px 3px; }
-@keyframes lens { from { opacity: 0; transform: scale(.7); } }
+.tabbar.compact .tab-lens { top: 4px; bottom: 4px; }
+.tabbar.compact .tab-lens::before { inset: 0 3px; }
 
 /* Tablets held upright keep the phone layout, but in a readable column instead of edge to edge. */
 @media (min-width: 640px) and (max-width: 959.98px) {
@@ -565,8 +581,8 @@ button.item:active, a.item:active, a.card:active, button.card:active, .note:acti
 @keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .route, .sheet, .overlay, .tabbar a.active::before { animation: none; }
-  .tabbar, .tabbar *, .btn, .icon-btn, .seg button, .bell, button.item, a.item, a.card, button.card, .note { transition: none; }
+  .route, .sheet, .overlay { animation: none; }
+  .tabbar, .tabbar *, .tabbar *::before, .btn, .icon-btn, .seg button, .bell, button.item, a.item, a.card, button.card, .note { transition: none; }
   .btn:active:not(:disabled), .icon-btn:active, .bell:active, .seg button:active, .tabbar a:active,
   button.item:active, a.item:active, a.card:active, button.card:active, .note:active { transform: none; }
 }
