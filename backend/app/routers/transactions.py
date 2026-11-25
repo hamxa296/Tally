@@ -16,7 +16,7 @@ from app.schemas import (
     AssignIn, SplitIn, SplitPartOut, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
-from app.services import autosort, counterparties, imports, ingest, labels, ledger, loans, notify, rules, splits, suggest
+from app.services import counterparties, imports, ingest, labels, ledger, loans, notify, rules, splits, suggest
 
 router = APIRouter(tags=["transactions"])
 LOCAL_TZ = ZoneInfo("Asia/Karachi")
@@ -51,7 +51,8 @@ def txn_out(t: Transaction, parts: list[SplitPartOut] | None = None) -> Transact
 @router.get("/transactions", response_model=list[TransactionOut])
 def list_transactions(status_: TxnStatus | None = Query(None, alias="status"), limit: int = Query(100, le=500),
                       offset: int = 0, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    autosort.apply_due(db, user)  # no background worker: unanswered suggestions are applied when the list is read
+    # Read-only: unanswered suggestions are applied by the scheduler's /internal/poll-inbox run (every minute)
+    # and, in "unsure" mode, as each alert arrives, so listing never writes to the ledger.
     q = select(Transaction).where(Transaction.user_id == user.id, Transaction.parent_id.is_(None))
     if status_:
         q = q.where(Transaction.status == status_)

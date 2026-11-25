@@ -132,7 +132,7 @@ TALLY_DATABASE_URL="<direct connection string>" alembic upgrade head
 
 ### 5.3b Frontend on Vercel
 1. Create a **second** Vercel project from the same repo and set **Root Directory** to `frontend`. Vercel detects Vite.
-2. Add `VITE_API_URL` = the backend URL from 5.3, for example `https://tally-api-xi.vercel.app`.
+2. Point `frontend/vercel.json`'s `/api/:path*` rewrite at the backend URL from 5.3 (it ships as `https://tally-api-xi.vercel.app`), and leave `VITE_API_URL` unset (or set it to `/api`). The app then calls the API on its own domain, so the browser skips the CORS preflight it would otherwise send before every request. Setting `VITE_API_URL` to the backend URL still works, without that saving.
 3. Deploy, then set the backend's `TALLY_FRONTEND_ORIGIN` to this frontend URL and redeploy the backend. The API refuses requests from any other site (CORS).
 
 ### 5.4 Scheduler (cron-job.org)

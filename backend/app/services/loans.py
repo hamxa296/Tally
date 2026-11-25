@@ -90,8 +90,12 @@ def _check_pot(db: Session, user_id: int, pot_id: int | None) -> int | None:
 
 
 def list_registered(db: Session, user_id: int) -> list[LoanView]:
-    loans = db.scalars(select(Loan).where(Loan.user_id == user_id).order_by(Loan.started_at.desc(), Loan.id.desc()))
-    views = [_view(db, x) for x in loans]
+    """Every loan with what is paid on it, in three queries however many loans there are."""
+    from sqlalchemy.orm import selectinload
+    loans = list(db.scalars(select(Loan).where(Loan.user_id == user_id).options(selectinload(Loan.payments))
+                            .order_by(Loan.started_at.desc(), Loan.id.desc())))
+    names = {p.id: p.name for p in db.scalars(select(Pot).where(Pot.user_id == user_id))} if loans else {}
+    views = [LoanView(x, sum(p.amount for p in x.payments), names.get(x.pot_id)) for x in loans]
     return sorted(views, key=lambda v: v.settled)  # open loans first, newest first within each group
 
 
@@ -255,10 +259,11 @@ def delete_payment(db: Session, user_id: int, loan_id: int, payment_id: int) -> 
     return _view(db, loan)
 
 
-def owed_by_pot(db: Session, user_id: int) -> dict[int, int]:
-    """Per pot: how much of it you still owe on borrowed loans kept there (REQ-LON-07)."""
+def owed_by_pot(db: Session, user_id: int, views: list[LoanView] | None = None) -> dict[int, int]:
+    """Per pot: how much of it you still owe on borrowed loans kept there (REQ-LON-07).
+    Pass `views` from list_registered when you already have them."""
     out: dict[int, int] = {}
-    for v in list_registered(db, user_id):
+    for v in list_registered(db, user_id) if views is None else views:
         if v.loan.direction == LoanDirection.borrowed and v.loan.pot_id and v.outstanding > 0:
             out[v.loan.pot_id] = out.get(v.loan.pot_id, 0) + v.outstanding
     return out

@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Lock, Plus } from 'lucide-react';
 import { api } from '../api/client';
-import type { Account, Pot, Transaction } from '../api/types';
+import type { Account, Pot } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
-import { monthKey, thisMonth } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
 import { MovesBanner } from '../components/Moves';
 import { potColor, potLabel } from '../lib/pots';
@@ -12,18 +11,6 @@ import { HomeAccountField, MoveMoneySheet, NewPotSheet } from '../components/for
 import { LimitBar, LimitSheet } from './Plan';
 
 
-export function spentThisMonth(txns: Transaction[] | undefined) {
-  const now = thisMonth();
-  const m = new Map<number, { out: number; inn: number; n: number }>();
-  for (const t of txns ?? []) {
-    if (t.pot_id == null || monthKey(t.occurred_at) !== now) continue;
-    const e = m.get(t.pot_id) ?? { out: 0, inn: 0, n: 0 };
-    if (t.direction === 'debit') e.out += toPaisa(t.amount); else e.inn += toPaisa(t.amount);
-    e.n += 1;
-    m.set(t.pot_id, e);
-  }
-  return m;
-}
 const fromPaisa = (p: number) => (p / 100).toFixed(2);
 
 function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
@@ -84,11 +71,9 @@ export function groupPots(pots: Pot[], accounts: Account[]): PotGroup[] {
 export default function Pots() {
   const pots = useLoad(api.pots);
   const s = useLoad(api.summary);
-  const txns = useLoad(() => api.transactions('assigned', 500));
   const limits = useLoad(api.limits);
   const [sheet, setSheet] = useState<null | 'new' | { new: number | null } | { move: number } | { edit: Pot }>(null);
-  const spent = useMemo(() => spentThisMonth(txns.data), [txns.data]);
-  const pendingTx = useLoad(() => api.transactions('pending', 500));
+  const pendingTx = useLoad(() => api.transactions('pending', 1));   // only whether there is any
   const visible = (pots.data ?? []).filter((p) => !p.archived && (p.kind !== 'pending' || (pendingTx.data?.length ?? 0) > 0));
   const user = visible.filter((p) => p.kind === 'user');
   const unalloc = visible.find((p) => p.kind === 'unallocated');
@@ -97,22 +82,22 @@ export default function Pots() {
   const groups = useMemo(() => groupPots(visible, accounts.data ?? []), [visible, accounts.data]);
 
   const card = (p: Pot) => {
-    const e = spent.get(p.id);
+    const out = toPaisa(p.spent_month ?? '0');   // totalled by the server
     const bal = toPaisa(p.balance);
     const owed = toPaisa(p.owed ?? '0');
-    const used = e && e.out + Math.max(bal, 0) > 0 ? Math.min(100, Math.round((e.out / (e.out + Math.max(bal, 0))) * 100)) : 0;
+    const used = out + Math.max(bal, 0) > 0 ? Math.min(100, Math.round((out / (out + Math.max(bal, 0))) * 100)) : 0;
     return (
       <button key={p.id} type="button" className="item pot-row" aria-label={`${p.name} options`} onClick={() => setSheet({ edit: p })}>
         <span className="pot-dot" style={{ background: potColor(p, pots.data), width: 28, height: 28 }} />
         <span className="grow" style={{ minWidth: 0 }}>
           <b>{potLabel(p)}</b> {p.protected && <Lock size={12} style={{ color: 'var(--accent)' }} />}
-          {(owed > 0 || e?.out) ? (
-            <div className="tiny muted">{owed > 0 ? `${pkr(p.owed)} owed` : `${pkr(fromPaisa(e!.out))} spent this month`}</div>
+          {(owed > 0 || out > 0) ? (
+            <div className="tiny muted">{owed > 0 ? `${pkr(p.owed)} owed` : `${pkr(p.spent_month ?? '0')} spent this month`}</div>
           ) : null}
           {(() => {
             const lim = limits.data?.find((l) => l.pot_id === p.id && l.period === 'month');
             if (lim) return <LimitBar l={lim} />;
-            return p.kind === 'user' && e?.out
+            return p.kind === 'user' && out > 0
               ? <div className="bar" style={{ marginTop: 4 }} role="img" aria-label={`${100 - used}% left`}><div style={{ width: `${100 - used}%`, background: potColor(p, pots.data) }} /></div>
               : null;
           })()}

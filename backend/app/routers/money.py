@@ -11,7 +11,7 @@ from app.schemas import (
     AccountIn, AccountOut, AccountPatch, EntryOut, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
     SpendPreviewOut, SummaryOut, TransferIn,
 )
-from app.services import budget, ledger, loans
+from app.services import budget, ledger, loans, reports
 from app.routers.budget import commitment_out, limit_out
 
 router = APIRouter(tags=["money"])
@@ -21,12 +21,15 @@ def _entry(e) -> EntryOut:
     return EntryOut(id=e.id, kind=e.kind.value, memo=e.memo, effective_at=e.effective_at)
 
 
-@router.get("/accounts", response_model=list[AccountOut])
-def list_accounts(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    b = ledger.balances(db, user.id)
-    rows = db.scalars(select(Account).where(Account.user_id == user.id).order_by(Account.id))
+def accounts_out(db: Session, user_id: int, b: ledger.Balances) -> list[AccountOut]:
+    rows = db.scalars(select(Account).where(Account.user_id == user_id).order_by(Account.id))
     return [AccountOut(id=a.id, name=a.name, kind=a.kind, identifier=a.identifier, institution=a.institution,
                        archived=a.archived, balance=to_pkr(b.accounts.get(a.id, 0))) for a in rows]
+
+
+@router.get("/accounts", response_model=list[AccountOut])
+def list_accounts(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return accounts_out(db, user.id, ledger.balances(db, user.id))
 
 
 @router.post("/accounts", response_model=AccountOut, status_code=201)
@@ -48,17 +51,23 @@ def update_account(account_id: int, body: AccountPatch, user: User = Depends(cur
                       archived=a.archived, balance=to_pkr(bal))
 
 
-def _pot_out(p: Pot, bal: int, owed: int = 0) -> PotOut:
+def _pot_out(p: Pot, bal: int, owed: int = 0, spent: int = 0) -> PotOut:
     return PotOut(id=p.id, name=p.name, kind=p.kind, protected=p.protected, archived=p.archived, balance=to_pkr(bal),
-                  account_id=p.account_id, owed=to_pkr(owed), free=to_pkr(bal - owed))
+                  account_id=p.account_id, owed=to_pkr(owed), free=to_pkr(bal - owed), spent_month=to_pkr(spent))
+
+
+def pots_out(db: Session, user_id: int, b: ledger.Balances, pots: list[Pot], owed: dict[int, int]) -> list[PotOut]:
+    spent = reports.spent_by_pot(db, user_id)
+    return [_pot_out(p, b.pots.get(p.id, 0), owed.get(p.id, 0), spent.get(p.id, 0)) for p in pots]
+
+
+def user_pots(db: Session, user_id: int) -> list[Pot]:
+    return list(db.scalars(select(Pot).where(Pot.user_id == user_id).order_by(Pot.id)))
 
 
 @router.get("/pots", response_model=list[PotOut])
 def list_pots(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    b = ledger.balances(db, user.id)
-    rows = db.scalars(select(Pot).where(Pot.user_id == user.id).order_by(Pot.id))
-    owed = loans.owed_by_pot(db, user.id)
-    return [_pot_out(p, b.pots.get(p.id, 0), owed.get(p.id, 0)) for p in rows]
+    return pots_out(db, user.id, ledger.balances(db, user.id), user_pots(db, user.id), loans.owed_by_pot(db, user.id))
 
 
 @router.post("/pots", response_model=PotOut, status_code=201)
@@ -78,19 +87,23 @@ def update_pot(pot_id: int, body: PotPatch, user: User = Depends(current_user), 
     extra = {"account_id": body.account_id} if "account_id" in body.model_fields_set else {}
     p = ledger.update_pot(db, user.id, pot_id, name=body.name, protected=body.protected, archived=body.archived,
                           **extra)
-    return _pot_out(p, ledger.balances(db, user.id).pots.get(p.id, 0), loans.owed_by_pot(db, user.id).get(p.id, 0))
+    return _pot_out(p, ledger.balances(db, user.id).pots.get(p.id, 0), loans.owed_by_pot(db, user.id).get(p.id, 0),
+                    reports.spent_by_pot(db, user.id).get(p.id, 0))
 
 
 @router.get("/summary", response_model=SummaryOut)
 def summary(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Combined, reserved and available funds for the dashboard (REQ-AFF-03)."""
-    b = ledger.balances(db, user.id)
-    pots = {p.id: p for p in db.scalars(select(Pot).where(Pot.user_id == user.id))}
+    return summary_out(db, user.id, ledger.balances(db, user.id), user_pots(db, user.id))
+
+
+def summary_out(db: Session, user_id: int, b: ledger.Balances, pot_rows: list[Pot]) -> SummaryOut:
+    pots = {p.id: p for p in pot_rows}
     reserved = sum(v for pid, v in b.pots.items() if pots[pid].protected)
     pending = sum(v for pid, v in b.pots.items() if pots[pid].kind == PotKind.pending)
     open_reviews = db.scalar(select(func.count()).select_from(ReviewItem).where(
-        ReviewItem.user_id == user.id, ReviewItem.resolved.is_(False)))
-    unsorted = ledger.unsorted_spending(db, user.id)
+        ReviewItem.user_id == user_id, ReviewItem.resolved.is_(False)))
+    unsorted = ledger.unsorted_spending(db, user_id)
     return SummaryOut(combined_balance=to_pkr(b.total_accounts), reserved=to_pkr(reserved),
                       available=to_pkr(b.total_pots - reserved - pending - unsorted), pending=to_pkr(pending),
                       unsorted_out=to_pkr(unsorted), review_items=open_reviews)

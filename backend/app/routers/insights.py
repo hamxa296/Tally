@@ -103,16 +103,20 @@ def home(user: User = Depends(current_user), db: Session = Depends(get_db), sett
     """Home and the menu in one request, so opening the app is one round trip, not fifteen (NFR-PRF-04)."""
     from app.routers.auth import _user_out
     from app.routers.budget import commitment_out, limit_out
-    from app.routers.money import list_accounts, list_pots, summary
+    from app.routers.money import accounts_out, pots_out, summary_out, user_pots
     labs = labels.listing(db, user.id)
     fwd = db.scalar(select(Forwarding.status).where(Forwarding.user_id == user.id))
+    # Balances, pots and loans are read once here and shared by the summary, accounts and pots below.
+    b = ledger.balances(db, user.id)
+    pot_rows = user_pots(db, user.id)
     views = loans.list_registered(db, user.id)
     owe = sum(max(v.outstanding, 0) for v in views if v.loan.direction == LoanDirection.borrowed)
     owed = sum(max(v.outstanding, 0) for v in views if v.loan.direction == LoanDirection.lent)
     week = reports.build(db, user.id, "week")
     out = HomeOut(
-        user=_user_out(user), summary=summary(user=user, db=db), accounts=list_accounts(user=user, db=db),
-        pots=list_pots(user=user, db=db), labels=[_label(x) for x in labs], to_review=to_review(db, user.id),
+        user=_user_out(user), summary=summary_out(db, user.id, b, pot_rows), accounts=accounts_out(db, user.id, b),
+        pots=pots_out(db, user.id, b, pot_rows, loans.owed_by_pot(db, user.id, views)),
+        labels=[_label(x) for x in labs], to_review=to_review(db, user.id),
         unread=db.scalar(select(func.count()).select_from(Notification).where(
             Notification.user_id == user.id, Notification.read_at.is_(None))) or 0,
         forwarding_status=fwd.value if fwd is not None else "not_set_up",

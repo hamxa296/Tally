@@ -6,7 +6,7 @@ export type Institution = 'meezan' | 'nayapay' | 'askari' | 'hbl' | 'easypaisa' 
 
 export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'unsure' | 'auto' | 'off'; income_day: number | null; next_income_on?: string | null; digests: Period[] }
 export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string }
-export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string; account_id: number | null; owed: string; free: string }
+export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string; account_id: number | null; owed: string; free: string; spent_month?: string }
 export interface Summary { combined_balance: string; reserved: string; available: string; pending: string; unsorted_out?: string; review_items: number }
 export interface Transaction {
   id: number; account_id: number; amount: string; direction: Direction; occurred_at: string;
