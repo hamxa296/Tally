@@ -171,6 +171,20 @@ def build(db: Session, user_id: int, period: str, on: date | None = None) -> Rep
     return r
 
 
+def spent_by_pot(db: Session, user_id: int, on: date | None = None) -> dict[int, int]:
+    """Per pot: what was spent from it in the month holding `on`, counted as `build` counts it (sorted
+    purchases and other money out, split parts on their own). One summing query, so the Pots page does
+    not need to download the month's transactions to add them up."""
+    from sqlalchemy import func
+    start, end = bounds("month", on or today())
+    q = select(Transaction.pot_id, func.sum(Transaction.amount)).where(
+        Transaction.user_id == user_id, Transaction.occurred_at >= _utc(start), Transaction.occurred_at < _utc(end),
+        Transaction.status == TxnStatus.assigned, Transaction.direction == Direction.debit,
+        Transaction.intent.in_(SPEND), Transaction.pot_id.is_not(None),
+    ).group_by(Transaction.pot_id)
+    return {pid: int(total) for pid, total in db.execute(q)}
+
+
 def month_bounds(ym: str) -> tuple[date, date]:
     y, m = (int(x) for x in ym.split("-"))
     start = date(y, m, 1)

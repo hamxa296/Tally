@@ -3,7 +3,10 @@ import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, 
   SpendPreview, SpottedBill, Repeat, LoanKind, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
 
-const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
+// In production the API is served from this same origin under /api (a Vercel rewrite in vercel.json), so
+// requests skip the CORS preflight that a separate API domain needs before every authorised call.
+const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '')
+  || (import.meta.env.PROD ? '/api' : 'http://127.0.0.1:8000');
 const TOKEN_KEY = 'tally.token';
 
 export class ApiError extends Error {
