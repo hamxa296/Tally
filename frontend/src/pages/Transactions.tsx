@@ -43,12 +43,12 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
   const [otherAcct, setOtherAcct] = useState<number | null>(null);
   const act = async (fn: () => Promise<unknown>, msg: string) => {
     setBusy(true); setError(undefined);
-    try { await fn(); refresh(); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
+    try { await fn(); refresh('data'); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
   };
   const [label, setLabel] = useState<number | null>(t.label_id ?? null);
   const relabel = async (id: number | null) => {
     setLabel(id); setError(undefined);
-    try { await api.setLabel(t.id, id); refresh(); toast(id ? 'Label saved. Tally will use it for this payee next time.' : 'Label removed'); } catch (e) { setError(e); }
+    try { await api.setLabel(t.id, id); refresh('data'); toast(id ? 'Label saved. Tally will use it for this payee next time.' : 'Label removed'); } catch (e) { setError(e); }
   };
   const intents: Intent[] = out ? ['purchase', 'own_transfer', 'loan_given', 'reversal', 'other'] : ['income', 'own_transfer', 'loan_repayment', 'reversal', 'other'];
   return (

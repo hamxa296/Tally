@@ -18,7 +18,7 @@ function useSubmit(onDone: () => void) {
     setError(undefined);
     try {
       await fn();
-      refresh();
+      refresh('data');
       onDone();
     } catch (err) {
       setError(err);
