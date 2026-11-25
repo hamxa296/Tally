@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronRight, ChevronUp, HandCoins, Plus, Share2, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Plus, Share2, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client';
 import type { LoanDirection, LoanPayment, Person, ReviewAction, Pot, RegisteredLoan, Transaction } from '../api/types';
@@ -7,7 +7,7 @@ import { refresh, useLoad } from '../lib/data';
 import { dayLabel } from '../lib/dates';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
-import { Avatar, ErrorNote, InfoTip, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
+import { Avatar, ErrorNote, InfoTip, Money, Sheet, Skeleton, TallyMark, useToast } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
 
 const fromPaisa = (p: number) => (p / 100).toFixed(2);
@@ -433,21 +433,31 @@ function ShareOwed({ g }: { g: Group }) {
 function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots: Pot[]; open: boolean; toggle: () => void; onOpen: (l: RegisteredLoan) => void; onEdit: () => void }) {
   const both = g.owe > 0 && g.owed > 0;
   const headline = !g.open ? 'All settled' : g.net > 0 ? `Owes you ${pkr(fromPaisa(g.net))}` : g.net < 0 ? `You owe ${pkr(fromPaisa(-g.net))}` : 'Even';
+  const latest = g.loans[0];
+  const pot = latest && pots.find((p) => p.id === latest.pot_id);
+  const sub = both ? `They owe ${pkr(fromPaisa(g.owed))}, you owe ${pkr(fromPaisa(g.owe))}`
+    : [pot ? `From ${pot.name}` : null, latest ? dayLabel(latest.started_at) : null, g.loans.length > 1 ? `${g.loans.length} loans` : null].filter(Boolean).join(' · ');
   return (
-    <div className="card" data-testid="person-card">
-      <button type="button" className="item" style={{ width: '100%', textAlign: 'left' }} aria-expanded={open} onClick={toggle}>
-        <div className="row" style={{ width: '100%' }}>
-          <Avatar name={g.name} />
-          <span className="grow"><b>{g.name}</b>{g.linked && <span className="pill ok" style={{ marginLeft: 6 }}>Linked</span>}
-            <div className="sub">{g.loans.length} loan{g.loans.length === 1 ? '' : 's'}{both ? ` · they owe ${pkr(fromPaisa(g.owed))}, you owe ${pkr(fromPaisa(g.owe))}` : ''}</div>
-          </span>
-          <span className={`amt${g.net > 0 ? ' in' : ''}`} style={{ textAlign: 'right' }}>{headline}</span>
-          {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-        </div>
+    <div className={`person${open ? ' open' : ''}`} data-testid="person-card">
+      <button type="button" className="person-row" aria-expanded={open} onClick={toggle}>
+        <Avatar name={g.name} size={44} />
+        <span className="grow" style={{ minWidth: 0 }}>
+          <span className="person-name">{g.name}{g.linked && <span className="pill ok" style={{ marginLeft: 6 }}>Linked</span>}</span>
+          <span className="person-sub ellipsis">{sub}</span>
+        </span>
+        <span className="sr-only">{headline}</span>
+        <span className="person-side" aria-hidden>
+          <span className={`num${g.net > 0 ? ' pos' : ''}`}>{g.open && g.net !== 0 ? pkr(fromPaisa(Math.abs(g.net))).replace('PKR ', '') : '—'}</span>
+          <span className="person-sub">{!g.open ? 'settled' : g.net > 0 ? 'owes you' : g.net < 0 ? 'you owe' : 'even'}</span>
+        </span>
       </button>
-      {open && <div className="list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}<div className="item row wrap" style={{ gap: 8 }}>
-        {g.net > 0 && !g.linked && <ShareOwed g={g} />}
-        <button type="button" className="btn sm soft" onClick={onEdit}>{g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}</button></div></div>}
+      {open && <div className="person-body">
+        <div className="card list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}</div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          {g.net > 0 && !g.linked && <ShareOwed g={g} />}
+          <button type="button" className="btn sm" onClick={onEdit}>{g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}</button>
+        </div>
+      </div>}
     </div>
   );
 }
@@ -469,8 +479,10 @@ export default function Loans() {
 
   return (
     <div className="page">
-      <PageHead back="/more" eyebrow="Who owes who" title="Loans"
-        actions={<button className="btn primary" onClick={() => setSheet('new')}><Plus size={17} /> New loan</button>} />
+      <header className="page-head" style={{ alignItems: 'center' }}>
+        <div className="titles"><h1>Loans</h1></div>
+        <button className="fab-sm" aria-label="New loan" onClick={() => setSheet('new')}><Plus size={22} strokeWidth={2.2} /></button>
+      </header>
       {toReview.length > 0 && (
         <section className="card" aria-label="To review">
           <div className="item"><b>To review{toAnswer ? ` · ${toAnswer}` : ''}</b></div>
@@ -480,27 +492,34 @@ export default function Loans() {
       <ErrorNote error={loans.error} />
       {!loans.data || !pots.data ? <Skeleton h={120} n={2} /> : (
         <div className="stack">
-          <div className="grid cols-2">
-            <div className="card pad row"><span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><HandCoins size={18} /></span>
-              <span><span className="small muted">You owe</span><div className="amt" style={{ fontSize: 22 }}>{pkr(loans.data.i_owe)}</div></span></div>
-            <div className="card pad row"><span className="tile-icon"><HandCoins size={18} /></span>
-              <span><span className="small muted">Owed to you</span><div className="amt in" style={{ fontSize: 22 }}>{pkr(loans.data.owed_to_me)}</div></span></div>
+          <div className="totals2">
+            <div><span className="small muted">You owe</span><Money value={loans.data.i_owe} className="t2-amt" /></div>
+            <div><span className="small muted">Owed to you</span><Money value={loans.data.owed_to_me} className="t2-amt pos" /></div>
           </div>
 
-          <section>
-            <h2>People</h2>
-            {groups.length ? (
-              <div className="stack" style={{ gap: 10 }}>
-                {groups.map((g) => (
-                  <PersonCard key={g.key} g={g} pots={pots.data!} open={opened.has(g.key)}
-                    toggle={() => setOpened((o) => { const n = new Set(o); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}
-                    onOpen={(l) => setSheet({ open: l })} onEdit={() => setEditing(g)} />
-                ))}
-              </div>
-            ) : (
-              <p className="small muted">No loans yet.</p>
-            )}
-          </section>
+          {(['open', 'settled'] as const).map((which) => {
+            const gs = groups.filter((g) => (which === 'open') === g.open);
+            if (which === 'settled' && !gs.length) return null;
+            return (
+              <section key={which}>
+                <div className="eyebrow-caps" style={{ paddingBottom: 4 }}>{which === 'open' ? 'People' : 'Settled'}</div>
+                {gs.length ? (
+                  <div className="plain-list">
+                    {gs.map((g) => (
+                      <PersonCard key={g.key} g={g} pots={pots.data!} open={opened.has(g.key)}
+                        toggle={() => setOpened((o) => { const n = new Set(o); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}
+                        onOpen={(l) => setSheet({ open: l })} onEdit={() => setEditing(g)} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="empty" style={{ padding: '28px 0' }}>
+                    <div className="ring" style={{ width: 72, height: 72 }}><TallyMark size={32} /></div>
+                    <p className="muted small" style={{ margin: 0 }}>Nobody owes anybody. Tap + when you lend or borrow.</p>
+                  </div>
+                )}
+              </section>
+            );
+          })}
 
           {(legacy.data?.length ?? 0) > 0 && (
             <section>

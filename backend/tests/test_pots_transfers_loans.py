@@ -466,6 +466,16 @@ def test_paying_back_what_you_borrowed_is_guessed_too(db, setup):
     assert g.loan_id == b.loan.id and g.intent == Intent.loan_given
 
 
+def test_a_shop_named_after_someone_is_not_their_repayment(db, setup):
+    s = setup
+    loans.create_loan(db, s["u"].id, direction=LoanDirection.borrowed, person="Ali", principal=300_000, started_at=T0)
+    shop, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 45_000, Direction.debit, T0, counterparty="Ali Store")
+    full, _ = ledger.record_transaction(db, s["u"].id, s["meezan"].id, 45_000, Direction.debit, T0, counterparty="ALI KHAN")
+    sug = {x.transaction_id: x for x in suggest.suggest_pending(db, s["u"].id)}
+    assert shop.id not in sug or sug[shop.id].loan_id is None
+    assert sug[full.id].loan_id is not None
+
+
 def test_older_loan_transactions_become_real_loans(db, setup):
     s = setup
     gave, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 330_000, Direction.debit, T0, counterparty="Hassan")

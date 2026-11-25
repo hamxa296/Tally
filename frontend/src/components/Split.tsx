@@ -96,7 +96,7 @@ function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; o
         <div className="chips">
           {choices.map((p) => (
             <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
-              <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
+              <span className="swatch" style={{ background: pot === p.id ? 'var(--bg)' : potColor(p, pots) }} />{potLabel(p)}
             </button>
           ))}
         </div>
@@ -200,7 +200,7 @@ function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose
               <div className="chips">
                 {choices.map((p) => (
                   <button key={p.id} type="button" className={`chip${r.pot === p.id ? ' on' : ''}`} onClick={() => set(i, { pot: p.id })}>
-                    <span className="swatch" style={{ background: r.pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
+                    <span className="swatch" style={{ background: r.pot === p.id ? 'var(--bg)' : potColor(p, pots) }} />{potLabel(p)}
                   </button>
                 ))}
               </div>

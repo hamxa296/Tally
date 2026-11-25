@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Gauge, HandCoins, ChevronRight, Inbox, Layers, Mic, Plus } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Gauge, ChevronRight, Mic, Plus, Search } from 'lucide-react';
 import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
 import { AskTallySheet } from '../components/AskTally';
@@ -8,11 +8,10 @@ import { MovesBanner } from '../components/Moves';
 import { nextIncomeFor, perDay, shortDate } from '../lib/allowance';
 import { useHome } from '../lib/home';
 import { refresh } from '../lib/data';
-import type { HomeData } from '../api/types';
 import { pkr, toPaisa } from '../lib/money';
 import { potColor, potLabel } from '../lib/pots';
 import { useSession } from '../lib/session';
-import { ErrorNote, Sheet, Skeleton } from '../components/ui';
+import { ErrorNote, Money, Sheet, Skeleton, TallyMark } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
 import { AddAccountSheet, AddTransactionSheet, MoveMoneySheet, NewPotSheet } from '../components/forms';
 
@@ -76,30 +75,6 @@ function AiOptInSheet({ onClose, onOn }: { onClose: () => void; onOn: () => Prom
   );
 }
 
-function WeekCard({ w }: { w: HomeData['week'] }) {
-  const spent = toPaisa(w.spent);
-  const before = toPaisa(w.previous);
-  const change = before && spent ? Math.round(((spent - before) / before) * 100) : null;
-  return (
-    <Link to="/summaries?period=week" className="card pad stack week-card" aria-label="Spending this week" style={{ gap: 8 }}>
-      <div className="row">
-        <span className="grow"><span className="small muted">Spent this week</span>
-          <div className="amt" style={{ fontSize: 22 }}>{pkr(w.spent)}</div></span>
-        {change !== null && Math.abs(change) >= 1 && <span className={`tiny change ${change > 0 ? 'up' : 'down'}`}>{change > 0 ? '▲' : '▼'} {Math.abs(change)}% vs last week</span>}
-        <ChevronRight size={18} className="muted" />
-      </div>
-      {w.by_label.length > 0 && (
-        <>
-          <div className="stackbar" aria-hidden>{w.by_label.map((x) => <span key={x.name} style={{ flex: toPaisa(x.amount), background: x.color }} />)}</div>
-          <div className="week-labels">
-            {w.by_label.slice(0, 3).map((x) => <span key={x.name}><span className="swatch" style={{ background: x.color }} />{x.name} <b>{pkr(x.amount)}</b></span>)}
-          </div>
-        </>
-      )}
-    </Link>
-  );
-}
-
 export default function Home() {
   const { user, setUser } = useSession();
   // One request for the whole screen, shown from the last visit while it loads (NFR-PRF-04).
@@ -110,7 +85,6 @@ export default function Home() {
   const accounts = { data: h?.accounts };
   const limits = { data: h?.limits };
   const bills = { data: h?.bills };
-  const loans = { data: h?.loans };
   const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice' | 'aioptin'>(null);
   // Home-screen shortcuts of the installed app (REQ-PWA-01): /?open=ask or /?open=cash
   const [params, setParams] = useSearchParams();
@@ -130,12 +104,32 @@ export default function Home() {
   const setupLeft = setup.filter((x) => !x.done).length;
   const loaded = s.data && pots.data && accounts.data;
 
+  const greeting = (() => {
+    const h24 = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Karachi' }));
+    const part = h24 < 5 ? 'Evening' : h24 < 12 ? 'Morning' : h24 < 17 ? 'Afternoon' : 'Evening';
+    const first = user?.full_name?.trim().split(/\s+/)[0];
+    return first ? `${part}, ${first}` : `Good ${part.toLowerCase()}`;
+  })();
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
+  const live = (pots.data ?? []).filter((p) => !p.archived && p.kind !== 'pending');
+  const inPots = userPots.filter((p) => toPaisa(p.balance) > 0);
+  const unplanned = live.find((p) => p.kind === 'unallocated');
+  const potTotal = inPots.reduce((a, p) => a + toPaisa(p.balance), 0);
+  const askOpen = (voice?: boolean) => setSheet(ai.data!.allowed ? (voice ? 'voice' : 'ask') : 'aioptin');
+  const alerts = (limits.data ?? []).filter((l) => l.level !== 'ok');
+  const dueSoon = (bills.data ?? []).filter((c) => c.due_date <= addDays(7));
+  const topPots = [...userPots].sort((a, b) => toPaisa(b.balance) - toPaisa(a.balance)).slice(0, 3);
+
   return (
-    <div className="page">
-      <header className="page-head">
-        <div className="titles">
-          <h1>Home</h1>
+    <div className="page home">
+      <h1 className="sr-only">Home</h1>
+      <header className="home-head">
+        <TallyMark size={28} />
+        <div className="grow">
+          <div className="eyebrow-caps">{today}</div>
+          <div className="home-hello">{greeting}</div>
         </div>
+        <Link to="/transactions" className="round-btn mobile-only" aria-label="Search payments"><Search size={19} /></Link>
         <div className="head-actions desktop-only">
           <button className="btn" onClick={() => setSheet('txn')}><Plus size={17} /> Add transaction</button>
           <button className="btn primary" onClick={() => setSheet('move')}><ArrowLeftRight size={17} /> Move money</button>
@@ -144,131 +138,117 @@ export default function Home() {
 
       <ErrorNote error={s.error} />
       <MovesBanner />
-      {!loaded ? <Skeleton h={130} n={2} /> : (
-        <div className="home-col">
-          <div className="stack">
-            <section className="card pad" data-tour="home-balance">
-              <p className="muted small" style={{ margin: 0 }}>Free to spend</p>
-              <div className="big" style={{ fontSize: 34 }}>{pkr(s.data!.available)}</div>
-              <p className="muted small" style={{ margin: '2px 0 10px' }}>of {pkr(s.data!.combined_balance)}{toPaisa(s.data!.reserved) > 0 ? ` · ${pkr(s.data!.reserved)} protected` : ''}</p>
-              {toPaisa(s.data!.unsorted_out ?? '0') > 0 && (
-                // Unsorted payments are already taken off the figure above; say how much, and where to sort them.
-                <Link to="/review" className="unsorted-note small">
-                  <span className="grow">{pkr(s.data!.unsorted_out!)} spent, not sorted yet</span>
-                  <ChevronRight size={16} />
-                </Link>
-              )}
+      {!loaded ? <Skeleton h={190} n={2} /> : (
+        <div className="home-col stack" style={{ gap: 28 }}>
+          <section className="balance-card" data-tour="home-balance">
+            <div className="stack" style={{ gap: 6 }}>
+              <div className="bc-label">Free to spend</div>
+              <Money value={s.data!.available} className="bc-amount" />
               {(() => {
                 // REQ-AFF-05: what that is per day until money next arrives.
                 const n = user ? nextIncomeFor(user) : null;
-                if (!n) return <button className="chip" onClick={() => setSheet('income')} aria-label="Set when your money arrives">Set payday for a daily amount</button>;
+                if (!n) return <button className="bc-line" aria-label="Set when your money arrives" onClick={() => setSheet('income')}>Set your payday to see a daily amount</button>;
                 return (
-                  <button aria-label="Daily amount" onClick={() => setSheet('income')} style={{ all: 'unset', cursor: 'pointer', display: 'block', boxSizing: 'border-box', width: '100%', padding: '12px 14px', borderRadius: 'var(--radius)', background: 'var(--psoft)' }}>
-                    <div className="amt">{pkr(perDay(toPaisa(s.data!.available), n.days))} a day</div>
-                    <span className="tiny muted">{n.days} day{n.days === 1 ? '' : 's'} until money comes ({shortDate(n.date)})</span>
+                  <button className="bc-line" aria-label="Daily amount" onClick={() => setSheet('income')}>
+                    <b>{pkr(perDay(toPaisa(s.data!.available), n.days))}</b> a day for {n.days} day{n.days === 1 ? '' : 's'} <span className="bc-dim">· money comes {shortDate(n.date)}</span>
                   </button>
                 );
               })()}
-            </section>
-
-            {ai.data?.available && (
-              <div className="ask-bar">
-                {/* New accounts have AI help off. The bar still shows; the first tap asks for the opt-in. */}
-                <button className="ask-bar-text" onClick={() => setSheet(ai.data!.allowed ? 'ask' : 'aioptin')} aria-label="Ask Tally">Ask Tally or tell it what you spent</button>
-                <button className="ask-bar-mic" onClick={() => setSheet(ai.data!.allowed ? 'voice' : 'aioptin')} aria-label="Speak to Tally"><Mic size={18} /></button>
-              </div>
-            )}
-
-            <div className="quick-grid two" data-tour="home-quick">
-              <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="tile-icon"><Plus size={19} /></span>Cash spending</button>
-              <button onClick={() => setSheet('move')} aria-label="Move money"><span className="tile-icon"><Layers size={19} /></span>Move money</button>
             </div>
-
-            {h && <WeekCard w={h.week} />}
-
-            {toReview > 0 && (
-              <Link to="/review" className="card item" style={{ borderColor: 'var(--accent)' }}>
-                <span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><Inbox size={19} /></span>
-                <b className="grow">{toReview} to review</b>
-                <ChevronRight size={18} className="muted" />
-              </Link>
-            )}
-
-            {(() => {
-              const net = toPaisa(loans.data?.owed_to_me ?? '0') - toPaisa(loans.data?.i_owe ?? '0');
-              return (
-                <Link to="/loans" className="card item" aria-label="Loans" data-tour="home-loans">
-                  <span className="tile-icon"><HandCoins size={18} /></span>
-                  <b className="grow">Loans</b>
-                  <span className={`amt${net > 0 ? ' in' : ''}`}>{net === 0 ? 'Settled' : net > 0 ? `Owed ${pkr((net / 100).toFixed(2))}` : `You owe ${pkr((-net / 100).toFixed(2))}`}</span>
-                  <ChevronRight size={18} className="muted" />
-                </Link>
-              );
-            })()}
-
-            {(limits.data ?? []).filter((l) => l.level !== 'ok').map((l) => {
-              const pot = pots.data?.find((p) => p.id === l.pot_id);
-              const over = l.level === 'over';
-              return (
-                <Link key={l.id} to="/plan" className="card item" style={{ borderColor: over ? 'var(--danger)' : '#E8A33D' }}>
-                  <span className="tile-icon" style={{ background: over ? 'var(--dsoft)' : 'var(--asoft)', color: over ? 'var(--danger)' : 'var(--accent)' }}><Gauge size={19} /></span>
-                  <span className="grow"><b>{over ? 'Over' : `${Math.round(l.ratio * 100)}% of`} your {l.period === 'day' ? 'daily' : 'monthly'} {pot ? `${pot.name} ` : ''}limit</b>
-                    <div className="sub">{pkr(l.spent)} of {pkr(l.limit)}</div></span>
-                  <ChevronRight size={18} className="muted" />
-                </Link>
-              );
-            })}
-
-            {(bills.data ?? []).filter((c) => c.due_date <= addDays(7)).length > 0 && (
-              <section className="card">
-                <div className="group-label">Bills due this week</div>
-                <div className="list">
-                  {bills.data!.filter((c) => c.due_date <= addDays(7)).map((c) => (
-                    <Link key={c.id} to="/plan" className="item">
-                      <span className="tile-icon"><CalendarClock size={18} /></span>
-                      <span className="grow"><b>{c.name}</b><div className="sub" style={c.due_date < todayISO() ? { color: 'var(--danger)' } : undefined}>{dueLabel(c.due_date)}</div></span>
-                      <span className="amt">{pkr(c.amount)}</span>
-                    </Link>
-                  ))}
+            {(potTotal > 0 || toPaisa(s.data!.reserved) > 0) && (
+              <div className="stack" style={{ gap: 10 }}>
+                <div className="bc-split" aria-hidden>
+                  {inPots.map((p) => <span key={p.id} style={{ flex: toPaisa(p.balance), background: potColor(p, pots.data) }} />)}
+                  {unplanned && toPaisa(unplanned.balance) > 0 && <span style={{ flex: toPaisa(unplanned.balance), background: 'rgba(237, 230, 214, .18)' }} />}
                 </div>
-              </section>
-            )}
-
-            {setupLeft > 0 && (
-              <section className="card">
-                <div className="group-label">Finish setting up</div>
-                <div className="list">
-                  {setup.filter((x) => !x.done).map((x) => {
-                    const inner = (<><span className="grow">{x.label}</span><ChevronRight size={18} className="muted" /></>);
-                    return x.to ? <Link key={x.label} to={x.to} className="item">{inner}</Link>
-                      : <button key={x.label} className="item" onClick={x.act}>{inner}</button>;
-                  })}
+                <div className="bc-foot">
+                  <span>{inPots.length} pot{inPots.length === 1 ? '' : 's'} · {pkr((potTotal / 100).toFixed(2))}</span>
+                  {toPaisa(s.data!.reserved) > 0
+                    ? <span>{pkr(s.data!.reserved)} protected</span>
+                    : unplanned && <span>Unplanned {pkr(unplanned.balance)}</span>}
                 </div>
-              </section>
+              </div>
             )}
+          </section>
 
-            <section data-tour="home-pots">
-              <div className="row" style={{ margin: '6px 0 8px' }}>
-                <h2 className="grow" style={{ margin: 0 }}>Pots</h2>
-                <Link to="/pots" className="small" style={{ color: 'var(--primary)', fontWeight: 600 }}>See all</Link>
-              </div>
-              <div className="card list">
-                {(pots.data ?? []).filter((p) => !p.archived && p.kind !== 'pending').map((p) => (
-                  <Link key={p.id} to="/pots" className="item">
-                    <span className="pot-dot" style={{ background: potColor(p, pots.data), width: 28, height: 28 }} />
-                    <b className="grow">{potLabel(p)}</b>
-                    <span className="amt" style={toPaisa(p.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance)}</span>
-                  </Link>
-                ))}
-                {userPots.length === 0 && (
-                  <button className="item" onClick={() => setSheet('pot')}>
-                    <span className="tile-icon"><Plus size={18} /></span>
-                    <b className="grow">Create your first pot</b>
-                  </button>
-                )}
-              </div>
-            </section>
+          <div className={`home-actions${ai.data?.available ? '' : ' two'}`} data-tour="home-quick">
+            <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="ha-icon cta"><Plus size={24} strokeWidth={2.2} /></span>Add spending</button>
+            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally"><span className="ha-icon"><Mic size={22} /></span>Ask Tally</button>}
+            <button onClick={() => setSheet('move')}><span className="ha-icon"><ArrowLeftRight size={22} /></span>Move money</button>
           </div>
+
+          {(toReview > 0 || alerts.length > 0 || dueSoon.length > 0 || setupLeft > 0) && (
+            <div className="stack" style={{ gap: 10 }}>
+              {toReview > 0 && (
+                <Link to="/review" className="nudge">
+                  <span className="nudge-dot" />
+                  <span className="grow"><b>{toReview} payment{toReview === 1 ? '' : 's'}</b> <span className="muted">to sort</span></span>
+                  {toPaisa(s.data!.unsorted_out ?? '0') > 0 && <span className="muted num">{pkr(s.data!.unsorted_out!)}</span>}
+                  <ChevronRight size={16} className="muted" />
+                </Link>
+              )}
+              {alerts.map((l) => {
+                const pot = pots.data?.find((p) => p.id === l.pot_id);
+                const over = l.level === 'over';
+                return (
+                  <Link key={l.id} to="/plan" className={`nudge${over ? ' bad' : ''}`}>
+                    <Gauge size={16} className="nudge-icon" />
+                    <span className="grow"><b>{over ? 'Over' : `${Math.round(l.ratio * 100)}% of`}</b> <span className="muted">your {l.period === 'day' ? 'daily' : 'monthly'} {pot ? `${pot.name} ` : ''}limit</span></span>
+                    <span className="muted num">{pkr(l.spent)}</span>
+                    <ChevronRight size={16} className="muted" />
+                  </Link>
+                );
+              })}
+              {dueSoon.length > 0 && <div className="eyebrow-caps" style={{ marginTop: 6 }}>Bills due this week</div>}
+              {dueSoon.map((c) => (
+                <Link key={c.id} to="/plan" className="nudge">
+                  <CalendarClock size={16} className="nudge-icon" />
+                  <span className="grow"><b>{c.name}</b> <span className="muted" style={c.due_date < todayISO() ? { color: 'var(--danger)' } : undefined}>{dueLabel(c.due_date).toLowerCase()}</span></span>
+                  <span className="muted num">{pkr(c.amount)}</span>
+                  <ChevronRight size={16} className="muted" />
+                </Link>
+              ))}
+              {setupLeft > 0 && setup.filter((x) => !x.done).map((x) => {
+                const inner = (<><span className="nudge-dot off" /><span className="grow">{x.label}</span><ChevronRight size={16} className="muted" /></>);
+                return x.to ? <Link key={x.label} to={x.to} className="nudge">{inner}</Link>
+                  : <button key={x.label} className="nudge" onClick={x.act}>{inner}</button>;
+              })}
+            </div>
+          )}
+
+          <section data-tour="home-pots">
+            <div className="section-head">
+              <span className="eyebrow-caps">Pots</span>
+              <Link to="/pots" className="link-btn">See all</Link>
+            </div>
+            <div className="plain-list">
+              {topPots.map((p) => (
+                <Link key={p.id} to="/pots" className="plain-row">
+                  <span className="dot8" style={{ background: potColor(p, pots.data) }} />
+                  <span className="grow">{potLabel(p)}</span>
+                  <span className="num" style={toPaisa(p.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance).replace('PKR ', '')}</span>
+                </Link>
+              ))}
+              {userPots.length === 0 && (
+                <button className="plain-row" onClick={() => setSheet('pot')}>
+                  <Plus size={16} />
+                  <span className="grow">Create your first pot</span>
+                </button>
+              )}
+            </div>
+          </section>
+
+          {h && toPaisa(h.week.spent) > 0 && (
+            <Link to="/summaries?period=week" className="plain-row week-row" aria-label="Spending this week">
+              <span className="grow"><span className="muted">Spent this week</span>
+                {(() => {
+                  const top = h.week.by_label.find((x) => x.name !== 'No label');
+                  return top && <span className="muted small"> · mostly <span className="swatch" style={{ background: top.color, width: 8, height: 8 }} /> {top.name}</span>;
+                })()}</span>
+              <span className="num">{pkr(h.week.spent)}</span>
+              <ChevronRight size={16} className="muted" />
+            </Link>
+          )}
         </div>
       )}
 

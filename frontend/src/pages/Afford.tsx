@@ -47,7 +47,7 @@ export default function Afford() {
             <div className="chips">
               {choices.map((p) => (
                 <button key={p.id} className={`chip${selected === p.id ? ' on' : ''}`} onClick={() => { setPot(p.id); setRes(null); }}>
-                  <span className="swatch" style={{ background: selected === p.id ? '#fff' : potColor(p, pots.data) }} />{potLabel(p)} · {pkr(p.balance)}
+                  <span className="swatch" style={{ background: selected === p.id ? 'var(--bg)' : potColor(p, pots.data) }} />{potLabel(p)} · {pkr(p.balance)}
                 </button>
               ))}
             </div>
@@ -62,7 +62,7 @@ export default function Afford() {
                   {res.fits_in_pot ? <Check size={20} /> : <X size={20} />}
                 </span>
                 <div className="grow">
-                  <b style={{ fontSize: 20, color: res.fits_in_pot ? 'var(--primary)' : 'var(--danger)' }}>{res.fits_in_pot ? 'Yes, it fits' : 'Not from this pot'}</b>
+                  <b style={{ fontSize: 20, color: res.fits_in_pot ? 'var(--pos)' : 'var(--danger)' }}>{res.fits_in_pot ? 'Yes, it fits' : 'Not from this pot'}</b>
                   <div className="small muted">{sel.name} goes from {pkr(res.pot_balance)} to {pkr(res.pot_balance_after)}</div>
                 </div>
               </div>

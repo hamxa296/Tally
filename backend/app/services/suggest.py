@@ -247,11 +247,26 @@ def _open_loans(db: Session, user_id: int):
     return loans
 
 
+# Words that mark a payee as a shop or company, not a person: "Ali Store" is not Ali.
+_BUSINESS = {
+    "store", "stores", "shop", "mart", "traders", "trader", "enterprises", "enterprise", "pvt", "ltd", "limited",
+    "co", "company", "corp", "inc", "llc", "restaurant", "cafe", "hotel", "bakery", "bakers", "sweets", "pharmacy",
+    "medical", "medicos", "general", "foods", "food", "centre", "center", "services", "electronics", "mobile",
+    "mobiles", "communications", "supermarket", "superstore", "karyana", "kiryana", "dhaba", "tikka", "biryani",
+    "fuel", "petroleum", "station", "motors", "printers", "photocopy", "books", "stationers", "stationery",
+}
+
+
 def _same_person(loan, txn: Transaction) -> bool:
     if loan.counterparty_id and txn.counterparty_id:
         return loan.counterparty_id == txn.counterparty_id
     a, b = _words(loan.person), _words(txn.counterparty)
-    return bool(a and b) and (a <= b or b <= a)
+    if not (a and b):
+        return False
+    if a == b:
+        return True
+    # "Ali" matches "ALI KHAN" from a bank alert, but not a shop that happens to carry the name.
+    return (a <= b or b <= a) and not ((a ^ b) & _BUSINESS)
 
 
 def loan_repayment_guess(txn: Transaction, open_loans) -> Suggestion | None:

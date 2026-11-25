@@ -73,7 +73,7 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
             <div className="small muted" style={{ marginBottom: 6 }}>Pot</div>
             <div className="chips">{choices.map((p) => (
               <button key={p.id} className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
-                <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
+                <span className="swatch" style={{ background: pot === p.id ? 'var(--bg)' : potColor(p, pots) }} />{potLabel(p)}
               </button>))}
             </div>
           </div>
@@ -163,7 +163,7 @@ export default function Transactions() {
 
   return (
     <div className="page">
-      <PageHead eyebrow={month === 'all' ? 'All time' : monthName(month)} title="Transactions" actions={<>
+      <PageHead back="/more" eyebrow={month === 'all' ? 'All time' : monthName(month)} title="Transactions" actions={<>
         <button className="btn" onClick={() => setAdding(true)}><Plus size={17} /> Add</button>
         <button className="btn desktop-only" onClick={exportCsv} disabled={!rows.length}><Download size={17} /> Export</button>
       </>} />

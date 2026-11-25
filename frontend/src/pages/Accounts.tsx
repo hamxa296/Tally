@@ -131,7 +131,7 @@ export default function Accounts() {
 
   return (
     <div className="page">
-      <PageHead eyebrow={accounts.data ? `${pkr((total / 100).toFixed(2))} across ${list.length} account${list.length === 1 ? '' : 's'}` : ' '} title="Accounts"
+      <PageHead back="/more" eyebrow={accounts.data ? `${pkr((total / 100).toFixed(2))} across ${list.length} account${list.length === 1 ? '' : 's'}` : ' '} title="Accounts"
         actions={<>
           <Link to="/check-balance" className="btn"><Scale size={17} /> Check balance</Link>
           <button className="btn desktop-only" onClick={() => setSheet('csv')}><Download size={17} /> Import CSV</button>
@@ -146,7 +146,7 @@ export default function Accounts() {
                 <button key={a.id} className="item" onClick={() => setEditing(a)} aria-label={`${a.name} options`}>
                   <Avatar name={a.name} light />
                   <span className="grow"><b>{a.name}</b>
-                    <div className="sub">{a.identifier ? `..${a.identifier} · ` : ''}{a.kind === 'cash' ? 'Added by hand' : SUB[a.institution ?? 'other'] ?? 'Bank'}</div></span>
+                    <div className="sub">{a.identifier ? `..${a.identifier} · ` : ''}{a.kind === 'cash' ? 'Added by hand' : a.institution ? SUB[a.institution] ?? 'Bank' : a.kind === 'wallet' ? 'Wallet' : 'Bank'}</div></span>
                   {a.institution && a.institution !== 'other' && <span className={`pill ${fwdOn ? 'ok' : ''} desktop-only`}>{fwdOn ? 'Email alerts' : 'Alerts not set up'}</span>}
                   <span className="amt" style={toPaisa(a.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(a.balance)}</span>
                 </button>
@@ -172,7 +172,6 @@ export default function Accounts() {
                 <ChevronRight size={18} className="muted" />
               </button>
             </div>
-            <Link to="/check-balance" className="btn block mobile-only"><Scale size={17} /> Check a balance</Link>
           </div>
           <aside className="card pad desktop-only">
             <h3 style={{ fontSize: 18 }}>Check balance</h3>

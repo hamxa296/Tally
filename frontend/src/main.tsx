@@ -1,10 +1,9 @@
 import { lazy, StrictMode, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import '@fontsource/plus-jakarta-sans/400.css';
-import '@fontsource/plus-jakarta-sans/600.css';
-import '@fontsource/plus-jakarta-sans/700.css';
 import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/anton/latin-400.css';
+import '@fontsource-variable/bricolage-grotesque/index.css';
 import './styles.css';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ui';

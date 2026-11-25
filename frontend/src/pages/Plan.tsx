@@ -26,7 +26,7 @@ const REPEAT_LABEL: Record<Repeat, string> = { month: 'Every month', year: 'Ever
 
 /** Bar + text for one limit. Warns at 80%, red at 100% (REQ-PRT-05). */
 export function LimitBar({ l, label }: { l: Limit; label?: string }) {
-  const color = l.level === 'over' ? 'var(--danger)' : l.level === 'warn' ? '#E8A33D' : 'var(--primary)';
+  const color = l.level === 'over' ? 'var(--danger)' : l.level === 'warn' ? '#E8A33D' : 'var(--pos)';
   return (
     <div className="stack" style={{ gap: 5 }}>
       <div className="row small" style={{ gap: 6 }}>

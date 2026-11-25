@@ -12,14 +12,15 @@ export const useLabels = (skip = false) =>
 
 /** Pick what a payment was for. Tap the chosen one again to clear it. New labels are made right here,
  * once, and offered everywhere after that (REQ-LBL-02). */
-export function LabelPicker({ value, onChange, labels, title = 'What was it for?' }: {
-  value: number | null | undefined; onChange: (id: number | null) => void; labels?: Label[]; title?: string;
+export function LabelPicker({ value, onChange, labels, title = 'What was it for?', compact }: {
+  value: number | null | undefined; onChange: (id: number | null) => void; labels?: Label[]; title?: string; compact?: boolean;
 }) {
   const own = useLabels(labels !== undefined);
   const list = (labels ?? own.data ?? []).filter((l) => !l.archived || l.id === value);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(!compact);
 
   async function add() {
     const n = name.trim();
@@ -32,6 +33,19 @@ export function LabelPicker({ value, onChange, labels, title = 'What was it for?
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
+  if (!open) {
+    // One quiet line: the label Tally guessed, and a way to change it.
+    const cur = list.find((l) => l.id === value);
+    return (
+      <button type="button" className="label-row" onClick={() => setOpen(true)} aria-label={cur ? `Label ${cur.name}, change` : 'Add a label'}>
+        <span className="muted">Label</span>
+        {cur ? <b><span className="swatch" style={{ background: cur.color }} /> {cur.name}</b> : <span className="muted">none</span>}
+        <span className="grow" />
+        <span className="link-btn">{cur ? 'Change' : 'Add'}</span>
+      </button>
+    );
+  }
+
   return (
     <div role="group" aria-label={title}>
       {title && <div className="small muted" style={{ marginBottom: 6 }}>{title}</div>}
@@ -39,7 +53,7 @@ export function LabelPicker({ value, onChange, labels, title = 'What was it for?
         {list.map((l) => (
           <button key={l.id} type="button" className={`chip${value === l.id ? ' on' : ''}`} aria-pressed={value === l.id}
             onClick={() => onChange(value === l.id ? null : l.id)}>
-            <span className="swatch" style={{ background: value === l.id ? '#fff' : l.color }} />{l.name}
+            <span className="swatch" style={{ background: value === l.id ? 'var(--bg)' : l.color }} />{l.name}
           </button>
         ))}
         {adding ? (

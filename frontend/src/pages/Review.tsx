@@ -1,7 +1,7 @@
 import { LabelPicker } from '../components/Labels';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, Check, ChevronDown, LineChart, Plus, Scissors, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Scissors, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useSession } from '../lib/session';
 import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
@@ -9,7 +9,7 @@ import { refresh, useLoad } from '../lib/data';
 import { dayLabel, time } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
 import { INTENT_LABEL, potColor, potLabel } from '../lib/pots';
-import { Avatar, ErrorNote, InfoTip, PageHead, Skeleton, useToast } from '../components/ui';
+import { Avatar, ErrorNote, InfoTip, Money, Skeleton, TallyMark, TallyProgress, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
 import { MissingSideCard, OtherAccountField } from '../components/TransferSide';
@@ -66,12 +66,10 @@ export function acctName(accounts: Account[] | undefined, id: number) {
 
 const sugKey = (s?: Suggestion) => (s ? `${s.intent}|${s.pot_id}|${s.loan_action}|${s.loan_id}|${s.person_id}` : '');
 
-/** One waiting transaction. Collapsed it is a single row with Tally's pick and a one-tap Apply; tap it to change the pick. */
-function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pots: Pot[]; accounts: Account[]; sug?: Suggestion; startOpen?: boolean }) {
+/** The one payment being sorted right now: who, how much, what it was and which pot paid. */
+function ReviewCard({ t, pots, accounts, sug, onSkip }: { t: Transaction; pots: Pot[]; accounts: Account[]; sug?: Suggestion; onSkip?: () => void }) {
   const toast = useToast();
   const out = t.direction === 'debit';
-  const bodyId = useId();
-  const [open, setOpen] = useState(!!startOpen);
   const [intent, setIntentRaw] = useState<Intent>(sug?.intent ?? (out ? 'purchase' : 'income'));
   const [pot, setPotRaw] = useState<number | null>(sug?.pot_id ?? null);
   const following = !!sug && intent === sug.intent && pot === sug.pot_id;
@@ -159,61 +157,40 @@ function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pot
   }
 
   const applyBlocked = busy || (needsPot && pot === null) || (isLoan && !loanReady(loan)) || (isTransfer && otherAcct === null);
-  const pick = needsPot ? (chosen ? potLabel(chosen) : null) : INTENT_LABEL[intent];
-  const summary = pick && (intent === 'purchase' || intent === 'income' || !needsPot ? pick : `${INTENT_LABEL[intent]} · ${pick}`);
   const name = t.counterparty || (out ? 'Money out' : 'Money in');
 
+  const sortText = isTransfer ? (otherAcct === null ? 'Choose the other account' : 'Record transfer')
+    : isLoan && !loanReady(loan) ? 'Add the loan details'
+    : needsPot && pot === null ? 'Choose a pot'
+    : isLoan ? 'Record loan'
+    : needsPot && chosen ? `Sort into ${potLabel(chosen)}`
+    : `Sort as ${INTENT_LABEL[intent].toLowerCase()}`;
+
   return (
-    <article className={`card review-card${open ? ' open' : ''}`} aria-label={`${t.counterparty ?? 'Transaction'} ${pkr(t.amount)}`}>
-      <div className="rc-head" onClick={(e) => { if (!(e.target as HTMLElement).closest('.rc-apply')) setOpen((o) => !o); }}>
-        <Avatar name={t.counterparty || (out ? 'Out' : 'In')} />
-        <div className="grow">
-          <button type="button" className="rc-toggle ellipsis" aria-expanded={open} aria-controls={bodyId}
-            onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>{name}</button>
-          {open ? (
-            <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)}</div>
-          ) : (
-            <div className="small muted rc-pick">
-              <span className="nowrap">{dayLabel(t.occurred_at)}</span>
-              {summary && !applyBlocked ? (
-                <span className={`rc-chip${following ? ' sug' : ''}`} title={following ? sug!.explanation : undefined}>
-                  {following && <Sparkles size={12} aria-label="Tally’s suggestion" />}
-                  {chosen && needsPot && <span className="swatch" style={{ background: potColor(chosen, pots) }} />}
-                  <span className="ellipsis">{summary}</span>
-                </span>
-              ) : <span className="ellipsis">Needs sorting</span>}
-            </div>
-          )}
-        </div>
-        <div className="rc-side">
-          <div className={`amt${out ? '' : ' in'}`}>{pkr(t.amount, { sign: out ? '-' : '+' })}</div>
-          {!open && (applyBlocked ? (
-            <span className="rc-more" aria-hidden><ChevronDown size={16} /> Sort</span>
-          ) : (
-            <button type="button" className="btn sm primary rc-apply" disabled={busy} onClick={() => save(false)}
-              aria-label={`Apply once: ${summary ?? ''}`}>
-              <Check size={15} /> Apply
-            </button>
-          ))}
-          {open && <ChevronDown size={18} className="rc-caret" aria-hidden />}
-        </div>
-      </div>
-      {open && <div className="rc-body stack" id={bodyId}>
-      {t.fee && Number(t.fee) > 0 && <div className="small muted">Includes a bank fee of {pkr(t.fee)}</div>}
-      {t.category && <div className="small muted">Bank says: {t.category}</div>}
+    <article className="review-one" aria-label={`${t.counterparty ?? 'Transaction'} ${pkr(t.amount)}`}>
+      <header className="ro-hero">
+        <Avatar name={t.counterparty || (out ? 'Out' : 'In')} size={56} />
+        <div className="ro-name">{name}</div>
+        <Money value={t.amount} sign={out ? '' : '+'} className={`ro-amount${out ? '' : ' in'}`} />
+        <div className="small muted">{acctName(accounts, t.account_id)} · {dayLabel(t.occurred_at)}, {time(t.occurred_at)}</div>
+        {(t.fee && Number(t.fee) > 0) || t.category ? (
+          <div className="tiny muted">{t.fee && Number(t.fee) > 0 ? `Includes a bank fee of ${pkr(t.fee)}` : ''}{t.fee && Number(t.fee) > 0 && t.category ? ' · ' : ''}{t.category ? `Bank says: ${t.category}` : ''}</div>
+        ) : null}
+      </header>
+
       {sug && (
-        <div className={following ? 'soft small row' : 'small muted row'} style={{ gap: 8, padding: following ? '10px 12px' : 0 }}>
-          <Sparkles size={15} style={{ flex: 'none' }} />
+        <div className={`ro-sug small${following ? ' on' : ''}`}>
+          <Sparkles size={14} style={{ flex: 'none' }} />
           <span>{following ? '' : 'Tally suggested: '}{sug.explanation}{sug.flags.includes('protected_pot') && ' (protected pot)'}</span>
         </div>
       )}
 
-      <div>
-        <div className="small muted" style={{ marginBottom: 6 }}>What was it?</div>
-        <div className="chips">
+      <div className="stack" style={{ gap: 10 }}>
+        <div className="ro-q">What was it?</div>
+        <div className="ro-intents" role="group" aria-label="What was it?">
           {(out ? OUT_INTENTS : IN_INTENTS).filter((i) => i !== 'reversal' || t.related_txn_id != null).map((i) => (
-            <button key={i} type="button" className={`chip${intent === i ? ' on' : ''}`} onClick={() => setIntent(i)}>
-              {i === 'own_transfer' && <ArrowLeftRight size={14} />}{INTENT_LABEL[i]}
+            <button key={i} type="button" aria-pressed={intent === i} className={intent === i ? 'on' : ''} onClick={() => setIntent(i)}>
+              {INTENT_LABEL[i]}
             </button>
           ))}
         </div>
@@ -221,28 +198,25 @@ function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pot
 
       {isLoan && <LoanFields t={t} c={loan} onChange={setLoan} />}
 
-      {labelled && <LabelPicker value={label} onChange={setLabel} title="What was it for?" />}
-
       {needsPot ? (
-        <div>
-          <div className="small muted" style={{ marginBottom: 6 }}>{out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
-          <div className="chips">
+        <div className="stack" style={{ gap: 10 }}>
+          <div className="ro-q">{out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
+          <div className="ro-pots">
             {choices.map((p) => (
-              <button key={p.id} type="button" className={`chip${pot === p.id ? ' on' : ''}${short(p) ? ' short' : ''}`} disabled={short(p)}
+              <button key={p.id} type="button" aria-pressed={pot === p.id} className={`ro-pot${pot === p.id ? ' on' : ''}${short(p) ? ' short' : ''}`} disabled={short(p)}
                 title={short(p) ? `${potLabel(p)} has ${pkr(p.balance)}` : undefined} onClick={() => setPot(p.id)}>
-                <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
+                <span className="dot8" style={{ background: potColor(p, pots), width: 10, height: 10, borderRadius: 5 }} />
+                <span className="ellipsis">{potLabel(p)}</span>
                 {short(p) && <span className="chip-note">has {pkr(p.balance)}</span>}
               </button>
             ))}
           </div>
-          {anyShort && <div className="tiny muted" style={{ marginTop: 6 }}>Dashed pots don’t have enough in them<InfoTip>Move money into one first, or split the payment across pots.</InfoTip></div>}
+          {anyShort && <div className="tiny muted">Greyed pots don’t have enough in them<InfoTip>Move money into one first, or split the payment across pots.</InfoTip></div>}
           {!out && !isLoan && unalloc && (
-            <div style={{ marginTop: 10 }}>
-              <div className="chips">
-                {liveAccounts.map((a) => (
-                  <button key={a.id} type="button" className="chip" disabled={busy} onClick={() => keepIn(a.id)}>Keep in {a.name} for now</button>
-                ))}
-              </div>
+            <div className="chips">
+              {liveAccounts.map((a) => (
+                <button key={a.id} type="button" className="chip" disabled={busy} onClick={() => keepIn(a.id)}>Keep in {a.name} for now</button>
+              ))}
             </div>
           )}
         </div>
@@ -251,24 +225,19 @@ function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pot
           : <div className="small muted">No pot changes.</div>
       )}
 
+      {labelled && <LabelPicker value={label} onChange={setLabel} title="What was it for?" compact />}
+
       <ErrorNote error={error} />
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn primary grow" disabled={applyBlocked} onClick={() => save(false)}>
-          <Check size={17} /> {isTransfer ? (otherAcct === null ? 'Choose the other account' : 'Record transfer') : isLoan && !loanReady(loan) ? 'Add the loan details' : needsPot && pot === null ? 'Choose a pot' : isLoan ? 'Record loan' : 'Apply once'}
-        </button>
+      <div className="ro-more">
         {canRule && (
-          <button className="btn soft" disabled={busy || (needsPot && pot === null)} onClick={() => save(true)} title={`Always sort “${t.counterparty}” like this`}>
-            <Wand2 size={16} /> Save as rule
+          <button type="button" className="link-btn" disabled={busy || (needsPot && pot === null)} onClick={() => save(true)} title={`Always sort “${t.counterparty}” like this`}>
+            <Wand2 size={14} /> Save as rule
           </button>
         )}
-      </div>
-      <div className="row wrap" style={{ justifyContent: 'center', gap: 4 }}>
         {!isTransfer && intent !== 'reversal' && (
-          <button type="button" className="btn sm" style={{ border: 0, background: 'none' }} disabled={busy} onClick={() => setSplitting(true)}>
-            <Scissors size={14} /> Split it
-          </button>
+          <button type="button" className="link-btn" disabled={busy} onClick={() => setSplitting(true)}><Scissors size={14} /> Split it</button>
         )}
-        <button type="button" className="btn sm" style={{ border: 0, background: 'none' }} disabled={busy}
+        <button type="button" className="link-btn quiet" disabled={busy}
           aria-label={`Discard ${t.counterparty || 'transaction'}`}
           title="Not a real payment, a duplicate or a test: take it out of Tally"
           onClick={async () => {
@@ -281,7 +250,11 @@ function ReviewCard({ t, pots, accounts, sug, startOpen }: { t: Transaction; pot
           <Trash2 size={14} /> Discard
         </button>
       </div>
-      </div>}
+
+      <div className="ro-actions">
+        {onSkip && <button type="button" className="btn ro-skip" disabled={busy} onClick={onSkip}>Skip</button>}
+        <button className="btn primary grow" disabled={applyBlocked} onClick={() => save(false)}>{sortText}</button>
+      </div>
       {splitting && <SplitSheet t={t} pots={pots} onClose={() => setSplitting(false)} />}
     </article>
   );
@@ -330,23 +303,41 @@ export default function Review() {
   const [busyItem, setBusyItem] = useState<number | null>(null);
 
   const list = useMemo(() => [...(pending.data ?? [])].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)), [pending.data]);
+  // One payment at a time, oldest first. Skip sends it to the back of the queue for this visit.
+  const [skipped, setSkipped] = useState<number[]>([]);
+  const queue = useMemo(() => {
+    const rank = (t: Transaction) => skipped.indexOf(t.id);
+    return [...list].sort((a, b) => rank(a) - rank(b));
+  }, [list, skipped]);
+  const current = queue[0];
+  // Progress for this visit: how many have been sorted since the page opened.
+  const most = useRef(0);
+  most.current = Math.max(most.current, list.length);
+  const doneHere = most.current - list.length;
   const total = list.length + (items.data?.length ?? 0) + (transfers.data?.length ?? 0) + (unpaired.data?.length ?? 0) + suspects.length;
   const ready = pending.data && pots.data && accounts.data && items.data;
   useEffect(() => { document.title = total ? `(${total}) Review · Tally` : 'Review · Tally'; return () => { document.title = 'Tally'; }; }, [total]);
 
   return (
-    <div className="page">
-      <PageHead eyebrow={total ? `${total} waiting` : 'Nothing waiting'} title="Review"
-        actions={<button className="btn sm" onClick={() => setNewPot(true)}><Plus size={16} /> New pot</button>} />
+    <div className="page review">
+      <header className="page-head">
+        <div className="titles"><h1>Review</h1></div>
+        {list.length > 0 && (
+          <div className="review-count" aria-label={`${doneHere + 1} of ${most.current} to sort`}>
+            <TallyProgress done={doneHere + 1} total={most.current} />
+            <span className="small muted">{doneHere + 1} of {most.current}</span>
+          </div>
+        )}
+      </header>
       <ErrorNote error={pending.error || items.error} />
-      {!ready ? <Skeleton h={220} /> : (
-        <div className="stack">
+      {!ready ? <Skeleton h={320} /> : (
+        <div className="stack" style={{ gap: 16 }}>
           {user?.sort_mode === 'auto' && (pending.data?.length ?? 0) > 0 && (
             <div className="small muted">Sorted for you after a day<InfoTip>If you don’t answer within a day, Tally applies its suggestion and marks it “sorted by Tally”. Protected pots, loans and transfers always wait for you.</InfoTip></div>
           )}
           {items.data!.map((it) => (
             <div key={it.id} className="card pad row" style={{ alignItems: 'flex-start' }}>
-              <span className="tile-icon" style={{ background: 'var(--asoft)', color: 'var(--accent)' }}><AlertTriangle size={18} /></span>
+              <span className="tile-icon" style={{ color: 'var(--accent)' }}><AlertTriangle size={18} /></span>
               <div className="grow">
                 <b>{REASON[it.reason] ?? 'Needs a look'}</b>
                 {it.detail && <div className="small muted" style={{ overflowWrap: 'anywhere' }}>{it.detail}</div>}
@@ -366,20 +357,27 @@ export default function Review() {
 
           {(transfers.data ?? []).map((t) => <TransferPotsCard key={t.transaction_id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
 
-          {list.map((t, i) => <ReviewCard key={t.id} t={t} pots={pots.data!} accounts={accounts.data!} startOpen={i === 0} sug={sugs.data?.find((x) => x.transaction_id === t.id)} />)}
+          {current && (
+            <ReviewCard key={current.id} t={current} pots={pots.data!} accounts={accounts.data!}
+              sug={sugs.data?.find((x) => x.transaction_id === current.id)}
+              onSkip={queue.length > 1 ? () => setSkipped((k) => [...k.filter((x) => x !== current.id), current.id]) : undefined} />
+          )}
+          {!current && total > 0 && (
+            <div className="small muted" style={{ textAlign: 'center' }}>No payments to sort. The items above need a look.</div>
+          )}
 
           {total === 0 && (
             <div className="empty">
-              <div className="ring"><Check size={44} /></div>
+              <div className="ring"><TallyMark size={44} /></div>
               <h2 style={{ fontSize: 22, margin: '0 0 6px' }}>All caught up</h2>
               <p className="muted small" style={{ margin: 0 }}>Every transaction is in a pot.</p>
               <Link to="/summaries" className="btn soft" style={{ marginTop: 16 }}><LineChart size={17} /> See this month’s spending</Link>
             </div>
           )}
 
-          {(recent.data?.length ?? 0) > 0 && (
+          {!current && (recent.data?.length ?? 0) > 0 && (
             <>
-              <h2>Recently sorted</h2>
+              <div className="eyebrow-caps" style={{ marginTop: 12 }}>Recently sorted</div>
               <div className="card list">
                 {recent.data!.map((t) => {
                   const p = pots.data!.find((x) => x.id === t.pot_id);
@@ -398,6 +396,7 @@ export default function Review() {
           )}
         </div>
       )}
+      {pots.data && <div className="review-newpot"><button className="link-btn" onClick={() => setNewPot(true)}><Plus size={14} /> New pot</button></div>}
       {newPot && <NewPotSheet onClose={() => setNewPot(false)} />}
     </div>
   );

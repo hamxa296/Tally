@@ -1,11 +1,12 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2, CircleUser } from 'lucide-react';
 import { api } from '../api/client';
 import { useHome } from '../lib/home';
 import { useSession } from '../lib/session';
 import { Avatar, Skeleton } from './ui';
 import Tour from './Tour';
+import TabBar, { type Tab } from './TabBar';
 
 const SIDE = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -20,13 +21,12 @@ const SIDE = [
   { to: '/more', label: 'More', icon: MoreHorizontal },
 ];
 
-const TABS = [
+const TABS: Tab[] = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/review', label: 'Review', icon: Inbox, badge: true },
   { to: '/pots', label: 'Pots', icon: Layers },
   { to: '/loans', label: 'Loans', icon: HandCoins },
-  { to: '/accounts', label: 'Accounts', icon: Landmark },
-  { to: '/more', label: 'More', icon: MoreHorizontal },
+  { to: '/more', label: 'You', icon: CircleUser, also: ['/accounts', '/transactions', '/rules', '/summaries', '/plan', '/afford', '/settings'] },
 ];
 
 /** Unread notifications for the bell (REQ-NOT-02): checked every minute and whenever the app comes back. */
@@ -45,7 +45,7 @@ function useUnread(initial: number | undefined) {
       const q = new URLSearchParams(loc.search);
       q.delete('n');
       nav({ pathname: loc.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true });
-    }
+    } else void load(); // fresh count on every page, so the bell never shows a stale cached number
     const t = window.setInterval(load, 60_000);
     const vis = () => { if (document.visibilityState === 'visible') void load(); };
     document.addEventListener('visibilitychange', vis);
@@ -89,6 +89,20 @@ function useCompactBar(path: string) {
   return compact;
 }
 
+/** True once the page has scrolled: the frosted strip at the top fades in so text slides under glass. */
+function useScrolled() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let frame = 0;
+    const check = () => { frame = 0; setOn(window.scrollY > 8); };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(check); };
+    check();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
+  }, []);
+  return on;
+}
+
 export default function Layout() {
   const { user } = useSession();
   const { data: home } = useHome();
@@ -96,6 +110,7 @@ export default function Layout() {
   const unread = useUnread(home?.unread);
   const here = useLocation();
   const compact = useCompactBar(here.pathname);
+  const scrolled = useScrolled();
 
   return (
     <div className="app">
@@ -127,15 +142,8 @@ export default function Layout() {
           <Suspense fallback={<div className="page"><Skeleton h={90} n={3} /></div>}><Outlet /></Suspense>
         </div>
       </main>
-      <nav className={compact ? 'tabbar compact' : 'tabbar'} aria-label="Main">
-        {TABS.map(({ to, label, icon: I, end, badge }) => (
-          <NavLink key={to} to={to} end={end}>
-            <I size={21} />
-            <span className="tab-label">{label}</span>
-            {badge && count > 0 && <span className="dot">{count}</span>}
-          </NavLink>
-        ))}
-      </nav>
+      <div className={`top-glass${scrolled ? ' on' : ''}`} aria-hidden />
+      <TabBar tabs={TABS} compact={compact} count={count} />
       <Tour />
     </div>
   );
