@@ -52,7 +52,7 @@ ACTION_TYPES = {"spend": "record_spending", "income": "record_income", "loan": "
                 "repayment": "record_repayment", "move": "move_between_pots",
                 "transfer": "transfer_between_accounts", "sort": "sort_pending"}
 TOOL_NAMES = set(ACTION_TYPES.values()) | {"check_afford"}   # older tool-call replies are still understood
-QUESTIONS = {"afford", "free", "pot", "account", "spent", "breakdown", "loans", "recent", "bills"}
+QUESTIONS = {"afford", "free", "pot", "account", "spent", "breakdown", "loans", "recent", "bills", "find"}
 
 # ------------------------------------------------------------------ drafts
 
@@ -322,6 +322,88 @@ def _breakdown(db: Session, user_id: int, period: str | None) -> str:
     return "\n".join(lines)
 
 
+def _detail(t: Transaction, ctx: _Ctx, kids: list[Transaction] | None = None) -> str:
+    """One transaction in full: when, how much, who, which account, which pot, which label."""
+    labels = {x.id: x.name for x in ctx.labels}
+    pots = {p.id: p.name for p in ctx.pots}
+    accts = {x.id: x.name for x in ctx.accounts}
+    sign = "-" if t.direction == Direction.debit else "+"
+    when = t.occurred_at.astimezone(PKT).strftime("%d %b, %H:%M")
+    who = (t.counterparty or "").strip()[:40] or ("cash/unknown payee" if t.direction == Direction.debit else "unknown payer")
+    bits = [f"{when}", f"{sign}{_money(t.amount)}", who, f"account {accts.get(t.account_id, 'archived account')}"]
+    if t.status == TxnStatus.pending:
+        bits.append("not sorted yet (in Review)")
+    elif kids:
+        bits.append("split: " + "; ".join(
+            f"{_money(k.amount)} {k.intent.value.replace('_', ' ') if k.intent else ''} from {pots.get(k.pot_id, 'no pot')}"
+            f"{', label ' + labels[k.label_id] if k.label_id in labels else ''}" for k in kids))
+    else:
+        if t.intent is not None:
+            bits.append(KIND_WORDS.get(t.intent.value, t.intent.value))
+        bits.append(f"pot {pots[t.pot_id]}" if t.pot_id in pots else "no pot")
+    if not kids:
+        bits.append(f"label {labels[t.label_id]}" if t.label_id in labels else "no label")
+    return " · ".join(bits)
+
+
+def _find(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str:
+    """Find specific transactions: by amount, payee words, label (or "none"), pot, account, period, direction."""
+    qy = select(Transaction).where(Transaction.user_id == user_id, Transaction.parent_id.is_(None),
+                                   Transaction.status != TxnStatus.discarded)
+    said = []
+    amt = _amount(a.get("amount"))
+    if amt is not None:
+        p = to_paisa(amt)
+        qy = qy.where(Transaction.amount.between(p - 100, p + 100))   # "950" finds 949.50 too
+        said.append(_money(p))
+    if a.get("period"):
+        start, end, when = _span(a.get("period"))
+        qy = qy.where(Transaction.occurred_at >= datetime.combine(start, time(0), PKT).astimezone(timezone.utc),
+                      Transaction.occurred_at < datetime.combine(end, time(0), PKT).astimezone(timezone.utc))
+        said.append(when)
+    lab = (a.get("label") or "").strip()
+    if lab.lower() in ("none", "no label", "unlabelled", "unlabeled"):
+        qy = qy.where(Transaction.label_id.is_(None))
+    elif (lid := _label(ctx, lab)) is not None:
+        qy = qy.where(Transaction.label_id == lid)
+    if (pid := _pot(ctx, a.get("pot"))) is not None:
+        qy = qy.where(Transaction.pot_id == pid)
+    if a.get("account") and (aid := _account(ctx, a.get("account"))) is not None:
+        qy = qy.where(Transaction.account_id == aid)
+    if a.get("direction") in ("out", "in"):
+        qy = qy.where(Transaction.direction == (Direction.debit if a["direction"] == "out" else Direction.credit))
+    rows = list(db.scalars(qy.order_by(Transaction.occurred_at.desc(), Transaction.id.desc()).limit(200)))
+    words = _norm(a.get("payee") or "")
+    if words:
+        rows = [t for t in rows if words in _norm(t.counterparty or "")]
+    try:
+        n = max(1, min(int(a.get("count") or 10), 20))
+    except (TypeError, ValueError):
+        n = 10
+    found = len(rows)
+    rows = rows[:n]
+    if not rows:
+        return "No transactions matched" + (f" {' '.join(said)}" if said else "") + "."
+    kids: dict[int, list[Transaction]] = {}
+    split_ids = [t.id for t in rows if t.status == TxnStatus.assigned and t.intent is None]
+    if split_ids:
+        for k in db.scalars(select(Transaction).where(Transaction.parent_id.in_(split_ids)).order_by(Transaction.id)):
+            kids.setdefault(k.parent_id, []).append(k)
+
+    from app.services import reports
+    parts = [k for ks in kids.values() for k in ks]
+    spend = sum(t.amount for t in rows + parts if reports._is_spend(t) and t.status != TxnStatus.pending)
+    unsorted = sum(t.amount for t in rows if t.status == TxnStatus.pending and t.direction == Direction.debit)
+    other_out = sum(t.amount for t in rows if t.direction == Direction.debit and t.status != TxnStatus.pending
+                    and t.id not in kids and not reports._is_spend(t))
+    other_out += sum(k.amount for k in parts if k.direction == Direction.debit and not reports._is_spend(k))
+    head = f"{found} matched; showing {len(rows)}:" if found > len(rows) else f"{found} matched:"
+    sums = [f"spending {_money(spend)}"] + ([f"unsorted {_money(unsorted)}"] if unsorted else []) + \
+        ([f"transfers/loans out (not spending) {_money(other_out)}"] if other_out else [])
+    head += " (" + ", ".join(sums) + ")"
+    return head + "\n" + "\n".join(_detail(t, ctx, kids.get(t.id)) for t in rows)
+
+
 def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
     """Read-only questions, answered from the ledger by the server. The model never sees a balance."""
     q = a.get("question")
@@ -403,9 +485,12 @@ def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
             when = t.occurred_at.astimezone(PKT).strftime("%d %b")
             who = (t.counterparty or "").strip()[:30] or ("Cash" if t.direction == Direction.debit else "Money in")
             tag = f" · {names[t.label_id]}" if t.label_id in names else ""
-            lines.append(f"{when}  {sign}{_money(t.amount)}  {who}{tag}")
+            acct = next((x.name for x in ctx.accounts if x.id == t.account_id), "")
+            lines.append(f"{when}  {sign}{_money(t.amount)}  {who}{tag}{f' · {acct}' if acct else ''}")
         head = f"Your last {len(rows)}:" if len(rows) > 1 else "Your last one:"
         return head + "\n" + "\n".join(lines)
+    if q == "find":
+        return _find(db, user_id, ctx, a)
     if q == "bills":
         from app.services import budget
         due = budget.upcoming(db, user_id, days=30)[:5]
@@ -446,6 +531,11 @@ Action types (use the user's own names for accounts, pots, labels and people whe
 - {"type":"move","from_pot":"","to_pot":"","amount":N}  between pots, no bank movement
 - {"type":"transfer","from_account":"","to_account":"","amount":N}  between two of the user's own accounts
 - {"type":"sort","transaction_id":N,"pot":"","label":""}  put one of the unsorted payments listed below into a pot
+- {"type":"ask","question":"find","amount":N,"payee":"","label":"","pot":"","account":"","period":"","direction":"out|in","count":N}
+  look up specific transactions with full detail (date, payee, account, pot, label, split parts). Use it
+  for "where did that 950 go", "what was the 1780", "which account did X leave from", "what's in no label"
+  (label "none"). Use it whenever the user asks about a particular payment or amount, even one you
+  mentioned yourself; never guess the details.
 - {"type":"ask","question":"spent|breakdown|recent|loans|bills","amount":N,"pot":"","account":"","label":"",
    "person":"","count":N,"direction":"out|in","period":"today|yesterday|week|last_week|month|last_month|year|YYYY-MM"}
   ONLY when the snapshot doesn't already hold the answer (for example a past month, one label in a past
@@ -455,7 +545,13 @@ Action types (use the user's own names for accounts, pots, labels and people whe
 How to reply:
 - Lead with the answer, using the real numbers (PKR 1,250 style). 1 to 4 short sentences; a short list
   is fine for breakdowns. Add one useful observation or tip when it helps, not every time.
-- Match the user's language: if they write Roman Urdu, answer in natural Roman Urdu.
+- Answer in English by default. Switch to Roman Urdu only when the user's latest message is itself
+  written mostly in Roman Urdu; English with a Pakistani name or "kal" in it is still English.
+- Spending means only purchases (and "other spending"). Transfers between the user's own accounts, moves
+  between pots, loans and repayments are NOT spending; never add them into a spending total. Totals for a
+  period: use the "This month so far" line or ask "spent"; don't add up the recent list yourself.
+- "Where did my money go" for a period → ask "find" with that period and direction "out", then explain
+  each payment (payee, account, pot, label) and the total spending separately from transfers.
 - "Can I afford X": say whether free-to-spend covers it and what's left after. If not, say whether it would
   work by also using protected pots (name them and how much would come out of each), or how short they'd
   be even then. Protected money is the user's to use; just make the trade-off clear.
@@ -476,14 +572,21 @@ Recording rules:
 - Rs, PKR, /-, k (=1,000), lakh (=100,000) are rupees. Roman Urdu: diye/de diye = gave, liye/le liye = took,
   wapis/wapas = back, udhaar = loan, kharcha = spending, bheje = sent.
 - "gave X 500" with no hint of a gift or payment for something → a loan, lent.
-- Shared bills: the user's share is a spend; each friend's share they will pay back is a loan, lent.
+- Shared bills: the user's share is a spend; each friend's share they will pay back is a loan, lent. The
+  friends' shares left the user's account too, so give every one of those loans the SAME "account" and
+  "pot" as the spend. A share that was the user's treat (nobody pays it back) is part of the user's spend.
+  The parts must add up to the whole bill.
 - If the user corrects or adds to what was drafted earlier in the chat, return the COMPLETE updated list.
 
 Examples:
 "chai 120 nayapay se, mess" → {"reply":"","actions":[{"type":"spend","amount":120,"account":"NayaPay","payee":"Chai","pot":"Mess","label":"Food"}]}
 "ali ko 500 diye meezan se aur 2k savings se mess mein" → {"reply":"","actions":[{"type":"loan","direction":"lent","person":"Ali","amount":500,"account":"Meezan"},{"type":"move","from_pot":"Savings","to_pot":"Mess","amount":2000}]}
-"pizza 2400 with hamza and saad, they'll pay me back, easypaisa" → {"reply":"Split three ways: your PKR 800 as Food, and 800 each from Hamza and Saad.","actions":[{"type":"spend","amount":800,"account":"Easypaisa","payee":"Pizza","label":"Food"},{"type":"loan","direction":"lent","person":"Hamza","amount":800},{"type":"loan","direction":"lent","person":"Saad","amount":800}]}
+"pizza 2400 with hamza and saad, they'll pay me back, easypaisa" → {"reply":"Split three ways: your PKR 800 as Food, and 800 each from Hamza and Saad.","actions":[{"type":"spend","amount":800,"account":"Easypaisa","payee":"Pizza","label":"Food"},{"type":"loan","direction":"lent","person":"Hamza","amount":800,"account":"Easypaisa"},{"type":"loan","direction":"lent","person":"Saad","amount":800,"account":"Easypaisa"}]}
+"1500 cheezious meezan se, 4 log the, usman aur bilal denge, zain meri treat" → {"reply":"PKR 375 each: yours and Zain's as Food, Usman and Bilal owe you 375 each.","actions":[{"type":"spend","amount":750,"account":"Meezan","payee":"Cheezious","label":"Food"},{"type":"loan","direction":"lent","person":"Usman","amount":375,"account":"Meezan","note":"Cheezious"},{"type":"loan","direction":"lent","person":"Bilal","amount":375,"account":"Meezan","note":"Cheezious"}]}
 "how much is left in mess" → {"reply":"Mess has PKR 3,200 left. That's about PKR 230 a day until your allowance on 10 Dec.","actions":[]}
+"where did the 950 go, which account" → {"reply":"","actions":[{"type":"ask","question":"find","amount":950}]}
+"where did i spend my money yesterday" → {"reply":"","actions":[{"type":"ask","question":"find","period":"yesterday","direction":"out","count":20}]}
+"what's in the no label part" → {"reply":"","actions":[{"type":"ask","question":"find","label":"none","period":"month","direction":"out"}]}
 "food pe october mein kitna kharcha hua" → {"reply":"","actions":[{"type":"ask","question":"spent","label":"Food","period":"2026-10"}]}
 "can i buy a phone for 30k" → {"reply":"Not from free money: you have PKR 12,000 free to spend, 18,000 short. Taking 18,000 from Savings (PKR 40,000, protected) would cover it and leave Savings at 22,000.","actions":[]}
 "am i spending too much" → {"reply":"A bit, yes. You've spent PKR 18,400 this month against PKR 14,100 by this point last month, and Food is most of the jump (PKR 7,900). Cutting delivery to twice a week would roughly close the gap.","actions":[]}
@@ -492,6 +595,12 @@ Examples:
 
 def _pkr(paisa: int) -> str:
     return _money(paisa)
+
+
+KIND_WORDS = {"purchase": "spending", "other": "other spending", "income": "income",
+              "own_transfer": "transfer between own accounts, NOT spending",
+              "loan_given": "loan given/repaid, NOT spending", "loan_repayment": "loan repaid to user, NOT income",
+              "reversal": "reversal/refund"}
 
 
 def _snapshot(db: Session, user_id: int, ctx: _Ctx) -> str:
@@ -561,13 +670,16 @@ def _snapshot(db: Session, user_id: int, ctx: _Ctx) -> str:
         rl = []
         for t in recent:
             sign = "-" if t.direction == Direction.debit else "+"
-            bits = [t.occurred_at.astimezone(PKT).date().isoformat(), f"{sign}{_pkr(t.amount)}", (t.counterparty or "unknown")[:30]]
+            bits = [t.occurred_at.astimezone(PKT).date().isoformat(), f"{sign}{_pkr(t.amount)}", (t.counterparty or "unknown")[:30],
+                    next((f"from {a.name}" if t.direction == Direction.debit else f"into {a.name}" for a in ctx.accounts if a.id == t.account_id), "")]
             if t.label_id in names:
                 bits.append(names[t.label_id])
             if t.pot_id in pot_names:
                 bits.append(f"pot {pot_names[t.pot_id]}")
             if t.status == TxnStatus.pending:
-                bits.append("unsorted")
+                bits.append("unsorted (not counted as spending yet; could be a transfer)")
+            elif t.intent is not None:
+                bits.append(KIND_WORDS.get(t.intent.value, t.intent.value))
             rl.append(" ".join(bits))
         lines.append("Recent transactions: " + "; ".join(rl) + ".")
     return "\n".join(lines)
@@ -592,8 +704,10 @@ def _prompt(ctx: _Ctx, snapshot: str = "") -> str:
 
 _COMPOSE = """You are Tally, a warm, sharp money buddy for a Pakistani university student. The user asked something
 and Tally looked up the facts below from their records. Write the reply: lead with the answer using the
-real numbers, 1 to 4 short sentences (a short list is fine for breakdowns), add one useful observation only
-if it helps. Match their language (Roman Urdu if they wrote Roman Urdu). Use only these facts and the
+real numbers, 1 to 4 short sentences (a short list is fine for lists of payments), add one useful
+observation only if it helps. Answer in English unless the user's latest message is written mostly in
+Roman Urdu. Transfers between their own accounts, pot moves and loans are not spending: list them apart
+and never add them into spending totals. Use only these facts and the
 snapshot; never invent numbers. Plain text, no JSON, no emojis."""
 
 
@@ -780,6 +894,7 @@ def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
         if isinstance(d, Draft):
             drafts.append(d)
     said = said if said and not said.startswith("{") else ""
+    answers = list(dict.fromkeys(answers))   # the same question asked twice is answered once
     if answers:
         reply = _compose(settings, snap, history, asked, answers, call) or " ".join(answers)
     elif said:
