@@ -280,7 +280,14 @@ def _afford(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str:
         free = _free(db, user_id, ctx, b)
         if free >= paisa:
             return f"Yes. You have {_money(free)} free to spend; after this, {_money(free - paisa)}."
-        return f"Not without dipping into protected money: {_money(free)} is free to spend."
+        locked = [(p.name, b.pots.get(p.id, 0)) for p in ctx.pots if p.protected and b.pots.get(p.id, 0) > 0]
+        total = free + sum(x for _, x in locked)
+        short = _money(paisa - free)
+        if locked and total >= paisa:
+            names = ", ".join(f"{n} ({_money(x)})" for n, x in locked)
+            return (f"Only by using protected money. {_money(free)} is free to spend, so you'd need {short} more from "
+                    f"{names}. That would leave {_money(total - paisa)} in all.")
+        return f"No. Even with protected pots you have {_money(total)} in all, {_money(paisa - total)} short."
     p = ledger.preview_spend(db, user_id, pot_id, paisa)
     name = next(x.name for x in ctx.pots if x.id == pot_id)
     if p.pot_balance_after >= 0:
@@ -449,6 +456,12 @@ How to reply:
 - Lead with the answer, using the real numbers (PKR 1,250 style). 1 to 4 short sentences; a short list
   is fine for breakdowns. Add one useful observation or tip when it helps, not every time.
 - Match the user's language: if they write Roman Urdu, answer in natural Roman Urdu.
+- "Can I afford X": say whether free-to-spend covers it and what's left after. If not, say whether it would
+  work by also using protected pots (name them and how much would come out of each), or how short they'd
+  be even then. Protected money is the user's to use; just make the trade-off clear.
+- Tally works in PKR. If the user gives dollars or another currency, say you count in rupees and either use
+  a rate they gave or ask for the amount in PKR. Treat obviously silly amounts with a light, short answer.
+- Speech-to-text can garble words or add filler; ignore noise and answer what they clearly meant.
 - Never invent numbers, people, accounts or pots that are not in the snapshot or the user's words. If
   something is unknown, say so and offer what you can.
 - When you draft actions, "reply" can be empty or a few words about anything worth checking (a pot that
@@ -472,6 +485,7 @@ Examples:
 "pizza 2400 with hamza and saad, they'll pay me back, easypaisa" → {"reply":"Split three ways: your PKR 800 as Food, and 800 each from Hamza and Saad.","actions":[{"type":"spend","amount":800,"account":"Easypaisa","payee":"Pizza","label":"Food"},{"type":"loan","direction":"lent","person":"Hamza","amount":800},{"type":"loan","direction":"lent","person":"Saad","amount":800}]}
 "how much is left in mess" → {"reply":"Mess has PKR 3,200 left. That's about PKR 230 a day until your allowance on 10 Dec.","actions":[]}
 "food pe october mein kitna kharcha hua" → {"reply":"","actions":[{"type":"ask","question":"spent","label":"Food","period":"2026-10"}]}
+"can i buy a phone for 30k" → {"reply":"Not from free money: you have PKR 12,000 free to spend, 18,000 short. Taking 18,000 from Savings (PKR 40,000, protected) would cover it and leave Savings at 22,000.","actions":[]}
 "am i spending too much" → {"reply":"A bit, yes. You've spent PKR 18,400 this month against PKR 14,100 by this point last month, and Food is most of the jump (PKR 7,900). Cutting delivery to twice a week would roughly close the gap.","actions":[]}
 """
 

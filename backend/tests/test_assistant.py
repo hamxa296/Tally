@@ -375,3 +375,14 @@ def test_the_model_answers_from_the_snapshot_in_one_call(ws):
         return {"choices": [{"message": {"content": json.dumps({"reply": "Everyday has PKR 15,000.50 left.", "actions": []})}}]}
     p = assistant.parse(_db(client), Settings(), _uid(client, h), "how much in everyday", call=model)
     assert p.reply == "Everyday has PKR 15,000.50 left." and len(n) == 1
+
+
+def test_afford_says_what_protected_money_would_cover(ws):
+    client, h, *_ = ws
+    db, uid = _db(client), _uid(client, h)
+    ask = lambda amt: assistant.parse(db, Settings(), uid, "x", call=fake(("check_afford", {"amount": amt}))).reply
+    free = assistant.parse(db, Settings(), uid, "x", call=js("", {"type": "ask", "question": "free"})).reply
+    assert free.startswith("PKR ")
+    r = ask(30000)          # more than free money, less than free + Savings (20,000, protected)
+    assert r.startswith("Only by using protected money") and "Savings (PKR 20,000)" in r
+    assert ask(5_000_000_000).startswith("No. Even with protected pots")
