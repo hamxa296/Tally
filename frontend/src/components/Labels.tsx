@@ -4,15 +4,18 @@ import { api } from '../api/client';
 import type { Label } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 
-/** The user's labels (REQ-LBL-01), shared by every screen and kept in memory between them. */
-export const useLabels = () => useLoad(() => api.labels(), [], 'labels');
+/** The user's labels (REQ-LBL-01), shared by every screen and kept in memory between them. Every chip
+ * on a page shares one request, a list loaded in the last minute (or seeded by /home) is reused, and
+ * `skip` leaves it out entirely when the caller already passed the labels in. */
+export const useLabels = (skip = false) =>
+  useLoad(() => api.labels(), [], 'labels', { on: ['labels'], fresh: 60_000, skip });
 
 /** Pick what a payment was for. Tap the chosen one again to clear it. New labels are made right here,
  * once, and offered everywhere after that (REQ-LBL-02). */
 export function LabelPicker({ value, onChange, labels, title = 'What was it for?' }: {
   value: number | null | undefined; onChange: (id: number | null) => void; labels?: Label[]; title?: string;
 }) {
-  const own = useLabels();
+  const own = useLabels(labels !== undefined);
   const list = (labels ?? own.data ?? []).filter((l) => !l.archived || l.id === value);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -25,7 +28,7 @@ export function LabelPicker({ value, onChange, labels, title = 'What was it for?
       const l = await api.createLabel(n);
       setName(''); setAdding(false); setError(null);
       onChange(l.id);
-      refresh();
+      refresh('labels');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
@@ -57,7 +60,7 @@ export function LabelPicker({ value, onChange, labels, title = 'What was it for?
 
 /** A small coloured tag for lists. */
 export function LabelTag({ id, labels }: { id: number | null | undefined; labels?: Label[] }) {
-  const own = useLabels();
+  const own = useLabels(labels !== undefined);
   const l = (labels ?? own.data ?? []).find((x) => x.id === id);
   if (!l) return null;
   return <span className="label-tag"><span className="swatch" style={{ background: l.color }} />{l.name}</span>;

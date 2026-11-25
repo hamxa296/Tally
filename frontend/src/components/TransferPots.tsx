@@ -40,9 +40,9 @@ export function TransferPotsCard({ t, pots, accounts }: { t: TransferPending; po
       await api.moveTransferPots(t.transaction_id, moves.map((r) => ({
         from_pot: r.from as number, to_pot: r.to as number, amount: parseAmount(r.amount)!,
       })), confirmed);
-      refresh();
+      refresh('data');
       toast(moves.length ? `Moved ${pkr(t.amount)}: ${moves.map((r) => `${name(r.from)} → ${name(r.to)}`).join(', ')}` : 'Marked: no pot changed', {
-        label: 'Undo', run: async () => { await api.undoTransferPots(t.transaction_id); refresh(); },
+        label: 'Undo', run: async () => { await api.undoTransferPots(t.transaction_id); refresh('data'); },
       });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setConfirmProtected(e.message);
