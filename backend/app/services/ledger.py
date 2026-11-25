@@ -398,9 +398,10 @@ def record_transaction(
 def unsorted_spending(db: Session, user_id: int) -> int:
     """Paisa paid out in transactions not sorted into a pot yet. They sit as a minus in Pending, so the pots
     they will come from still look full; Free to spend takes this off (unsorted money in is not counted)."""
-    return db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+    # PostgreSQL returns SUM(bigint) as numeric (Decimal); keep paisa an int.
+    return int(db.scalar(select(func.coalesce(func.sum(Transaction.amount), 0)).where(
         Transaction.user_id == user_id, Transaction.status == TxnStatus.pending,
-        Transaction.direction == Direction.debit, Transaction.parent_id.is_(None))) or 0
+        Transaction.direction == Direction.debit, Transaction.parent_id.is_(None))) or 0)
 
 
 def _signed(txn: Transaction) -> int:
