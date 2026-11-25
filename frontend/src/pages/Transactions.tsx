@@ -167,26 +167,26 @@ export default function Transactions() {
         <button className="btn" onClick={() => setAdding(true)}><Plus size={17} /> Add</button>
         <button className="btn desktop-only" onClick={exportCsv} disabled={!rows.length}><Download size={17} /> Export</button>
       </>} />
-      <div className="row" style={{ flexWrap: 'wrap', marginBottom: 12, gap: 8 }}>
-        <div className="input-wrap" style={{ flex: '1 1 220px' }}>
+      <div className="tx-filters">
+        <div className="input-wrap tx-search">
           <Search size={16} />
           <input className="input" style={{ height: 40 }} placeholder="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" />
         </div>
-        <select className="input" style={{ height: 40, width: 'auto' }} value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account">
+        <select className="input" value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account">
           <option value="all">All accounts</option>
           {accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
-        <select className="input" style={{ height: 40, width: 'auto' }} value={pot} onChange={(e) => setPot(e.target.value)} aria-label="Pot">
+        <select className="input" value={pot} onChange={(e) => setPot(e.target.value)} aria-label="Pot">
           <option value="all">All pots</option>
           <option value="review">Needs review</option>
           {pots.data?.filter((p) => p.kind !== 'pending').map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
         </select>
-        <select className="input" style={{ height: 40, width: 'auto' }} value={lab} onChange={(e) => setLab(e.target.value)} aria-label="Label">
+        <select className="input" value={lab} onChange={(e) => setLab(e.target.value)} aria-label="Label">
           <option value="all">All labels</option>
           <option value="none">No label</option>
           {labels.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
-        <select className="input" style={{ height: 40, width: 'auto' }} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+        <select className="input" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
           {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
           <option value="all">All time</option>
         </select>

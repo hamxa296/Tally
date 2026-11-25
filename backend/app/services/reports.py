@@ -192,12 +192,14 @@ def month_bounds(ym: str) -> tuple[date, date]:
 
 
 def free_to_spend(db: Session, user_id: int) -> int:
-    """The same figure as Home's "Free to spend": everything in pots, minus protected pots and Pending."""
+    """The same figure as Home's "Free to spend": everything in pots, minus protected pots, Pending and
+    spending not sorted yet."""
     from app.models import PotKind
     from app.services import ledger
     b = ledger.balances(db, user_id)
     pots = {p.id: p for p in db.scalars(select(Pot).where(Pot.user_id == user_id))}
-    return sum(v for pid, v in b.pots.items() if pid in pots and not pots[pid].protected and pots[pid].kind != PotKind.pending)
+    return sum(v for pid, v in b.pots.items() if pid in pots and not pots[pid].protected and pots[pid].kind != PotKind.pending) \
+        - ledger.unsorted_spending(db, user_id)
 
 
 def money(paisa: int) -> str:

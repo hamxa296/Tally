@@ -103,9 +103,10 @@ def summary_out(db: Session, user_id: int, b: ledger.Balances, pot_rows: list[Po
     pending = sum(v for pid, v in b.pots.items() if pots[pid].kind == PotKind.pending)
     open_reviews = db.scalar(select(func.count()).select_from(ReviewItem).where(
         ReviewItem.user_id == user_id, ReviewItem.resolved.is_(False)))
+    unsorted = ledger.unsorted_spending(db, user_id)
     return SummaryOut(combined_balance=to_pkr(b.total_accounts), reserved=to_pkr(reserved),
-                      available=to_pkr(b.total_pots - reserved - pending), pending=to_pkr(pending),
-                      review_items=open_reviews)
+                      available=to_pkr(b.total_pots - reserved - pending - unsorted), pending=to_pkr(pending),
+                      unsorted_out=to_pkr(unsorted), review_items=open_reviews)
 
 
 @router.post("/transfers", response_model=EntryOut, status_code=201)

@@ -179,8 +179,9 @@ class PotOut(BaseModel):
 class SummaryOut(BaseModel):
     combined_balance: str
     reserved: str      # in protected pots
-    available: str     # in unprotected user pots + Unallocated
+    available: str     # in unprotected user pots + Unallocated, minus unsorted spending
     pending: str       # waiting for review
+    unsorted_out: str = "0.00"  # paid out but not sorted into a pot yet (already taken off `available`)
     review_items: int
 
 
