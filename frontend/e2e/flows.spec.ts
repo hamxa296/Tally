@@ -67,7 +67,7 @@ test('a transaction goes through review into a pot, and can be undone', async ({
 
   await page.goto('/review');
   await page.getByRole('button', { name: 'Mess', exact: true }).click();
-  await page.getByRole('button', { name: 'Apply once' }).click();
+  await page.getByRole('button', { name: /^Sort (into|as) / }).click();
   await expect(page.getByText('Sorted into Mess')).toBeVisible();
   await expect(page.getByText('All caught up')).toBeVisible();
 
@@ -200,17 +200,17 @@ test('review suggests the pot used last time for the same payee', async ({ page 
   await add('320');
   await page.goto('/review');
   await page.getByRole('button', { name: 'Mess', exact: true }).click();
-  await page.getByRole('button', { name: 'Apply once' }).click();
+  await page.getByRole('button', { name: /^Sort (into|as) / }).click();
   await expect(page.getByText('All caught up')).toBeVisible();
 
   await add('280');
   await page.goto('/review');
   await expect(page.getByText('You put GIKI Cafe in Mess once before.')).toBeVisible();
-  await page.getByRole('button', { name: 'Apply once' }).click();   // pot already chosen by the suggestion
+  await page.getByRole('button', { name: /^Sort (into|as) / }).click();   // pot already chosen by the suggestion
   await expect(page.getByText('Sorted into Mess')).toBeVisible();
 });
 
-test('waiting cards are one row: Tally’s pick applies in one tap, a tap opens the rest', async ({ page }) => {
+test('review shows one payment at a time, oldest first, and Skip sends it to the back', async ({ page }) => {
   await register(page);
   await setUp(page); // Mess 5,000
   const [acct] = await apiAs(page, 'GET', '/accounts');
@@ -219,23 +219,25 @@ test('waiting cards are one row: Tally’s pick applies in one tap, a tap opens 
     await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount, direction: 'debit', occurred_at: at(h), counterparty: 'Chai Dhaba' });
   }
   await page.goto('/review');
+  await expect(page.getByRole('article')).toHaveCount(1);
   const first = page.getByRole('article', { name: 'Chai Dhaba PKR 200' });
-  await first.getByRole('button', { name: 'Mess', exact: true }).click();   // the oldest one opens on its own
-  await first.getByRole('button', { name: 'Apply once' }).click();
+  await expect(page.getByText('1 of 3')).toBeVisible();
+  await first.getByRole('button', { name: 'Mess', exact: true }).click();
+  await first.getByRole('button', { name: 'Sort into Mess' }).click();
   await expect(first).toHaveCount(0);
 
-  // the others stay one row with Tally’s pick, and Apply takes it as it is
+  // the next one comes up with Tally's pick; Skip moves it behind the last one
   const second = page.getByRole('article', { name: 'Chai Dhaba PKR 250' });
-  await expect(second.getByText('What was it?')).toHaveCount(0);
-  await second.getByRole('button', { name: 'Apply once: Mess' }).click();
-  await expect(page.getByText('Sorted into Mess')).toBeVisible();
-  await expect(second).toHaveCount(0);
-
-  // a tap opens the card to change the pick
+  await expect(page.getByText('2 of 3')).toBeVisible();
+  await second.getByRole('button', { name: 'Skip' }).click();
   const third = page.getByRole('article', { name: 'Chai Dhaba PKR 300' });
-  await third.getByRole('button', { name: 'Chai Dhaba' }).click();
-  await expect(third.getByText('What was it?')).toBeVisible();
-  await expect(third.getByRole('button', { name: /Apply once:/ })).toHaveCount(0);
+  await expect(third).toBeVisible();
+  await expect(third.getByRole('button', { name: 'Skip' })).toBeVisible();
+  await third.getByRole('button', { name: 'Sort into Mess' }).click();
+  await expect(page.getByText('Sorted into Mess')).toBeVisible();
+  // the skipped one is last, and with nothing behind it there is no Skip
+  await expect(second).toBeVisible();
+  await expect(second.getByRole('button', { name: 'Skip' })).toHaveCount(0);
 });
 
 test('bills and limits show up in the afford check and on Home', async ({ page }) => {
@@ -270,7 +272,7 @@ test('bills and limits show up in the afford check and on Home', async ({ page }
   await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
   await page.goto('/review');
   await page.getByRole('button', { name: 'Mess', exact: true }).click();
-  await page.getByRole('button', { name: 'Apply once' }).click();
+  await page.getByRole('button', { name: /^Sort (into|as) / }).click();
   await page.goto('/');
   await expect(page.getByText('Over your monthly Mess limit')).toBeVisible();
   await expect(page.getByText('Bills due this week')).toBeVisible();
@@ -378,7 +380,7 @@ test('sorting as a loan asks for details, and the repayment is guessed (REQ-LON-
   await expect(page.getByText(/Repayment recorded/)).toBeVisible();
 
   await page.goto('/loans');
-  await expect(page.getByText('Settled')).toBeVisible();
+  await expect(page.getByText('All settled')).toBeVisible();
 });
 
 test('a transfer with no alert from the other account adds that side (REQ-CPY-09)', async ({ page }) => {
@@ -461,14 +463,14 @@ test('Home shows what is safe to spend per day until money arrives (REQ-AFF-05);
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   const daily = page.getByRole('button', { name: 'Daily amount' });
   await expect(daily).toContainText(/PKR [\d,]+ a day/);
-  await expect(daily).toContainText(/until money comes \(1 /);
+  await expect(daily).toContainText(/money comes 1 /);
   // money that isn't monthly: a date wins over payday (REQ-AFF-06)
   await daily.click();
   await page.getByRole('dialog').getByRole('tab', { name: 'On a date' }).click();
   const later = new Date(Date.now() + 40 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
   await page.getByRole('dialog').getByLabel('Next money comes on').fill(later);
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-  await expect(daily).toContainText(/(39|40) days until money comes/);
+  await expect(daily).toContainText(/a day for (39|40) days/);
 
   await page.goto('/settings');
   await expect(page.getByRole('button', { name: 'When your money arrives' })).not.toHaveText('Not set');
@@ -575,7 +577,7 @@ test('money sorted into a pot in another account becomes a move to do (REQ-LED-1
   const card = page.getByRole('article', { name: 'Ali PKR 1,000' });
   await expect(card.getByRole('button', { name: 'Reversal' })).toHaveCount(0);   // no original to cancel
   await card.getByRole('button', { name: 'Wallet', exact: true }).click();
-  await card.getByRole('button', { name: 'Apply once' }).click();
+  await card.getByRole('button', { name: /^Sort (into|as) / }).click();
 
   await page.goto('/');
   const moves = page.getByLabel('Money to move');
@@ -724,7 +726,7 @@ test('an empty pot can’t pay for anything (REQ-LED-17)', async ({ page }) => {
   await expect(card.getByRole('button', { name: /^Empty/ })).toBeDisabled();
   await expect(card.getByText(/Dashed pots don’t have enough in them/)).toBeVisible();
   await card.getByRole('button', { name: 'Mess', exact: true }).click();
-  await card.getByRole('button', { name: 'Apply once' }).click();
+  await card.getByRole('button', { name: /^Sort (into|as) / }).click();
   await expect(page.getByRole('article', { name: 'Tuck Shop PKR 140' })).toHaveCount(0);
 });
 

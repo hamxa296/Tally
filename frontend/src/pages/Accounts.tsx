@@ -131,7 +131,7 @@ export default function Accounts() {
 
   return (
     <div className="page">
-      <PageHead eyebrow={accounts.data ? `${pkr((total / 100).toFixed(2))} across ${list.length} account${list.length === 1 ? '' : 's'}` : ' '} title="Accounts"
+      <PageHead back="/more" eyebrow={accounts.data ? `${pkr((total / 100).toFixed(2))} across ${list.length} account${list.length === 1 ? '' : 's'}` : ' '} title="Accounts"
         actions={<>
           <Link to="/check-balance" className="btn"><Scale size={17} /> Check balance</Link>
           <button className="btn desktop-only" onClick={() => setSheet('csv')}><Download size={17} /> Import CSV</button>

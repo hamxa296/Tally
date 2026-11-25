@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Check, CircleHelp, Copy, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { avatarColor, initials } from '../lib/pots';
+import { initials } from '../lib/pots';
+import { pkr } from '../lib/money';
 
 export function PageHead({ title, back, actions }: { eyebrow?: ReactNode; title: string; back?: string | boolean; actions?: ReactNode }) {
   const nav = useNavigate();
@@ -21,9 +22,10 @@ export function PageHead({ title, back, actions }: { eyebrow?: ReactNode; title:
 }
 
 export function Avatar({ name, light, square, size }: { name: string | null | undefined; light?: boolean; square?: boolean; size?: number }) {
-  const style = light ? undefined : { background: avatarColor(name) };
+  // Matte and neutral: initials on the surface colour, the same for everyone.
+  void light;
   return (
-    <span className={`avatar${light ? ' light' : ''}${square ? ' sq' : ''}`} style={{ ...style, ...(size ? { width: size, height: size } : {}) }} aria-hidden>
+    <span className={`avatar${light ? ' light' : ''}${square ? ' sq' : ''}`} style={size ? { width: size, height: size } : undefined} aria-hidden>
       {initials(name)}
     </span>
   );
@@ -157,6 +159,31 @@ export function InfoTip({ children, label = 'What is this?' }: { children: React
         <CircleHelp size={15} />
       </button>
       {at && <span className="info-pop" role="note" style={{ top: at.top, bottom: at.bottom, left: at.left, width: at.width }}>{children}</span>}
+    </span>
+  );
+}
+
+/** An amount the way the brand shows it: a small grey "PKR" and the number in Inter Tight. */
+export function Money({ value, className, sign }: { value: string; className?: string; sign?: '-' | '+' | '' }) {
+  const [, cur, num] = /^(.*?PKR) (.*)$/.exec(pkr(value, sign === undefined ? {} : { sign })) ?? [];
+  return <span className={`money${className ? ` ${className}` : ''}`}><small>{cur}</small>{num}</span>;
+}
+
+/** The tally-mark logo: four strokes and a slash. */
+export function TallyMark({ size = 26, color = 'var(--cta)' }: { size?: number; color?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" aria-hidden>
+      <path d="M6 5v14M10 5v14M14 5v14M18 5v14M3 16.5L21 7.5" />
+    </svg>
+  );
+}
+
+/** Progress as tally marks: one stroke per item, lit as they are done (Review). */
+export function TallyProgress({ done, total }: { done: number; total: number }) {
+  const n = Math.min(total, 12);
+  return (
+    <span className="tally-progress" aria-hidden>
+      {Array.from({ length: n }, (_, i) => <i key={i} className={i < Math.round((done / Math.max(total, 1)) * n) ? 'on' : ''} />)}
     </span>
   );
 }

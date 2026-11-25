@@ -5,7 +5,7 @@ const PALETTE = ['#E07A5F', '#3D7EA6', '#E8A33D', '#7A5CC2', '#2A9D8F', '#C2577A
 export function potColor(pot: Pot | undefined, all: Pot[] = []): string {
   if (!pot) return '#CFCDC4';
   if (pot.kind === 'pending') return '#9AA19C';
-  if (pot.kind === 'unallocated') return '#1E5C45';
+  if (pot.kind === 'unallocated') return '#8A9A8C';
   const users = all.filter((p) => p.kind === 'user').sort((a, b) => a.id - b.id);
   const i = users.findIndex((p) => p.id === pot.id);
   return PALETTE[(i < 0 ? pot.id : i) % PALETTE.length];
@@ -23,7 +23,7 @@ export function initials(name: string | null | undefined): string {
   return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
 }
 
-const AV = ['#E07A5F', '#3D7EA6', '#7A5CC2', '#2A9D8F', '#C2577A', '#B5651D', '#1E5C45'];
+const AV = ['#E07A5F', '#3D7EA6', '#7A5CC2', '#2A9D8F', '#C2577A', '#B5651D', '#5E8C6A'];
 export function avatarColor(seed: string | null | undefined): string {
   let h = 0;
   for (const c of seed || '') h = (h * 31 + c.charCodeAt(0)) >>> 0;

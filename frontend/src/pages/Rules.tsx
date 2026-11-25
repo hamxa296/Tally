@@ -92,7 +92,7 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
         {!noPot && (
           <div className="chips">{choices.map((p) => (
             <button key={p.id} className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
-              <span className="swatch" style={{ background: pot === p.id ? '#fff' : potColor(p, pots) }} />{potLabel(p)}
+              <span className="swatch" style={{ background: pot === p.id ? 'var(--bg)' : potColor(p, pots) }} />{potLabel(p)}
             </button>))}
           </div>
         )}

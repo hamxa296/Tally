@@ -13,18 +13,16 @@ export const TOUR: Step[] = [
     'This tour walks through every part of the app. It takes about two minutes, and you can skip it and replay it later from Settings.'] },
   { route: '/', target: '[data-tour="home-balance"]', title: 'Free to spend', body: [
     'The big number is what you can spend without touching money you have protected, such as rent or someone else’s funds.',
-    'Below it: the total across all your accounts, how much is protected, and how many transactions are waiting to be sorted. Tell Tally when your allowance arrives and it also shows what you can spend per day until then.'] },
-  { route: '/', target: '[data-tour="home-loans"]', title: 'Loans at a glance', body: [
-    'What you owe other people and what is to be returned to you. Tap it to open the full loans list.'] },
+    'Tell Tally when your allowance arrives and it shows what you can spend per day until then. The bar splits your money across your pots.'] },
   { route: '/', target: '[data-tour="home-pots"]', title: 'Your pots', body: [
     'A pot is money set aside for one purpose: food, fees, savings, a trip home. Your pots always add up to exactly what is in your accounts.'] },
   { route: '/', target: '[data-tour="home-quick"]', title: 'Quick actions', body: [
-    'Shortcuts for the things you do most: add cash spending and move money between pots. Below them, this week\u2019s spending by label.'] },
+    'Shortcuts for the things you do most: add cash spending, ask Tally, and move money between pots.'] },
   { route: '/', target: nav('/review'), title: 'Review', body: [
     'Every new transaction lands here first. The number shows how many are waiting for you.'] },
   { route: '/review', target: '.page-head', title: 'Sorting a transaction', body: [
-    'For each one, say what it was (a purchase, income, a loan, a transfer between your own accounts) and which pot it belongs to.',
-    'Tally suggests an answer from how you sorted similar ones before. “Always” saves it as a rule, so next time it is sorted for you.',
+    'One payment at a time: say what it was (spending, income, a loan, a transfer between your own accounts) and which pot it belongs to. Skip any you are not sure about.',
+    'Tally suggests an answer from how you sorted similar ones before. “Save as rule” saves it, so next time it is sorted for you.',
     'Transfers between your own accounts ask for the other account, and loans ask who and how much, so nothing is half recorded.'] },
   { route: '/pots', target: '.head-actions, .page-head', title: 'Pots', body: [
     'Create a pot for anything you want to set money aside for, and move money between pots whenever plans change. Moving money between pots never touches your bank.'] },

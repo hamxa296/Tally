@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2, CircleUser } from 'lucide-react';
 import { api } from '../api/client';
 import { useHome } from '../lib/home';
 import { useSession } from '../lib/session';
@@ -26,8 +26,7 @@ const TABS: Tab[] = [
   { to: '/review', label: 'Review', icon: Inbox, badge: true },
   { to: '/pots', label: 'Pots', icon: Layers },
   { to: '/loans', label: 'Loans', icon: HandCoins },
-  { to: '/accounts', label: 'Accounts', icon: Landmark },
-  { to: '/more', label: 'More', icon: MoreHorizontal },
+  { to: '/more', label: 'You', icon: CircleUser, also: ['/accounts', '/transactions', '/rules', '/summaries', '/plan', '/afford', '/settings'] },
 ];
 
 /** Unread notifications for the bell (REQ-NOT-02): checked every minute and whenever the app comes back. */

@@ -2,13 +2,16 @@ import { useRef, useState, type PointerEvent } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 
-export interface Tab { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: boolean }
+export interface Tab { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: boolean; also?: string[] }
 
 const PAD = 4; // the bar's side padding, matches .tabbar padding
 
-/** Which tab the current page belongs to, or -1 (e.g. Transactions, opened from More). */
+const under = (path: string, to: string) => path === to || path.startsWith(`${to}/`);
+
+/** Which tab the current page belongs to (pages opened from You count as You), or -1. */
 function activeIndex(tabs: Tab[], path: string) {
-  return tabs.findIndex((t) => (t.end ? path === t.to : path === t.to || path.startsWith(`${t.to}/`)));
+  const i = tabs.findIndex((t) => (t.end ? path === t.to : under(path, t.to)));
+  return i >= 0 ? i : tabs.findIndex((t) => t.also?.some((a) => under(path, a)));
 }
 
 /**
@@ -72,7 +75,8 @@ export default function TabBar({ tabs, compact, count }: { tabs: Tab[]; compact:
         style={{ transform: `translateX(${Math.max(0, lensAt) * 100}%)`, opacity: lensAt < 0 ? 0 : 1 }}
       />
       {tabs.map(({ to, label, icon: I, end, badge }, i) => (
-        <NavLink key={to} to={to} end={end} draggable={false} className={hover === i ? 'lensed' : undefined}>
+        <NavLink key={to} to={to} end={end} draggable={false} className={() => [current === i && 'active', hover === i && 'lensed'].filter(Boolean).join(' ') || undefined}
+          aria-current={current === i ? 'page' : undefined}>
           <I size={21} />
           <span className="tab-label">{label}</span>
           {badge && count > 0 && <span className="dot">{count}</span>}
