@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
@@ -60,12 +60,42 @@ function useUnread(initial: number | undefined) {
   return n;
 }
 
+/**
+ * Safari-style tab bar: shrinks when you scroll down to read, comes back when you scroll up,
+ * reach the end of the page, or change page. One passive listener, at most one check per frame.
+ */
+function useCompactBar(path: string) {
+  const [compact, setCompact] = useState(false);
+  const last = useRef(0);
+  useEffect(() => { setCompact(false); last.current = window.scrollY; }, [path]);
+  useEffect(() => {
+    let frame = 0;
+    last.current = window.scrollY;
+    const check = () => {
+      frame = 0;
+      const y = window.scrollY;
+      const dy = y - last.current;
+      if (Math.abs(dy) < 6) return;
+      last.current = y;
+      const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 24;
+      // Keep the bar full size while the guided tour is pointing at it.
+      const touring = !!document.querySelector('.tour-spot');
+      setCompact(dy > 0 && y > 48 && !atEnd && !touring);
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(check); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
+  }, []);
+  return compact;
+}
+
 export default function Layout() {
   const { user } = useSession();
   const { data: home } = useHome();
   const count = home?.to_review ?? 0;
   const unread = useUnread(home?.unread);
   const here = useLocation();
+  const compact = useCompactBar(here.pathname);
 
   return (
     <div className="app">
@@ -93,13 +123,15 @@ export default function Layout() {
             <Bell size={20} />{unread > 0 && <span className="bell-dot">{unread > 9 ? '9+' : unread}</span>}
           </Link>
         )}
-        <Suspense fallback={<div className="page"><Skeleton h={90} n={3} /></div>}><Outlet /></Suspense>
+        <div className="route" key={here.pathname}>
+          <Suspense fallback={<div className="page"><Skeleton h={90} n={3} /></div>}><Outlet /></Suspense>
+        </div>
       </main>
-      <nav className="tabbar" aria-label="Main">
+      <nav className={compact ? 'tabbar compact' : 'tabbar'} aria-label="Main">
         {TABS.map(({ to, label, icon: I, end, badge }) => (
           <NavLink key={to} to={to} end={end}>
             <I size={21} />
-            {label}
+            <span className="tab-label">{label}</span>
             {badge && count > 0 && <span className="dot">{count}</span>}
           </NavLink>
         ))}
