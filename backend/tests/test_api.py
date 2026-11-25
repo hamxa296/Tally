@@ -98,6 +98,30 @@ def test_summary_and_paisa_amounts(client):
     assert s["combined_balance"] == "35000.50"
     assert s["reserved"] == "20000.00"
     assert s["available"] == "15000.50"
+    assert s["unsorted_out"] == "0.00"
+
+
+def test_free_to_spend_takes_off_unsorted_spending(client):
+    """Unsorted payments sit as a minus in Pending; Free to spend must still drop by them. Unsorted income doesn't count."""
+    h = signup(client)
+    a, _, _, everyday = setup_workspace(client, h)
+    def txn(amount, direction):
+        r = client.post("/transactions", json={"account_id": a["id"], "amount": amount, "direction": direction,
+                                               "occurred_at": "2026-11-12T10:00:00"}, headers=h)
+        assert r.status_code == 201, r.text
+        return r.json()["transaction"]
+    spend = txn("2500", "debit")
+    txn("1000", "credit")
+    s = client.get("/summary", headers=h).json()
+    assert spend["status"] == "pending"
+    assert s["combined_balance"] == "33500.50"
+    assert (s["available"], s["unsorted_out"]) == ("12500.50", "2500.00")
+    assert client.get("/home", headers=h).json()["summary"]["available"] == "12500.50"
+    # Sorting it into Everyday keeps Free to spend where it is and clears the gap.
+    r = client.post(f"/transactions/{spend['id']}/assign", json={"intent": "purchase", "pot_id": everyday["id"]}, headers=h)
+    assert r.status_code == 200, r.text
+    s = client.get("/summary", headers=h).json()
+    assert (s["available"], s["unsorted_out"]) == ("12500.50", "0.00")
 
 
 def test_users_cannot_see_each_other(client):

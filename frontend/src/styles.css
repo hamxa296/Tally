@@ -508,6 +508,19 @@ main.content { position: relative; }
   background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 400; line-height: 1.4; box-shadow: 0 8px 24px rgba(0,0,0,.18);
   text-align: left; white-space: normal; letter-spacing: 0; text-transform: none; }
 
+/* Transactions filters: search on its own line, then a 2x2 grid of selects on phones; one row on wider screens. */
+.tx-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.tx-filters .tx-search { grid-column: 1 / -1; }
+.tx-filters .input { height: 40px; min-width: 0; width: 100%; }
+@media (min-width: 640px) {
+  .tx-filters { display: flex; flex-wrap: wrap; }
+  .tx-filters .tx-search { flex: 1 1 220px; }
+  .tx-filters select.input { width: auto; }
+}
+
+/* Home: spending already taken off Free to spend but not sorted into a pot yet. */
+.unsorted-note { display: flex; align-items: center; gap: 6px; margin: -4px 0 10px; color: var(--accent); font-weight: 600; text-decoration: none; }
+
 /* ---------- motion ----------
    Small, quick feedback on every tap, and a soft fade-in when the page changes.
    Only transform and opacity move, so the phone can do it all on the GPU. */
