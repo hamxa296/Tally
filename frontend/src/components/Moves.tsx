@@ -22,7 +22,7 @@ export function MovesBanner() {
           </span>
           <button className="btn sm primary" disabled={busy === m.id} onClick={async () => {
             setBusy(m.id); setError(undefined);
-            try { await api.moveDone(m.id); refresh(); toast(`Noted: ${pkr(m.amount)} moved to ${m.to_account}`); } catch (e) { setError(e); } finally { setBusy(null); }
+            try { await api.moveDone(m.id); refresh('data'); toast(`Noted: ${pkr(m.amount)} moved to ${m.to_account}`); } catch (e) { setError(e); } finally { setBusy(null); }
           }}><Check size={15} /> I’ve moved it</button>
         </div>
       ))}

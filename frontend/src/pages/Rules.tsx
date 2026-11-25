@@ -58,7 +58,7 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
         const r = await api.createRule({ ...body, apply_now: true });
         toast(r.sorted_now ? `Rule saved. It sorted ${r.sorted_now} waiting transaction${r.sorted_now === 1 ? '' : 's'}.` : 'Rule saved');
       }
-      refresh(); onClose();
+      refresh('data'); onClose();
     } catch (e) { setError(e); setBusy(false); }
   };
 
@@ -100,7 +100,7 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
         <button className="btn primary block" disabled={busy || (!noPot && pot == null)} onClick={save}>{rule ? 'Save rule' : 'Create rule'}</button>
         {rule && (
           <button className="btn danger block" disabled={busy} onClick={async () => {
-            try { await api.deleteRule(rule.id); refresh(); toast('Rule deleted'); onClose(); } catch (e) { setError(e); }
+            try { await api.deleteRule(rule.id); refresh('data'); toast('Rule deleted'); onClose(); } catch (e) { setError(e); }
           }}><Trash2 size={16} /> Delete rule</button>
         )}
       </div>
@@ -120,14 +120,14 @@ export default function Rules() {
     const ids = list.map((r) => r.id);
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
     await api.reorderRules(ids);
-    refresh();
+    refresh('data');
   };
 
   return (
     <div className="page">
       <PageHead back="/more" eyebrow={`${list.length} rule${list.length === 1 ? '' : 's'} · first match wins`} title="Rules" actions={<>
         {list.length > 0 && <button className="btn" onClick={async () => {
-          const r = await api.runRules(); refresh();
+          const r = await api.runRules(); refresh('data');
           toast(r.sorted ? `Sorted ${r.sorted} transaction${r.sorted === 1 ? '' : 's'}` : 'Nothing waiting matched a rule');
         }}><Wand2 size={17} /> Run now</button>}
         <button className="btn primary" onClick={() => setSheet('new')}><Plus size={17} /> New rule</button>
@@ -155,7 +155,7 @@ export default function Rules() {
                   <b style={{ display: 'block' }}>{d.when}</b>
                   <span className="sub row" style={{ gap: 6 }}>{pot && <span className="swatch" style={{ background: potColor(pot, pots.data) }} />}→ {d.then} · used {r.times_applied} time{r.times_applied === 1 ? '' : 's'}</span>
                 </button>
-                <Switch checked={r.enabled} label={`Rule ${i + 1} on`} onChange={async (v) => { await api.updateRule(r.id, { enabled: v }); refresh(); }} />
+                <Switch checked={r.enabled} label={`Rule ${i + 1} on`} onChange={async (v) => { await api.updateRule(r.id, { enabled: v }); refresh('data'); }} />
               </div>
             );
           })}

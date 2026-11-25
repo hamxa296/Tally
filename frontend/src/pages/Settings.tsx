@@ -30,7 +30,7 @@ function DarkModeSection() {
 /** REQ-NOT-03/04: this device on or off, and which kinds reach the phone. */
 function NotifySection() {
   const toast = useToast();
-  const cfg = useLoad(api.notifySettings);
+  const cfg = useLoad(api.notifySettings, [], undefined, { on: ['settings'] });
   const [here, setHere] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -87,7 +87,7 @@ function NotifySection() {
 /** REQ-LBL-04: the user's own labels, defined once and reused everywhere. */
 function LabelsSection() {
   const toast = useToast();
-  const all = useLoad(() => api.labels(true), [], 'labels-all');
+  const all = useLoad(() => api.labels(true), [], 'labels-all', { on: ['labels'] });
   const [name, setName] = useState('');
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
@@ -95,7 +95,7 @@ function LabelsSection() {
   const [error, setError] = useState<unknown>();
   const run = async (fn: () => Promise<unknown>, msg: string) => {
     setError(undefined);
-    try { await fn(); refresh(); toast(msg); } catch (e) { setError(e); }
+    try { await fn(); refresh('labels'); toast(msg); } catch (e) { setError(e); }
   };
   const live = (all.data ?? []).filter((l) => !l.archived);
   const old = (all.data ?? []).filter((l) => l.archived);
@@ -174,7 +174,7 @@ function DeleteSheet({ onClose }: { onClose: () => void }) {
 export default function Settings() {
   const { user, setUser, signOut } = useSession();
   const toast = useToast();
-  const fwd = useLoad(api.forwarding);
+  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
   const [name, setName] = useState(user?.full_name ?? '');
   const [del, setDel] = useState(false);
   const [income, setIncome] = useState(false);
@@ -285,7 +285,7 @@ export default function Settings() {
 export function More() {
   const { user, signOut } = useSession();
   const nav = useNavigate();
-  const fwd = useLoad(api.forwarding);
+  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
   const rules = useLoad(api.rules);
   const Row = ({ to, icon: I, label, extra }: { to: string; icon: typeof Mail; label: string; extra?: ReactNode }) => (
     <Link to={to} className="item"><span className="tile-icon" style={{ background: 'var(--bg)', color: 'var(--ink)' }}><I size={18} /></span><span className="grow">{label}</span>{extra}<ChevronRight size={18} className="muted" /></Link>
