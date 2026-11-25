@@ -207,7 +207,7 @@ export default function Settings() {
 
           <section className="card pad row" style={{ alignItems: 'flex-start' }}>
             <span className="tile-icon"><Sparkles size={19} /></span>
-            <span className="grow"><b>AI help</b><InfoTip>Turns on Ask Tally and AI pot suggestions. The AI gets your words and the names of your accounts, pots and people; never balances, account numbers or emails. Nothing is saved until you confirm.</InfoTip>
+            <span className="grow"><b>AI help</b><InfoTip>Turns on Ask Tally and AI pot suggestions. The AI gets your words, the names of your accounts, pots and people, and your totals (pot and account balances, spending, loans) so it can answer properly; never account numbers or emails. Nothing is saved until you confirm.</InfoTip>
               <div className="small muted">Ask Tally and smarter suggestions</div></span>
             <Switch checked={user.llm_opt_in} label="AI help" onChange={(v) => patch({ llm_opt_in: v }, v ? 'AI help on' : 'AI help off')} />
           </section>

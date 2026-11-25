@@ -92,3 +92,11 @@ export interface HomeData {
   assistant: { available: boolean; allowed: boolean };
   week: { title: string; start: string; spent: string; previous: string; by_label: { name: string; color: string; amount: string }[] };
 }
+
+/** Review: one payment described in the user's own words, planned by Tally (see backend services/describe.py). */
+export interface PlanPart {
+  kind: 'spend' | 'income' | 'lent' | 'borrowed' | 'repayment' | 'transfer' | 'other';
+  amount: string; pot_id: number | null; label_id: number | null; person: string | null; loan_id: number | null;
+  claim: boolean; to_account_id: number | null; text: string;
+}
+export interface PaymentPlan { transaction_id: number; parts: PlanPart[]; reply: string | null; missing: string[]; heard?: string | null }

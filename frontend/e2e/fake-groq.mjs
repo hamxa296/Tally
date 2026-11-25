@@ -24,6 +24,15 @@ http.createServer((req, res) => {
     }
     const msgs = JSON.parse(body || '{}').messages ?? [];
     const said = (msgs.at(-1)?.content ?? '').toLowerCase().trim();
+    // Review: describing one payment ("sorting ONE bank payment" is in that prompt).
+    if ((msgs[0]?.content ?? '').includes('sorting ONE bank payment')) {
+      const parts = said.includes('split') ? [
+        { type: 'spend', share: 0.5, label: 'Food', pot: 'Mess' },
+        { type: 'lent', share: 0.5, person: 'Ali' },
+      ] : said.includes('mess') ? [{ type: 'spend', pot: 'Mess', label: 'Food' }] : [];
+      res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ reply: '', parts }) } }] }));
+      return;
+    }
     let actions = replies[said];
     // A follow-up that corrects the last draft: the whole list comes back, fixed.
     if (!actions && said === 'actually it was from nayapay' && msgs.length > 2) {

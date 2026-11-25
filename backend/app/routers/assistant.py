@@ -9,10 +9,11 @@ from app.config import Settings, get_settings
 from app.db import get_db
 from app.deps import current_user
 from app.models import User
-from app.schemas import ApplyIn, ApplyResult, AssistantIn, AssistantOut, ChatTurn, DraftIO
+from app.schemas import (ApplyIn, ApplyResult, AssistantIn, AssistantOut, ChatTurn, DescribeIn, DraftIO, PlanApplied,
+                         PlanApplyIn, PlanOut, PlanPartIO)
 from app.security import RateLimiter
-from app.services import assistant
-from app.services.ledger import InvalidOperation, NotFound
+from app.services import assistant, describe
+from app.services.ledger import InvalidOperation, LedgerError, NotFound
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 limiter = RateLimiter(limit=20, window=60)  # per user: well under Groq's free 30/min
@@ -83,3 +84,66 @@ def apply(body: ApplyIn, user: User = Depends(current_user), db: Session = Depen
             db.rollback()
             failed.append(f"{d.kind}: {exc}")
     return ApplyResult(done=done, failed=failed)
+
+
+def _allowed(user: User) -> None:
+    if not user.llm_opt_in:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Turn on AI help in Settings to use Ask Tally")
+    if not limiter.allow(f"u{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "That's a lot of questions. Wait a minute.")
+
+
+def _plan_out(p: describe.Plan, heard: str | None = None) -> PlanOut:
+    return PlanOut(transaction_id=p.transaction_id, parts=[PlanPartIO(**vars(x)) for x in p.parts],
+                   reply=p.reply, missing=p.missing, heard=heard)
+
+
+@router.post("/describe/{txn_id}", response_model=PlanOut, tags=["review"])
+def describe_payment(txn_id: int, body: DescribeIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+                     settings: Settings = Depends(get_settings)):
+    """Review: "lunch with Ali, split 50/50, Food" → a plan for this one payment, to confirm in one tap."""
+    _allowed(user)
+    try:
+        p = describe.plan(db, settings, user.id, txn_id, body.text, body.default_pot_id,
+                          history=[t.model_dump() for t in body.history])
+    except assistant.AssistantUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    return _plan_out(p)
+
+
+@router.post("/describe/{txn_id}/voice", response_model=PlanOut, tags=["review"])
+async def describe_by_voice(txn_id: int, request: Request, user: User = Depends(current_user),
+                            db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
+    """The same, spoken: the body is raw audio; the card's pot rides in x-default-pot."""
+    _allowed(user)
+    audio = await request.body()
+    try:
+        default = int(request.headers.get("x-default-pot") or 0) or None
+    except ValueError:
+        default = None
+    try:
+        heard = assistant.transcribe(db, settings, user.id, audio, request.headers.get("content-type", ""))
+        if len(heard) < 2:
+            return PlanOut(transaction_id=txn_id, parts=[], reply="I didn't catch that. Try again a little closer to the mic.",
+                           missing=["parts"], heard=heard)
+        p = describe.plan(db, settings, user.id, txn_id, heard, default, history=_voice_history(request))
+    except InvalidOperation as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except assistant.AssistantUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    return _plan_out(p, heard)
+
+
+@router.post("/describe/{txn_id}/apply", response_model=PlanApplied, tags=["review"])
+def apply_plan(txn_id: int, body: PlanApplyIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Carry out the confirmed plan through the normal Review services and checks."""
+    parts = [describe.PlanPart(**p.model_dump()) for p in body.parts]
+    try:
+        done = describe.apply(db, user.id, txn_id, parts, body.pot_id, body.operation_id)
+    except LedgerError:
+        db.rollback()
+        raise   # the app's ledger error handler gives the user the reason
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    return PlanApplied(done=done)
