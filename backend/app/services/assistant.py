@@ -339,7 +339,7 @@ def _detail(t: Transaction, ctx: _Ctx, kids: list[Transaction] | None = None) ->
             f"{', label ' + labels[k.label_id] if k.label_id in labels else ''}" for k in kids))
     else:
         if t.intent is not None:
-            bits.append(t.intent.value.replace("_", " "))
+            bits.append(KIND_WORDS.get(t.intent.value, t.intent.value))
         bits.append(f"pot {pots[t.pot_id]}" if t.pot_id in pots else "no pot")
     if not kids:
         bits.append(f"label {labels[t.label_id]}" if t.label_id in labels else "no label")
@@ -389,7 +389,18 @@ def _find(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str:
     if split_ids:
         for k in db.scalars(select(Transaction).where(Transaction.parent_id.in_(split_ids)).order_by(Transaction.id)):
             kids.setdefault(k.parent_id, []).append(k)
+
+    from app.services import reports
+    parts = [k for ks in kids.values() for k in ks]
+    spend = sum(t.amount for t in rows + parts if reports._is_spend(t) and t.status != TxnStatus.pending)
+    unsorted = sum(t.amount for t in rows if t.status == TxnStatus.pending and t.direction == Direction.debit)
+    other_out = sum(t.amount for t in rows if t.direction == Direction.debit and t.status != TxnStatus.pending
+                    and t.id not in kids and not reports._is_spend(t))
+    other_out += sum(k.amount for k in parts if k.direction == Direction.debit and not reports._is_spend(k))
     head = f"{found} matched; showing {len(rows)}:" if found > len(rows) else f"{found} matched:"
+    sums = [f"spending {_money(spend)}"] + ([f"unsorted {_money(unsorted)}"] if unsorted else []) + \
+        ([f"transfers/loans out (not spending) {_money(other_out)}"] if other_out else [])
+    head += " (" + ", ".join(sums) + ")"
     return head + "\n" + "\n".join(_detail(t, ctx, kids.get(t.id)) for t in rows)
 
 
@@ -534,7 +545,13 @@ Action types (use the user's own names for accounts, pots, labels and people whe
 How to reply:
 - Lead with the answer, using the real numbers (PKR 1,250 style). 1 to 4 short sentences; a short list
   is fine for breakdowns. Add one useful observation or tip when it helps, not every time.
-- Match the user's language: if they write Roman Urdu, answer in natural Roman Urdu.
+- Answer in English by default. Switch to Roman Urdu only when the user's latest message is itself
+  written mostly in Roman Urdu; English with a Pakistani name or "kal" in it is still English.
+- Spending means only purchases (and "other spending"). Transfers between the user's own accounts, moves
+  between pots, loans and repayments are NOT spending; never add them into a spending total. Totals for a
+  period: use the "This month so far" line or ask "spent"; don't add up the recent list yourself.
+- "Where did my money go" for a period → ask "find" with that period and direction "out", then explain
+  each payment (payee, account, pot, label) and the total spending separately from transfers.
 - "Can I afford X": say whether free-to-spend covers it and what's left after. If not, say whether it would
   work by also using protected pots (name them and how much would come out of each), or how short they'd
   be even then. Protected money is the user's to use; just make the trade-off clear.
@@ -555,15 +572,20 @@ Recording rules:
 - Rs, PKR, /-, k (=1,000), lakh (=100,000) are rupees. Roman Urdu: diye/de diye = gave, liye/le liye = took,
   wapis/wapas = back, udhaar = loan, kharcha = spending, bheje = sent.
 - "gave X 500" with no hint of a gift or payment for something → a loan, lent.
-- Shared bills: the user's share is a spend; each friend's share they will pay back is a loan, lent.
+- Shared bills: the user's share is a spend; each friend's share they will pay back is a loan, lent. The
+  friends' shares left the user's account too, so give every one of those loans the SAME "account" and
+  "pot" as the spend. A share that was the user's treat (nobody pays it back) is part of the user's spend.
+  The parts must add up to the whole bill.
 - If the user corrects or adds to what was drafted earlier in the chat, return the COMPLETE updated list.
 
 Examples:
 "chai 120 nayapay se, mess" → {"reply":"","actions":[{"type":"spend","amount":120,"account":"NayaPay","payee":"Chai","pot":"Mess","label":"Food"}]}
 "ali ko 500 diye meezan se aur 2k savings se mess mein" → {"reply":"","actions":[{"type":"loan","direction":"lent","person":"Ali","amount":500,"account":"Meezan"},{"type":"move","from_pot":"Savings","to_pot":"Mess","amount":2000}]}
-"pizza 2400 with hamza and saad, they'll pay me back, easypaisa" → {"reply":"Split three ways: your PKR 800 as Food, and 800 each from Hamza and Saad.","actions":[{"type":"spend","amount":800,"account":"Easypaisa","payee":"Pizza","label":"Food"},{"type":"loan","direction":"lent","person":"Hamza","amount":800},{"type":"loan","direction":"lent","person":"Saad","amount":800}]}
+"pizza 2400 with hamza and saad, they'll pay me back, easypaisa" → {"reply":"Split three ways: your PKR 800 as Food, and 800 each from Hamza and Saad.","actions":[{"type":"spend","amount":800,"account":"Easypaisa","payee":"Pizza","label":"Food"},{"type":"loan","direction":"lent","person":"Hamza","amount":800,"account":"Easypaisa"},{"type":"loan","direction":"lent","person":"Saad","amount":800,"account":"Easypaisa"}]}
+"1500 cheezious meezan se, 4 log the, usman aur bilal denge, zain meri treat" → {"reply":"PKR 375 each: yours and Zain's as Food, Usman and Bilal owe you 375 each.","actions":[{"type":"spend","amount":750,"account":"Meezan","payee":"Cheezious","label":"Food"},{"type":"loan","direction":"lent","person":"Usman","amount":375,"account":"Meezan","note":"Cheezious"},{"type":"loan","direction":"lent","person":"Bilal","amount":375,"account":"Meezan","note":"Cheezious"}]}
 "how much is left in mess" → {"reply":"Mess has PKR 3,200 left. That's about PKR 230 a day until your allowance on 10 Dec.","actions":[]}
 "where did the 950 go, which account" → {"reply":"","actions":[{"type":"ask","question":"find","amount":950}]}
+"where did i spend my money yesterday" → {"reply":"","actions":[{"type":"ask","question":"find","period":"yesterday","direction":"out","count":20}]}
 "what's in the no label part" → {"reply":"","actions":[{"type":"ask","question":"find","label":"none","period":"month","direction":"out"}]}
 "food pe october mein kitna kharcha hua" → {"reply":"","actions":[{"type":"ask","question":"spent","label":"Food","period":"2026-10"}]}
 "can i buy a phone for 30k" → {"reply":"Not from free money: you have PKR 12,000 free to spend, 18,000 short. Taking 18,000 from Savings (PKR 40,000, protected) would cover it and leave Savings at 22,000.","actions":[]}
@@ -573,6 +595,12 @@ Examples:
 
 def _pkr(paisa: int) -> str:
     return _money(paisa)
+
+
+KIND_WORDS = {"purchase": "spending", "other": "other spending", "income": "income",
+              "own_transfer": "transfer between own accounts, NOT spending",
+              "loan_given": "loan given/repaid, NOT spending", "loan_repayment": "loan repaid to user, NOT income",
+              "reversal": "reversal/refund"}
 
 
 def _snapshot(db: Session, user_id: int, ctx: _Ctx) -> str:
@@ -649,7 +677,9 @@ def _snapshot(db: Session, user_id: int, ctx: _Ctx) -> str:
             if t.pot_id in pot_names:
                 bits.append(f"pot {pot_names[t.pot_id]}")
             if t.status == TxnStatus.pending:
-                bits.append("unsorted")
+                bits.append("unsorted (not counted as spending yet; could be a transfer)")
+            elif t.intent is not None:
+                bits.append(KIND_WORDS.get(t.intent.value, t.intent.value))
             rl.append(" ".join(bits))
         lines.append("Recent transactions: " + "; ".join(rl) + ".")
     return "\n".join(lines)
@@ -674,8 +704,10 @@ def _prompt(ctx: _Ctx, snapshot: str = "") -> str:
 
 _COMPOSE = """You are Tally, a warm, sharp money buddy for a Pakistani university student. The user asked something
 and Tally looked up the facts below from their records. Write the reply: lead with the answer using the
-real numbers, 1 to 4 short sentences (a short list is fine for breakdowns), add one useful observation only
-if it helps. Match their language (Roman Urdu if they wrote Roman Urdu). Use only these facts and the
+real numbers, 1 to 4 short sentences (a short list is fine for lists of payments), add one useful
+observation only if it helps. Answer in English unless the user's latest message is written mostly in
+Roman Urdu. Transfers between their own accounts, pot moves and loans are not spending: list them apart
+and never add them into spending totals. Use only these facts and the
 snapshot; never invent numbers. Plain text, no JSON, no emojis."""
 
 
