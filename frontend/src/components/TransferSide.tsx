@@ -37,7 +37,7 @@ export function MissingSideCard({ t, accounts }: { t: Transaction; accounts: Acc
   const [error, setError] = useState<unknown>();
   const run = async (fn: () => Promise<unknown>, msg: string) => {
     setBusy(true); setError(undefined);
-    try { await fn(); refresh(); toast(msg); } catch (e) { setError(e); setBusy(false); }
+    try { await fn(); refresh('data'); toast(msg); } catch (e) { setError(e); setBusy(false); }
   };
   return (
     <article className="card pad stack" aria-label={`Transfer missing its other side: ${pkr(t.amount)}`}>

@@ -54,7 +54,7 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
         await api.createLoan({ direction, person: person.trim(), amount: a, started_at: startOfDay(started), due_at: due ? startOfDay(due) : null, pot_id: pot === '' ? null : pot, note: note || null, kind: direction === 'lent' && claim ? 'claim' : 'loan' });
         toast(direction === 'borrowed' ? `Recorded: you owe ${person.trim()} ${pkr(a)}` : `Recorded: ${person.trim()} owes you ${pkr(a)}`);
       }
-      refresh();
+      refresh('data');
       onClose();
     } catch (err) { setError(err); setBusy(false); }
   }
@@ -142,7 +142,7 @@ function SettleCard({ it }: { it: ReviewItem }) {
   const cash = toPaisa(parts[0].pay.settlement_cash ?? '0');
   const go = async (action: ReviewAction) => {
     setBusy(true); setError(undefined);
-    try { for (const x of parts) await api.reviewLoan(x.loan.id, action, undefined, x.pay.id); refresh(); toast(action === 'confirm' ? 'Confirmed' : `Told ${who}`); }
+    try { for (const x of parts) await api.reviewLoan(x.loan.id, action, undefined, x.pay.id); refresh('data'); toast(action === 'confirm' ? 'Confirmed' : `Told ${who}`); }
     catch (e) { setError(e); setBusy(false); }
   };
   return (
@@ -178,7 +178,7 @@ function ReviewCard({ it }: { it: ReviewItem }) {
   const state = pay ? pay.review : l.review;
   const go = async (action: ReviewAction, amt?: string) => {
     setBusy(true); setError(undefined);
-    try { await api.reviewLoan(l.id, action, amt, pay?.id); refresh(); toast(action === 'propose' ? `Sent to ${l.person}` : 'Done'); }
+    try { await api.reviewLoan(l.id, action, amt, pay?.id); refresh('data'); toast(action === 'propose' ? `Sent to ${l.person}` : 'Done'); }
     catch (e) { setError(e); setBusy(false); }
   };
   const side = l.direction === 'borrowed' ? `You owe ${l.person}` : `${l.person} owes you`;
@@ -242,7 +242,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
       const a = parseAmount(amount);
       if (txn === '' && !a) throw new Error('Enter an amount greater than zero.');
       await api.addLoanPayment(loan.id, txn === '' ? { amount: a!, paid_at: startOfDay(day), note: label || undefined } : { transaction_id: txn, amount: a ?? undefined, note: label || undefined });
-      refresh();
+      refresh('data');
       toast('Repayment recorded');
       onClose();
     } catch (err) { setError(err); setBusy(false); }
@@ -262,7 +262,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
             {loan.payments.map((p) => (
               <div key={p.id} className="item">
                 <span className="grow">{pkr(p.amount)}<div className="sub">{dayLabel(p.paid_at)}{p.transaction_id ? ' · from a transaction' : ''}{p.note ? ` · ${p.note}` : ''}</div></span>
-                <button className="icon-btn" aria-label="Remove this repayment" onClick={async () => { await api.deleteLoanPayment(loan.id, p.id); refresh(); onClose(); }}><Trash2 size={16} /></button>
+                <button className="icon-btn" aria-label="Remove this repayment" onClick={async () => { await api.deleteLoanPayment(loan.id, p.id); refresh('data'); onClose(); }}><Trash2 size={16} /></button>
               </div>
             ))}
           </div>
@@ -289,7 +289,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
           <button className="btn grow" onClick={() => setEdit(true)}>Edit</button>
           <button className="btn danger" onClick={async () => {
             if (!window.confirm(`Delete the loan with ${loan.person}? Its repayments are deleted too.`)) return;
-            await api.deleteLoan(loan.id); refresh(); toast('Loan deleted'); onClose();
+            await api.deleteLoan(loan.id); refresh('data'); toast('Loan deleted'); onClose();
           }}><Trash2 size={15} /> Delete</button>
         </div>
       </div>
@@ -350,7 +350,7 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
   const others = people.filter((x) => x.id !== me.id);
   const act = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true); setError(undefined);
-    try { await fn(); refresh(); toast(done); onClose(); } catch (e) { setError(e); setBusy(false); }
+    try { await fn(); refresh('data'); toast(done); onClose(); } catch (e) { setError(e); setBusy(false); }
   };
   return (
     <Sheet title={g.name} onClose={onClose}>
@@ -388,7 +388,7 @@ function LinkBox({ me }: { me: Person }) {
         <span className="small muted">Linked<InfoTip>Loans and repayments with {me.name} show up on both sides for the other to confirm.</InfoTip></span>
         <button className="btn soft" onClick={async () => {
           if (!window.confirm(`Unlink from ${me.name}? You each keep your own copy.`)) return;
-          try { await api.unpairPerson(me.id); refresh(); toast('Unlinked'); } catch (e) { setError(e); }
+          try { await api.unpairPerson(me.id); refresh('data'); toast('Unlinked'); } catch (e) { setError(e); }
         }}>Unlink</button>
         <ErrorNote error={error} />
       </div>
@@ -506,7 +506,7 @@ export default function Loans() {
             <section>
               <h2 className="row"><span className="grow">Not on your loans list yet</span>
                 <button className="btn sm primary" onClick={async () => {
-                  const r = await api.adoptLoans(); refresh();
+                  const r = await api.adoptLoans(); refresh('data');
                   toast(`${r.loans_created} loan${r.loans_created === 1 ? '' : 's'} added, ${r.repayments_linked} repayment${r.repayments_linked === 1 ? '' : 's'} matched${r.left_unlinked ? `; ${r.left_unlinked} need sorting again in Transactions` : ''}`);
                 }}>Add them to loans</button></h2>
               <div className="card list">

@@ -50,7 +50,7 @@ export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: 
     try {
       const r = await api.addTransaction({ account_id: cash.id, amount: a, direction: 'debit', occurred_at: new Date().toISOString(), counterparty: what.trim() || undefined, label_id: label });
       if (!r.duplicate && r.transaction.status === 'pending') await api.assign(r.transaction.id, 'purchase', p.id);
-      refresh();
+      refresh('data');
       toast(`${pkr(a)} cash from ${p.name}`);
       setAmount(''); setWhat(''); setLabel(null); setArmed(null); setCount((n) => n + 1);
     } catch (e) { setError(e); } finally { setBusy(false); }
