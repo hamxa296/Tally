@@ -2,14 +2,14 @@ import { lazy, StrictMode, Suspense, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import '@fontsource/jetbrains-mono/400.css';
-import '@fontsource/anton/latin-400.css';
-import '@fontsource-variable/bricolage-grotesque/index.css';
+import '@fontsource-variable/urbanist/index.css';
 import './styles.css';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ui';
 import { SessionProvider, useSession } from './lib/session';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { startPwa } from './lib/pwa';
+import { startGlide } from './lib/glide';
 import Auth from './pages/Auth';
 import Home from './pages/Home';
 import { prefetch, setCacheOwner } from './lib/data';
@@ -106,6 +106,7 @@ export function App() {
 }
 
 startPwa();
+startGlide();
 // Start loading Home before React has even drawn anything: on a phone that overlaps the two (NFR-PRF-04).
 {
   const u = savedUser();

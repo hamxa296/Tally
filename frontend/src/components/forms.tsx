@@ -7,7 +7,7 @@ import type { Account, Pot } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { nowLocalInput } from '../lib/dates';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
-import { ErrorNote, InfoTip, Sheet, useToast } from './ui';
+import { ErrorNote, InfoTip, Sheet, Slider, SwipeConfirm, useToast } from './ui';
 
 function useSubmit(onDone: () => void) {
   const [busy, setBusy] = useState(false);
@@ -177,9 +177,17 @@ export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?
           <input className="input money" inputMode="decimal" enterKeyHint="done" value={amount} placeholder="PKR 0"
             onChange={(e) => { setAmount(e.target.value); setConfirm(null); }} />
         </label>
-        {source && toPaisa(source.balance) > 0 && (
-          <div className="chips"><button type="button" className="chip" onClick={() => setAmount(source.balance)}>All of it · {pkr(source.balance)}</button></div>
-        )}
+        {source && toPaisa(source.balance) > 0 && (() => {
+          const max = Math.floor(toPaisa(source.balance) / 100);
+          const step = max > 20000 ? 500 : max > 2000 ? 50 : max > 200 ? 10 : 1;
+          return (
+            <div className="stack" style={{ gap: 6 }}>
+              <Slider label="Amount slider" max={max} step={step} value={Math.floor(toPaisa(parseAmount(amount) ?? '0') / 100)}
+                onChange={(v) => { setAmount(v >= max ? source.balance : String(v)); setConfirm(null); }} />
+              <div className="slider-row"><span>PKR 0</span><button type="button" className="chip" onClick={() => setAmount(source.balance)}>All of it · {pkr(source.balance)}</button></div>
+            </div>
+          );
+        })()}
         <div className="field">From{tiles(src, setSrc, -1, 'From')}</div>
         <div className="field">To{tiles(dst, setDst, src, 'To')}</div>
         {tooMuch && <div className="alert info">{potLabel(source)} has {pkr(source!.balance)}.</div>}
@@ -187,7 +195,7 @@ export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?
           <div className="alert info">Different accounts: Tally will remind you to move the money across.</div>
         )}
         {confirm ? <div className="warn small">{confirm}</div> : <ErrorNote error={error} />}
-        <button className="btn primary block" disabled={busy || tooMuch || src === dst}>{confirm ? 'Yes, move it' : 'Move money'}</button>
+        <SwipeConfirm type="submit" disabled={busy || tooMuch || src === dst}>{confirm ? 'Yes, move it' : 'Move money'}</SwipeConfirm>
       </form>
     </Sheet>
   );

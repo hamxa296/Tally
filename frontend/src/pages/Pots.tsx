@@ -136,7 +136,7 @@ export default function Pots() {
               {g.account && g.unclaimed > 0 && (
                 <button type="button" className="chip" style={{ marginBottom: 6 }} onClick={() => setSheet({ move: unalloc?.id ?? 0 })}>{pkr(fromPaisa(g.unclaimed))} not in a pot · Sort it</button>
               )}
-              {g.account && g.unclaimed < 0 && <p className="tiny" style={{ color: 'var(--danger)', margin: '0 0 6px' }}>Pots hold {pkr(fromPaisa(-g.unclaimed))} more than this account has</p>}
+              {g.account && g.unclaimed < 0 && <p className="short-chip">{pkr(fromPaisa(-g.unclaimed))} short: pots here hold more than the account</p>}
               <div className="card list">
                 {g.pots.map(card)}
                 <button className="item" onClick={() => setSheet({ new: g.account?.id ?? null })}>
