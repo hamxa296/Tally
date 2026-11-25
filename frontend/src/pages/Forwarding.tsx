@@ -24,7 +24,7 @@ const OUTCOME: Record<string, [string, 'ok' | 'warn' | '']> = {
 
 /** The last emails that reached this address and what happened to each (REQ-ING-14). Content is never kept. */
 function AlertLog() {
-  const log = useLoad(api.forwardingLog);
+  const log = useLoad(api.forwardingLog, [], undefined, { on: ['forwarding'] });
   if (!log.data?.length) return null;
   return (
     <section className="card list" aria-label="Recent emails">
@@ -161,8 +161,8 @@ function ApprovalCard({ src, onDone }: { src: ForwardingSource; onDone: (e?: unk
 
 export default function Forwarding() {
   const toast = useToast();
-  const fwd = useLoad(api.forwarding);
-  const filters = useLoad(api.forwardingFilters);
+  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
+  const filters = useLoad(api.forwardingFilters, [], undefined, { on: ['forwarding'] });
   const [confirmNew, setConfirmNew] = useState(false);
   const [removing, setRemoving] = useState<ForwardingSource | null>(null);
   const [adding, setAdding] = useState(false);
@@ -179,7 +179,7 @@ export default function Forwarding() {
   const settingUp = !anyActive || adding || approvals.length > 0;
   useEffect(() => {
     if (!settingUp) return;
-    const t = setInterval(() => refresh(), 5000);
+    const t = setInterval(() => refresh('forwarding'), 5000);
     return () => clearInterval(t);
   }, [settingUp]);
 
@@ -194,7 +194,7 @@ export default function Forwarding() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast('Filter file downloaded');
   };
-  const done = (e?: unknown) => { if (e) setError(e); refresh(); };
+  const done = (e?: unknown) => { if (e) setError(e); refresh('forwarding'); };
 
   return (
     <div className="page">
@@ -293,7 +293,7 @@ export default function Forwarding() {
           </div>
 
           <div className="row wrap" style={{ gap: 8 }}>
-            {settingUp && <button className="btn grow" onClick={() => refresh()}><RefreshCw size={16} /> Check again</button>}
+            {settingUp && <button className="btn grow" onClick={() => refresh('forwarding')}><RefreshCw size={16} /> Check again</button>}
             <button className="btn grow" onClick={() => setConfirmNew(true)}><RefreshCw size={16} /> Get a new address</button>
           </div>
         </div>
@@ -303,7 +303,7 @@ export default function Forwarding() {
           <div className="stack">
             <p className="muted" style={{ margin: 0 }}>{removing.address} stops adding alerts. If it keeps forwarding, Tally asks you again before using anything from it. To stop it completely, also remove the forwarding rule in that inbox.</p>
             <button className="btn primary block" onClick={async () => {
-              try { await api.removeForwardingSource(removing.id); refresh(); toast('Inbox removed'); } catch (e) { setError(e); }
+              try { await api.removeForwardingSource(removing.id); refresh('forwarding'); toast('Inbox removed'); } catch (e) { setError(e); }
               setRemoving(null);
             }}>Remove</button>
             <button className="btn block" onClick={() => setRemoving(null)}>Cancel</button>
@@ -315,7 +315,7 @@ export default function Forwarding() {
           <div className="stack">
             <p className="muted" style={{ margin: 0 }}>The old one stops working, and you’ll set up every inbox again.</p>
             <button className="btn primary block" onClick={async () => {
-              try { await api.regenerateForwarding(); refresh(); toast('New address ready'); } catch (e) { setError(e); }
+              try { await api.regenerateForwarding(); refresh('forwarding'); toast('New address ready'); } catch (e) { setError(e); }
               setConfirmNew(false);
             }}>Yes, new address</button>
             <button className="btn block" onClick={() => setConfirmNew(false)}>Cancel</button>

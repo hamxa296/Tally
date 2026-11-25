@@ -59,7 +59,7 @@ export function LimitSheet({ pot, label, limits, onClose }: { pot: Pot | null; l
         if (!a) throw new Error('Limits must be amounts greater than zero.');
         await api.setLimit(period, a, label ? null : pot?.id ?? null, label?.id ?? null);
       }
-      refresh(); toast('Limits saved'); onClose();
+      refresh('data'); toast('Limits saved'); onClose();
     } catch (e) { setError(e); setBusy(false); }
   };
   return (
@@ -94,7 +94,7 @@ function CommitmentSheet({ pots, c, onClose }: { pots: Pot[]; c?: Commitment; on
     try {
       const body = { name: name.trim(), amount: a, due_date: due, pot_id: pot ? +pot : null, repeat: repeat || null };
       if (c) await api.updateCommitment(c.id, body); else await api.addCommitment(body);
-      refresh(); toast(c ? 'Bill updated' : 'Bill added'); onClose();
+      refresh('data'); toast(c ? 'Bill updated' : 'Bill added'); onClose();
     } catch (e) { setError(e); setBusy(false); }
   };
   return (
@@ -118,7 +118,7 @@ function CommitmentSheet({ pots, c, onClose }: { pots: Pot[]; c?: Commitment; on
         </label>
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy || !name.trim()} onClick={save}>{c ? 'Save' : 'Add bill'}</button>
-        {c && <button className="btn danger block" disabled={busy} onClick={async () => { await api.deleteCommitment(c.id); refresh(); toast('Bill deleted'); onClose(); }}><Trash2 size={16} /> Delete</button>}
+        {c && <button className="btn danger block" disabled={busy} onClick={async () => { await api.deleteCommitment(c.id); refresh('data'); toast('Bill deleted'); onClose(); }}><Trash2 size={16} /> Delete</button>}
       </div>
     </Sheet>
   );
@@ -132,10 +132,10 @@ function SpottedRow({ b }: { b: SpottedBill }) {
     setBusy(true);
     try {
       await api.addCommitment({ name: b.name, amount: b.amount, due_date: b.next_due, pot_id: b.pot_id, repeat: 'month' });
-      refresh(); toast(`${b.name} added as a monthly bill`);
+      refresh('data'); toast(`${b.name} added as a monthly bill`);
     } catch { setBusy(false); }
   };
-  const no = async () => { setBusy(true); await api.dismissSpotted(b.key).catch(() => {}); refresh(); };
+  const no = async () => { setBusy(true); await api.dismissSpotted(b.key).catch(() => {}); refresh('data'); };
   return (
     <div className="soft stack" style={{ gap: 8, padding: '10px 12px' }}>
       <div className="row small" style={{ gap: 8 }}>
@@ -198,7 +198,7 @@ export default function Plan() {
                       </div>
                     </button>
                     <span className="amt">{pkr(c.amount)}</span>
-                    <button className="btn sm" aria-label={`Mark ${c.name} paid`} onClick={async () => { await api.updateCommitment(c.id, { done: true }); refresh(); toast(c.repeat ? `${c.name} paid. Next one added.` : `${c.name} marked paid`); }}><Check size={15} /> Paid</button>
+                    <button className="btn sm" aria-label={`Mark ${c.name} paid`} onClick={async () => { await api.updateCommitment(c.id, { done: true }); refresh('data'); toast(c.repeat ? `${c.name} paid. Next one added.` : `${c.name} marked paid`); }}><Check size={15} /> Paid</button>
                   </div>
                 );
               })}

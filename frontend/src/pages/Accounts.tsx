@@ -27,7 +27,7 @@ export function CheckBalance({ accounts, initial }: { accounts: Account[]; initi
     try {
       const r = await api.reconcile(acct, v, adjust);
       setCheck(r);
-      if (adjust) { refresh(); toast(`Recorded ${pkr(r.difference.replace('-', ''))} adjustment`); setCheck(null); setAmount(''); }
+      if (adjust) { refresh('data'); toast(`Recorded ${pkr(r.difference.replace('-', ''))} adjustment`); setCheck(null); setAmount(''); }
     } catch (e) { setError(e); } finally { setBusy(false); }
   };
   const diff = check ? toPaisa(check.difference) : 0;
@@ -90,7 +90,7 @@ function EditAccountSheet({ account, onClose }: { account: Account; onClose: () 
     setBusy(true);
     try {
       await api.updateAccount(account.id, patch);
-      refresh();
+      refresh('data');
       toast(msg);
       onClose();
     } catch (err) {
@@ -122,7 +122,7 @@ const SUB: Record<string, string> = { meezan: 'Meezan Bank', nayapay: 'NayaPay',
 
 export default function Accounts() {
   const accounts = useLoad(api.accounts);
-  const fwd = useLoad(api.forwarding);
+  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
   const [sheet, setSheet] = useState<null | 'add' | 'csv'>(null);
   const [editing, setEditing] = useState<Account | null>(null);
   const list = (accounts.data ?? []).filter((a) => !a.archived);

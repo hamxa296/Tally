@@ -23,7 +23,7 @@ export const changed = () => window.dispatchEvent(new Event('tally:notifications
 /** Ask once, in context, to send these to the phone too (REQ-NOT-03). */
 export function PushOffer({ compact = false }: { compact?: boolean }) {
   const toast = useToast();
-  const cfg = useLoad(api.notifySettings);
+  const cfg = useLoad(api.notifySettings, [], undefined, { on: ['settings'] });
   const [on, setOn] = useState<boolean | null>(null);
   const [error, setError] = useState<unknown>();
   useEffect(() => { void currentSubscription().then((s) => setOn(!!s)); }, []);

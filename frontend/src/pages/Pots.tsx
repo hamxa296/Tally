@@ -38,7 +38,7 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
   const { data: limitData } = useLoad(api.limits);
   const save = async (patch: Parameters<typeof api.updatePot>[1], msg: string) => {
     setBusy(true);
-    try { await api.updatePot(pot.id, patch); refresh(); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
+    try { await api.updatePot(pot.id, patch); refresh('data'); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
   };
   return (
     <Sheet title={sys ? pot.name : 'Edit pot'} onClose={onClose}>

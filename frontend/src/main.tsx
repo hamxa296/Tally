@@ -14,8 +14,9 @@ import { startPwa } from './lib/pwa';
 import Auth from './pages/Auth';
 import Home from './pages/Home';
 import { prefetch, setCacheOwner } from './lib/data';
+import { loadHome } from './lib/home';
 import { savedUser } from './lib/session';
-import { api, auth } from './api/client';
+import { auth } from './api/client';
 
 // Screens other than Home and sign-in load when first opened, so the app starts with less code (NFR-PRF-04).
 const Accounts = lazy(() => import('./pages/Accounts'));
@@ -110,7 +111,7 @@ startPwa();
 {
   const u = savedUser();
   setCacheOwner(u ? String(u.id) : null);
-  if (auth.token && window.location.pathname === '/') prefetch('home', api.home);
+  if (auth.token && window.location.pathname === '/') prefetch('home', loadHome);
 }
 
 createRoot(document.getElementById('root')!).render(
