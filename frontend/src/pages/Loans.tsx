@@ -301,22 +301,25 @@ function LoanRow({ l, pots, onOpen }: { l: RegisteredLoan; pots: Pot[]; onOpen: 
   const paid = toPaisa(l.amount) ? Math.round((toPaisa(l.paid) / toPaisa(l.amount)) * 100) : 0;
   const pot = pots.find((p) => p.id === l.pot_id);
   const due = l.due_at ? dueLabel(isoDay(l.due_at)) : null;
+  const what = l.direction === 'borrowed' ? 'You borrowed' : l.kind === 'claim' ? 'You paid for them' : 'You lent';
+  const late = !!due && due.includes('overdue');
+  const meta = [pot?.name, l.note, dayLabel(l.started_at)].filter(Boolean).join(' · ');
   return (
-    <button className="item" style={{ display: 'block', textAlign: 'left' }} onClick={onOpen}>
-      <div className="row">
-        <span className="grow"><b>{l.direction === 'borrowed' ? 'You borrowed' : l.kind === 'claim' ? 'You paid for them' : 'You lent'} {pkr(l.amount)}</b>
-          {l.kind === 'claim' && <span className="pill" style={{ marginLeft: 6 }}>To claim back</span>}
-          <div className="sub row" style={{ gap: 6 }}>
-            {pot && <><span className="swatch" style={{ background: potColor(pot, pots) }} />{pot.name} · </>}
-            {l.note ? `${l.note} · ` : ''}{dayLabel(l.started_at)} · {l.settled ? WORDS[l.direction].settled : `${pkr(l.paid)} of ${pkr(l.amount)} back`}
-            {!l.settled && due && <span style={due.includes('overdue') ? { color: 'var(--danger)', fontWeight: 600 } : undefined}> · {due}</span>}
-            {l.review === 'waiting' && <span> · you said {pkr(l.proposed_amount ?? '0')}, waiting for {l.person}</span>}
-            {l.payments.some((p) => p.review === 'waiting') && <span> · repayment waiting for {l.person}</span>}
-          </div>
+    <button className="loan-row" onClick={onOpen}>
+      <span className="loan-top">
+        <span className="grow" style={{ minWidth: 0 }}>
+          <span className="loan-what">{what} {pkr(l.amount)}{l.kind === 'claim' && <span className="pill" style={{ marginLeft: 6 }}>To claim back</span>}</span>
+          <span className="loan-meta ellipsis">{pot && <span className="swatch" style={{ background: potColor(pot, pots) }} />}{meta}</span>
         </span>
-        {l.settled ? <span className="pill ok">Settled</span> : <span className="amt">{pkr(l.outstanding)}</span>}
-      </div>
-      {!l.settled && <div className="bar" style={{ marginTop: 8 }}><div style={{ width: `${paid}%` }} /></div>}
+        {l.settled ? <span className="pill ok">Settled</span> : <span className="loan-left"><span className="num">{pkr(l.outstanding)}</span><span className="tiny muted">left</span></span>}
+      </span>
+      {!l.settled && <span className="loan-bar"><span style={{ width: `${paid}%` }} /></span>}
+      <span className="loan-foot">
+        <span>{l.settled ? WORDS[l.direction].settled : `${pkr(l.paid)} of ${pkr(l.amount)} back`}</span>
+        {!l.settled && due && <span className={`due-chip${late ? ' late' : ''}`}>{due}</span>}
+      </span>
+      {l.review === 'waiting' && <span className="loan-note">You said {pkr(l.proposed_amount ?? '0')}, waiting for {l.person}</span>}
+      {l.payments.some((p) => p.review === 'waiting') && <span className="loan-note">A repayment is waiting for {l.person}</span>}
     </button>
   );
 }
@@ -442,7 +445,7 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots:
       <button type="button" className="person-row" aria-expanded={open} onClick={toggle}>
         <Avatar name={g.name} size={44} />
         <span className="grow" style={{ minWidth: 0 }}>
-          <span className="person-name">{g.name}{g.linked && <span className="pill ok" style={{ marginLeft: 6 }}>Linked</span>}</span>
+          <span className="person-name">{g.name}{g.linked && <span className="linked-tag">Linked</span>}</span>
           <span className="person-sub ellipsis">{sub}</span>
         </span>
         <span className="sr-only">{headline}</span>
@@ -452,8 +455,8 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots:
         </span>
       </button>
       {open && <div className="person-body">
-        <div className="card list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}</div>
-        <div className="row wrap" style={{ gap: 8 }}>
+        <div className="loan-list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}</div>
+        <div className="row wrap person-acts" style={{ gap: 8 }}>
           {g.net > 0 && !g.linked && <ShareOwed g={g} />}
           <button type="button" className="btn sm" onClick={onEdit}>{g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}</button>
         </div>

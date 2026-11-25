@@ -163,10 +163,85 @@ export function InfoTip({ children, label = 'What is this?' }: { children: React
   );
 }
 
-/** An amount the way the brand shows it: a small grey "PKR" and the number in Inter Tight. */
-export function Money({ value, className, sign }: { value: string; className?: string; sign?: '-' | '+' | '' }) {
-  const [, cur, num] = /^(.*?PKR) (.*)$/.exec(pkr(value, sign === undefined ? {} : { sign })) ?? [];
-  return <span className={`money${className ? ` ${className}` : ''}`}><small>{cur}</small> {num}</span>;
+/** An amount the way the brand shows it: a small grey "PKR", the number, and any paisa in grey.
+ * With `count`, the number rolls up to its value when it first shows or changes. */
+export function Money({ value, className, sign, count }: { value: string; className?: string; sign?: '-' | '+' | ''; count?: boolean }) {
+  const shown = useCountUp(value, !!count);
+  const [, cur, num] = /^(.*?PKR) (.*)$/.exec(pkr(shown, sign === undefined ? {} : { sign })) ?? [];
+  const [whole, cents] = (num ?? '').split('.');
+  return <span className={`money${className ? ` ${className}` : ''}`}><small>{cur}</small> {whole}{cents !== undefined && <span className="cents">.{cents}</span>}</span>;
+}
+
+const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** Rolls a money string from where it was (zero the first time) to its new value over ~0.7s. */
+function useCountUp(value: string, on: boolean) {
+  const [shown, setShown] = useState(on && !reduceMotion() ? '0' : value);
+  const from = useRef(0);
+  useEffect(() => {
+    const target = Number(value);
+    if (!on || reduceMotion() || !Number.isFinite(target)) { setShown(value); return; }
+    const start = from.current, t0 = performance.now(), dur = 720;
+    const dp = value.includes('.') ? 2 : 0;
+    let raf = 0;
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 4);
+      const v = start + (target - start) * e;
+      setShown(k < 1 ? v.toFixed(dp) : value);
+      if (k < 1) raf = requestAnimationFrame(tick); else from.current = target;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); from.current = target; };
+  }, [value, on]);
+  return shown;
+}
+
+/** A range slider with a filled track and a springy thumb. */
+export function Slider({ value, min = 0, max, step = 1, onChange, label }: { value: number; min?: number; max: number; step?: number; onChange: (v: number) => void; label: string }) {
+  const pct = max > min ? ((Math.min(Math.max(value, min), max) - min) / (max - min)) * 100 : 0;
+  return (
+    <input type="range" className="slider" aria-label={label} min={min} max={max} step={step} value={Math.min(value, max)}
+      style={{ ['--p' as string]: `${pct}%` }} onChange={(e) => onChange(Number(e.target.value))} />
+  );
+}
+
+/** Slide the knob to the end to confirm. A tap or Enter works too, so it never blocks anyone. */
+export function SwipeConfirm({ children, onConfirm, disabled, type = 'button' }: { children: ReactNode; onConfirm?: () => void; disabled?: boolean; type?: 'button' | 'submit' }) {
+  const track = useRef<HTMLButtonElement>(null);
+  const [x, setX] = useState(0);
+  const [drag, setDrag] = useState(false);
+  const [done, setDone] = useState(false);
+  const start = useRef<{ px: number; max: number; moved: boolean } | null>(null);
+  const finish = () => {
+    setDone(true);
+    if (type === 'submit') track.current?.form?.requestSubmit(); else onConfirm?.();
+    window.setTimeout(() => { setDone(false); setX(0); }, 900);
+  };
+  return (
+    <button ref={track} type="button" className={`swipe${drag ? ' dragging' : ''}${done ? ' done' : ''}`} disabled={disabled}
+      style={{ ['--x' as string]: `${x}px` }}
+      onClick={() => { if (start.current?.moved) { start.current = null; return; } finish(); }}
+      onPointerDown={(e) => {
+        const el = track.current!; const max = el.clientWidth - 56;
+        start.current = { px: e.clientX - x, max, moved: false }; setDrag(true); el.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const s = start.current; if (!s || !drag) return;
+        const nx = Math.max(0, Math.min(s.max, e.clientX - s.px));
+        if (Math.abs(nx) > 4) s.moved = true;
+        setX(nx);
+      }}
+      onPointerUp={() => {
+        const s = start.current; setDrag(false);
+        if (!s) return;
+        if (s.moved && x >= s.max * 0.85) { setX(s.max); finish(); } else setX(0);
+      }}
+      onPointerCancel={() => { setDrag(false); setX(0); start.current = null; }}>
+      <span className="swipe-label" style={{ opacity: Math.max(0, 1 - x / 160) }}>{children}</span>
+      <span className="swipe-chev" aria-hidden>›››</span>
+      <span className="swipe-knob" aria-hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
+    </button>
+  );
 }
 
 /** The tally-mark logo: four strokes and a slash. */
