@@ -91,7 +91,7 @@ export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: 
         </div>
         <ErrorNote error={error} />
         <div className="row">
-          <button type="button" className="btn sm" style={{ border: 0, background: 'none', paddingLeft: 0 }} onClick={onMore}>Other kind of transaction</button>
+          <button type="button" className="tour-skip" onClick={onMore}>Other kind of transaction</button>
           <span className="grow" />
           <button type="button" className="btn sm primary" onClick={onClose}>{count ? `Done (${count} added)` : 'Close'}</button>
         </div>

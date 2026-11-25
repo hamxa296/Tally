@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, CalendarClock, Gauge, ChevronRight, Mic, Plus, Search } from 'lucide-react';
+import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronRight, Eye, EyeOff, Gauge, Mic, Plus, Search } from 'lucide-react';
 import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
 import { AskTallySheet } from '../components/AskTally';
@@ -75,6 +75,23 @@ function AiOptInSheet({ onClose, onOn }: { onClose: () => void; onOn: () => Prom
   );
 }
 
+/** Days until money arrives, as a ring of ticks: one per day of a 30-day month, the gone ones dark. */
+function PaydayDial({ days }: { days: number | null }) {
+  const N = 30, left = days == null ? N : Math.min(days, N), gone = N - left;
+  return (
+    <span className="dial" aria-hidden>
+      <svg viewBox="0 0 100 100">
+        {Array.from({ length: N }, (_, i) => {
+          const a = (i / N) * Math.PI * 2, r1 = 40, r2 = 48;
+          return <line key={i} className={`tick${i < gone ? ' on' : ''}${i === gone && days != null ? ' now' : ''}`} style={{ animationDelay: `${i * 14}ms` }}
+            x1={50 + r1 * Math.cos(a)} y1={50 + r1 * Math.sin(a)} x2={50 + r2 * Math.cos(a)} y2={50 + r2 * Math.sin(a)} />;
+        })}
+      </svg>
+      <span className="dial-mid"><span><b>{days ?? '–'}</b><span>{days === 1 ? 'day left' : 'days left'}</span></span></span>
+    </span>
+  );
+}
+
 export default function Home() {
   const { user, setUser } = useSession();
   // One request for the whole screen, shown from the last visit while it loads (NFR-PRF-04).
@@ -118,13 +135,16 @@ export default function Home() {
   const askOpen = (voice?: boolean) => setSheet(ai.data!.allowed ? (voice ? 'voice' : 'ask') : 'aioptin');
   const alerts = (limits.data ?? []).filter((l) => l.level !== 'ok');
   const dueSoon = (bills.data ?? []).filter((c) => c.due_date <= addDays(7));
+  const next = user ? nextIncomeFor(user) : null;
+  const [hide, setHide] = useState(() => { try { return localStorage.getItem('tally.hide') === '1'; } catch { return false; } });
+  const toggleHide = () => setHide((v) => { try { localStorage.setItem('tally.hide', v ? '0' : '1'); } catch { /* private mode */ } return !v; });
   const topPots = [...userPots].sort((a, b) => toPaisa(b.balance) - toPaisa(a.balance)).slice(0, 3);
 
   return (
     <div className="page home">
       <h1 className="sr-only">Home</h1>
       <header className="home-head">
-        <TallyMark size={28} />
+        <span className="home-avatar" aria-hidden><TallyMark size={24} color="var(--cta)" /></span>
         <div className="grow">
           <div className="eyebrow-caps">{today}</div>
           <div className="home-hello">{greeting}</div>
@@ -139,18 +159,23 @@ export default function Home() {
       <ErrorNote error={s.error} />
       <MovesBanner />
       {!loaded ? <Skeleton h={190} n={2} /> : (
-        <div className="home-col stack" style={{ gap: 28 }}>
+        <div className="home-col stack" style={{ gap: 14 }}>
           <section className="balance-card" data-tour="home-balance">
-            <div className="stack" style={{ gap: 6 }}>
-              <div className="bc-label">Free to spend</div>
-              <Money value={s.data!.available} className="bc-amount" />
+            <div className="stack" style={{ gap: 4 }}>
+              <div className="bc-top">
+                <span className="bc-label">Free to spend</span>
+                <button className="bc-eye" aria-label={hide ? 'Show amounts' : 'Hide amounts'} aria-pressed={hide} onClick={toggleHide}>
+                  {hide ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+                <span className="bc-pill">{(accounts.data ?? []).filter((a) => !a.archived).length} accounts</span>
+              </div>
+              <Money value={s.data!.available} className={`bc-amount${hide ? ' hidden' : ''}`} count />
               {(() => {
                 // REQ-AFF-05: what that is per day until money next arrives.
-                const n = user ? nextIncomeFor(user) : null;
-                if (!n) return <button className="bc-line" aria-label="Set when your money arrives" onClick={() => setSheet('income')}>Set your payday to see a daily amount</button>;
+                if (!next) return <button className="bc-line" aria-label="Set when your money arrives" onClick={() => setSheet('income')}>Set your payday to see a daily amount <ChevronRight size={14} /></button>;
                 return (
                   <button className="bc-line" aria-label="Daily amount" onClick={() => setSheet('income')}>
-                    <b>{pkr(perDay(toPaisa(s.data!.available), n.days))}</b> a day for {n.days} day{n.days === 1 ? '' : 's'} <span className="bc-dim">· money comes {shortDate(n.date)}</span>
+                    <b className="bc-chip">{pkr(perDay(toPaisa(s.data!.available), next.days))}</b> a day for {next.days} day{next.days === 1 ? '' : 's'} <span className="bc-dim">· money comes {shortDate(next.date)}</span>
                   </button>
                 );
               })()}
@@ -159,7 +184,7 @@ export default function Home() {
               <div className="stack" style={{ gap: 10 }}>
                 <div className="bc-split" aria-hidden>
                   {inPots.map((p) => <span key={p.id} style={{ flex: toPaisa(p.balance), background: potColor(p, pots.data) }} />)}
-                  {unplanned && toPaisa(unplanned.balance) > 0 && <span style={{ flex: toPaisa(unplanned.balance), background: 'rgba(237, 230, 214, .18)' }} />}
+                  {unplanned && toPaisa(unplanned.balance) > 0 && <span style={{ flex: toPaisa(unplanned.balance), background: 'rgba(255, 255, 255, .16)' }} />}
                 </div>
                 <div className="bc-foot">
                   <span>{inPots.length} pot{inPots.length === 1 ? '' : 's'} · {pkr((potTotal / 100).toFixed(2))}</span>
@@ -172,9 +197,9 @@ export default function Home() {
           </section>
 
           <div className={`home-actions${ai.data?.available ? '' : ' two'}`} data-tour="home-quick">
-            <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="ha-icon cta"><Plus size={24} strokeWidth={2.2} /></span>Add spending</button>
-            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally"><span className="ha-icon"><Mic size={22} /></span>Ask Tally</button>}
-            <button onClick={() => setSheet('move')}><span className="ha-icon"><ArrowLeftRight size={22} /></span>Move money</button>
+            <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="ha-icon cta"><Plus size={22} strokeWidth={2.4} /></span>Add spending</button>
+            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally"><span className="ha-icon"><Mic size={20} /></span>Ask Tally</button>}
+            <button onClick={() => setSheet('move')}><span className="ha-icon"><ArrowLeftRight size={20} /></span>Move money</button>
           </div>
 
           {(toReview > 0 || alerts.length > 0 || dueSoon.length > 0 || setupLeft > 0) && (
@@ -216,16 +241,46 @@ export default function Home() {
             </div>
           )}
 
+          <div className="bento">
+            <button className="tile span2" onClick={() => setSheet('income')} aria-label={next ? `${next.days} days to payday` : 'Set your payday'}>
+              <span className="tile-label">Payday</span>
+              <PaydayDial days={next?.days ?? null} />
+              <span className="tile-sub" style={{ textAlign: 'center' }}>{next ? shortDate(next.date) : 'Tap to set it'}</span>
+            </button>
+            {h && (() => {
+              const spent = toPaisa(h.week.spent), prev = toPaisa(h.week.previous);
+              const top = h.week.by_label.find((x) => x.name !== 'No label');
+              const change = prev > 0 ? Math.round(((spent - prev) / prev) * 100) : null;
+              const fill = Math.round((spent / Math.max(spent, prev, 1)) * 14);
+              return (
+                <Link to="/summaries?period=week" className="tile" aria-label="Spending this week">
+                  <span className="tile-label">This week</span>
+                  <Money value={h.week.spent} className="tile-amt" />
+                  <span className="tile-sub ellipsis">{top ? <>mostly {top.name}</> : spent > 0 ? 'spent so far' : 'nothing spent yet'}</span>
+                  {change !== null && spent > 0 && <span className={`trend ${change > 0 ? 'up' : 'down'}`}>{change > 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{Math.abs(change)}% vs last week</span>}
+                  <span className="dots-bar" aria-hidden>{Array.from({ length: 14 }, (_, i) => <i key={i} className={i < fill ? 'on' : ''} style={{ animationDelay: `${i * 18}ms` }} />)}</span>
+                </Link>
+              );
+            })()}
+            {h && (
+              <Link to="/loans" className="tile dark" aria-label="Loans">
+                <span className="tile-label">People owe you</span>
+                <Money value={h.loans.owed_to_me} className="tile-amt" />
+                <span className="tile-sub" style={{ color: '#8C8C88' }}>You owe {pkr(h.loans.i_owe)}</span>
+              </Link>
+            )}
+          </div>
+
           <section data-tour="home-pots">
             <div className="section-head">
-              <span className="eyebrow-caps">Pots</span>
+              <span className="section-title">Pots</span>
               <Link to="/pots" className="link-btn">See all</Link>
             </div>
             <div className="plain-list">
               {topPots.map((p) => (
                 <Link key={p.id} to="/pots" className="plain-row">
-                  <span className="dot8" style={{ background: potColor(p, pots.data) }} />
-                  <span className="grow">{potLabel(p)}</span>
+                  <span className="pot-ico" style={{ background: potColor(p, pots.data) }}>{potLabel(p).slice(0, 1).toUpperCase()}</span>
+                  <span className="grow ellipsis">{potLabel(p)}</span>
                   <span className="num" style={toPaisa(p.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(p.balance).replace('PKR ', '')}</span>
                 </Link>
               ))}
@@ -237,18 +292,6 @@ export default function Home() {
               )}
             </div>
           </section>
-
-          {h && toPaisa(h.week.spent) > 0 && (
-            <Link to="/summaries?period=week" className="plain-row week-row" aria-label="Spending this week">
-              <span className="grow"><span className="muted">Spent this week</span>
-                {(() => {
-                  const top = h.week.by_label.find((x) => x.name !== 'No label');
-                  return top && <span className="muted small"> · mostly <span className="swatch" style={{ background: top.color, width: 8, height: 8 }} /> {top.name}</span>;
-                })()}</span>
-              <span className="num">{pkr(h.week.spent)}</span>
-              <ChevronRight size={16} className="muted" />
-            </Link>
-          )}
         </div>
       )}
 

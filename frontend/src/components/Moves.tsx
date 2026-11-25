@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { api } from '../api/client';
 import { refresh, useLoad } from '../lib/data';
 import { pkr } from '../lib/money';
@@ -13,17 +13,24 @@ export function MovesBanner() {
   const [busy, setBusy] = useState<number | null>(null);
   if (!moves.data?.length) return null;
   return (
-    <section className="card pad stack" aria-label="Money to move" style={{ gap: 10, borderLeft: '4px solid var(--warn, #B5651D)' }}>
-      <b>Money to move</b>
+    <section className="moves" aria-label="Money to move">
+      <div className="moves-head">
+        <b>Move between accounts</b>
+        <span className="tiny muted">Your pots expect this money somewhere else</span>
+      </div>
       {moves.data.map((m) => (
-        <div key={m.id} className="row" style={{ gap: 10, alignItems: 'center' }}>
-          <span className="grow small">
-            <b>{pkr(m.amount)}</b> is still in <b>{m.from_account}</b> but belongs in <b>{m.to_account}</b>. Have you moved it?
+        <div key={m.id} className="move-row">
+          <span className="sr-only">{pkr(m.amount)} is still in {m.from_account} but belongs in {m.to_account}. Have you moved it?</span>
+          <span className="move-path grow" aria-hidden>
+            <span className="ellipsis">{m.from_account}</span>
+            <ArrowRight size={14} className="muted" style={{ flex: 'none' }} />
+            <span className="ellipsis">{m.to_account}</span>
           </span>
-          <button className="btn sm primary" disabled={busy === m.id} onClick={async () => {
+          <span className="num move-amt" aria-hidden>{pkr(m.amount)}</span>
+          <button className="move-done" aria-label="I’ve moved it" disabled={busy === m.id} onClick={async () => {
             setBusy(m.id); setError(undefined);
             try { await api.moveDone(m.id); refresh('data'); toast(`Noted: ${pkr(m.amount)} moved to ${m.to_account}`); } catch (e) { setError(e); } finally { setBusy(null); }
-          }}><Check size={15} /> I’ve moved it</button>
+          }}><Check size={15} strokeWidth={2.6} /> Done</button>
         </div>
       ))}
       <ErrorNote error={error} />
