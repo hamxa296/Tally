@@ -58,6 +58,8 @@ function systemTheme(): Theme {
 /** Apply the theme to the document root. */
 function applyTheme(theme: Theme) {
   document.documentElement.setAttribute('data-theme', theme);
+  // Status bar / browser chrome: black in dark mode, brand green in light.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#1E5C45');
 }
 
 /* ---------- context ---------- */
