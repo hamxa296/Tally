@@ -386,3 +386,25 @@ def test_afford_says_what_protected_money_would_cover(ws):
     r = ask(30000)          # more than free money, less than free + Savings (20,000, protected)
     assert r.startswith("Only by using protected money") and "Savings (PKR 20,000)" in r
     assert ask(5_000_000_000).startswith("No. Even with protected pots")
+
+
+def test_find_says_where_a_payment_went(ws):
+    client, h, a, n, savings, everyday = ws
+    t = client.post("/transactions", json={"account_id": n["id"], "amount": "950", "direction": "debit",
+                                           "occurred_at": "2026-11-21T06:00:00Z", "counterparty": "Cheezious"}, headers=h).json()["transaction"]
+    labels = {x["name"]: x["id"] for x in client.get("/labels", headers=h).json()}
+    client.post(f"/transactions/{t['id']}/assign", json={"intent": "purchase", "pot_id": everyday["id"],
+                                                         "label_id": labels["Food"]}, headers=h)
+    db, uid = _db(client), _uid(client, h)
+    ask = lambda **q: assistant.parse(db, Settings(), uid, "x", call=js("", {"type": "ask", "question": "find", **q})).reply
+    r = ask(amount=950)
+    assert "Cheezious" in r and "account NayaPay" in r and "pot Everyday" in r and "label Food" in r
+    assert ask(amount=1780).startswith("No transactions matched")
+    assert "Cheezious" in ask(payee="cheez")
+
+
+def test_the_same_question_twice_is_answered_once(ws):
+    client, h, *_ = ws
+    q = {"type": "ask", "question": "loans"}
+    r = assistant.parse(_db(client), Settings(), _uid(client, h), "x", call=js("", q, q)).reply
+    assert r == "No open loans. All settled."
