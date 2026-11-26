@@ -196,7 +196,7 @@ export default function Settings() {
           <Link to="/settings/forwarding" className="card pad row">
             <span className="tile-icon"><Mail size={19} /></span>
             <span className="grow"><b>Email forwarding</b></span>
-            <span className={`pill ${fwdOn ? 'ok' : 'warn'}`}>{fwdOn ? 'Working' : fwd.data?.status === 'awaiting_confirmation' ? 'Confirm in Gmail' : 'Set up'}</span>
+            {fwd.data && <span className={`pill ${fwdOn ? 'ok' : 'warn'}`}>{fwdOn ? 'Working' : fwd.data?.status === 'awaiting_confirmation' ? 'Confirm in Gmail' : 'Set up'}</span>}
             <ChevronRight size={18} className="muted" />
           </Link>
 
@@ -310,7 +310,7 @@ export function More() {
         </div>
         <div className="group-label" style={{ padding: '6px 4px 0' }}>Setup</div>
         <div className="card list">
-          <Row to="/settings/forwarding" icon={Mail} label="Email forwarding" extra={<span className={`pill ${fwd.data?.status === 'active' ? 'ok' : 'warn'}`}>{fwd.data?.status === 'active' ? 'On' : 'Off'}</span>} />
+          <Row to="/settings/forwarding" icon={Mail} label="Email forwarding" extra={fwd.data && <span className={`pill ${fwd.data.status === 'active' ? 'ok' : 'warn'}`}>{fwd.data.status === 'active' ? 'On' : 'Off'}</span>} />
           <Row to="/settings" icon={Cog} label="Settings and privacy" />
         </div>
         <div className="card list">

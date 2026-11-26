@@ -1,15 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Check, CircleHelp, Copy, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { initials } from '../lib/pots';
 import { pkr } from '../lib/money';
 
 export function PageHead({ title, back, actions }: { eyebrow?: ReactNode; title: string; back?: string | boolean; actions?: ReactNode }) {
   const nav = useNavigate();
+  // Go back to wherever you came from (Home, after a search); the fixed path is only for a page opened directly.
+  const fresh = useLocation().key === 'default';
+  const goBack = () => (typeof back === 'string' && fresh ? nav(back) : nav(-1));
   return (
     <header className="page-head">
       {back && (
-        <button className={`back${back === '/more' ? ' mobile-back' : ''}`} aria-label="Back" onClick={() => (typeof back === 'string' ? nav(back) : nav(-1))}>
+        <button className={`back${back === '/more' ? ' mobile-back' : ''}`} aria-label="Back" onClick={goBack}>
           <ArrowLeft size={18} />
         </button>
       )}
@@ -174,14 +177,22 @@ export function Money({ value, className, sign, count }: { value: string; classN
 
 const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Rolls a money string from where it was (zero the first time) to its new value over ~0.7s. */
+/** The roll up from zero plays once per app open; after that amounts show straight away. */
+const COUNTED = 'tally.counted';
+const hasCounted = () => { try { return sessionStorage.getItem(COUNTED) === '1'; } catch { return false; } };
+const markCounted = () => { try { sessionStorage.setItem(COUNTED, '1'); } catch { /* private mode */ } };
+
+/** Rolls a money string from where it was to its new value over ~0.7s (from zero only on the first open). */
 function useCountUp(value: string, on: boolean) {
-  const [shown, setShown] = useState(on && !reduceMotion() ? '0' : value);
-  const from = useRef(0);
+  const [first] = useState(() => on && !reduceMotion() && !hasCounted());
+  const [shown, setShown] = useState(first ? '0' : value);
+  const from = useRef(first ? 0 : Number(value) || 0);
   useEffect(() => {
     const target = Number(value);
     if (!on || reduceMotion() || !Number.isFinite(target)) { setShown(value); return; }
+    markCounted();
     const start = from.current, t0 = performance.now(), dur = 720;
+    if (start === target) { setShown(value); return; }
     const dp = value.includes('.') ? 2 : 0;
     let raf = 0;
     const tick = (t: number) => {
