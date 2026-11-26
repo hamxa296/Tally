@@ -228,7 +228,8 @@ export const api = {
   deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
   sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null; kind?: LoanKind }) =>
     request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),
-  adoptLoans: () => request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt'),
+  adoptLoans: (transaction_ids?: number[]) =>
+    request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt', transaction_ids ? { transaction_ids } : undefined),
   people: () => request<Person[]>('GET', '/people'),
   renamePerson: (id: number, name: string) => request<Person>('PATCH', `/people/${id}`, { name }),
   mergePerson: (id: number, intoId: number) => request<Person>('POST', `/people/${id}/merge`, { into_id: intoId }),

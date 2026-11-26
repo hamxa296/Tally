@@ -701,6 +701,10 @@ class LoanSortOut(BaseModel):
     loan: RegisteredLoanOut
 
 
+class AdoptLoansIn(BaseModel):
+    transaction_ids: list[int] | None = None  # None: every loan-sorted transaction not on the list yet
+
+
 class AdoptLoansOut(BaseModel):
     loans_created: int
     repayments_linked: int

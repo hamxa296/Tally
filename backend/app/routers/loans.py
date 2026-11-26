@@ -9,7 +9,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import LoanDirection, Person, User
 from app.money import to_paisa, to_pkr
-from app.schemas import AdoptLoansOut, InviteOut, LoanReviewIn, PairIn, PairPerson, PairPreview, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, PersonMerge, PersonOut, PersonPatch, RegisteredLoanOut
+from app.schemas import AdoptLoansIn, AdoptLoansOut, InviteOut, LoanReviewIn, PairIn, PairPerson, PairPreview, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, PersonMerge, PersonOut, PersonPatch, RegisteredLoanOut
 from app.services import loans, peers
 
 router = APIRouter(prefix="/loans", tags=["loans"])
@@ -47,9 +47,10 @@ def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)
 
 
 @router.post("/adopt", response_model=AdoptLoansOut)
-def adopt(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def adopt(body: AdoptLoansIn | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Turn loan transactions sorted before loans had details into registered loans (REQ-LON-09)."""
-    c, r, left = loans.adopt_sorted_loans(db, user.id)
+    ids = set(body.transaction_ids) if body and body.transaction_ids is not None else None
+    c, r, left = loans.adopt_sorted_loans(db, user.id, ids)
     peers.push(db, user.id)
     return AdoptLoansOut(loans_created=c, repayments_linked=r, left_unlinked=left)
 

@@ -491,6 +491,18 @@ def test_older_loan_transactions_become_real_loans(db, setup):
     assert loans.adopt_sorted_loans(db, s["u"].id) == (0, 0, 1)          # running again changes nothing
 
 
+def test_one_old_loan_row_can_be_added_on_its_own(db, setup):
+    s = setup
+    hassan, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 24_000, Direction.debit, T0, counterparty="Hassan")
+    petrol, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 500_000, Direction.debit, T0, counterparty="Petrol")
+    for t in (hassan, petrol):
+        ledger.assign_transaction(db, s["u"].id, t.id, Intent.loan_given, s["food"].id)
+    assert loans.adopt_sorted_loans(db, s["u"].id, {hassan.id}) == (1, 0, 0)
+    assert [v.loan.person for v in loans.list_registered(db, s["u"].id)] == ["Hassan"]
+    ledger.unassign_transaction(db, s["u"].id, petrol.id)               # "Not a loan": back to Review
+    assert loans.balances(db, s["u"].id) == []
+
+
 # ---------------------------------------------------------------- a transfer always has both sides (REQ-CPY-09, -10)
 from app.models import TxnStatus  # noqa: E402
 from app.parsers.base import ParsedAlert  # noqa: E402
