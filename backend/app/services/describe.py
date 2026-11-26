@@ -64,7 +64,8 @@ Rules:
   ways). Leave both null to share the rest equally.
 - "split 50/50 with Ali, he owes me" on money out → spend share 0.5 + lent share 0.5 person Ali.
 - "I paid for everyone, X, Y owe me" → one spend part for the user plus one lent part per friend, equal
-  shares, unless the user says they didn't eat/use it themselves.
+  shares, unless the user says they didn't eat/use it themselves. With a head-count ("4 of us"), each
+  person is 1/N; a share nobody pays back (a treat) belongs to the user's spend.
 - "pot" is where the money comes from (money out) or goes into (money in). "label" is what spending was
   for. "put it in Food" could mean either; if Food is a pot use it as the pot, if it's a label use it as
   the label, if both, use both. Pick a pot or label only from the user's lists; leave it empty otherwise.
@@ -74,6 +75,7 @@ Rules:
 Examples (money out PKR 2,000 at "Cheezious"):
 "lunch with ali split 50/50 he owes me, food" → {"reply":"","parts":[{"type":"spend","share":0.5,"label":"Food","pot":"Food"},{"type":"lent","share":0.5,"person":"Ali","pot":"Food"}]}
 "sab ka khana tha, hamza aur saad mujhe denge" → {"reply":"Split three ways.","parts":[{"type":"spend","share":0.3333},{"type":"lent","share":0.3333,"person":"Hamza"},{"type":"lent","share":0.3334,"person":"Saad"}]}
+"four of us ate, usman and bilal owe me, zain was my treat" → {"reply":"Your share and Zain's are yours; Usman and Bilal owe you a quarter each.","parts":[{"type":"spend","share":0.5},{"type":"lent","share":0.25,"person":"Usman"},{"type":"lent","share":0.25,"person":"Bilal"}]}
 "1500 mess, 500 was for saad" → {"reply":"","parts":[{"type":"spend","amount":1500,"pot":"Mess","label":"Food"},{"type":"lent","amount":500,"person":"Saad","pot":"Mess"}]}
 "paying back usman" → {"reply":"","parts":[{"type":"repayment","person":"Usman"}]}
 """
@@ -133,6 +135,13 @@ def _split_amounts(total: int, raw: list[dict]) -> list[int] | None:
     elif shares and abs(rest) <= total // 100:   # "0.33 + 0.33 + 0.33": rounding lands on the last share
         out[shares[-1]] += rest
     vals = [x or 0 for x in out]
+    spend = [i for i, a in enumerate(raw) if a.get("type") == "spend"]
+    if sum(vals) != total and len(spend) == 1:
+        # Shares for friends that don't cover the bill ("4 of us, two pay me back, one was my treat"), or a
+        # spend given as the whole bill: the user's own spending is whatever the others don't owe.
+        others = sum(v for i, v in enumerate(vals) if i != spend[0])
+        if 0 < others < total and all(v > 0 for i, v in enumerate(vals) if i != spend[0]):
+            vals[spend[0]] = total - others
     return vals if sum(vals) == total and all(x > 0 for x in vals) else None
 
 
