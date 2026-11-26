@@ -4,12 +4,14 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource-variable/urbanist/index.css';
 import './styles.css';
+import './liquid-glass.css';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ui';
 import { SessionProvider, useSession } from './lib/session';
 import { ThemeProvider, useTheme } from './lib/theme';
 import { startPwa } from './lib/pwa';
 import { startGlide } from './lib/glide';
+import { startLiquidGlass } from './components/LiquidGlass';
 import Auth from './pages/Auth';
 import Home from './pages/Home';
 import { prefetch, setCacheOwner } from './lib/data';
@@ -107,6 +109,7 @@ export function App() {
 
 startPwa();
 startGlide();
+startLiquidGlass();
 // Start loading Home before React has even drawn anything: on a phone that overlaps the two (NFR-PRF-04).
 {
   const u = savedUser();

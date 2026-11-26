@@ -1,0 +1,96 @@
+/* Liquid glass: a lit rim plus a frosted, slightly warped backdrop. Used sparingly, only on
+   things that float over the page (tab bar, round header buttons, Home's action buttons).
+   Cards and lists stay matte. See components/LiquidGlass.tsx. */
+.lg-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+:root {
+  --lg-tint: rgba(250, 250, 248, .62);
+  --lg-blur: blur(18px) saturate(180%);
+  /* bright top-left edge, soft dark bottom-right edge, a faint inner glow and a soft lift */
+  --lg-rim:
+    inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .95),
+    inset -1px -1px 0 -.5px rgba(255, 255, 255, .7),
+    inset 3px 3px 1px -3px rgba(0, 0, 0, .22),
+    inset -3px -3px 1px -3px rgba(0, 0, 0, .18),
+    inset 0 0 6px 4px rgba(255, 255, 255, .35),
+    0 0 0 .5px rgba(0, 0, 0, .06),
+    0 6px 20px rgba(0, 0, 0, .07);
+}
+[data-theme="dark"] {
+  --lg-tint: rgba(28, 28, 28, .6);
+  --lg-blur: blur(20px) saturate(160%) brightness(.85);
+  --lg-rim:
+    inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .32),
+    inset -1px -1px 0 -.5px rgba(255, 255, 255, .18),
+    inset 3px 3px 1px -3.5px rgba(255, 255, 255, .5),
+    inset -3px -3px 1px -3.5px rgba(255, 255, 255, .7),
+    inset 0 0 6px 4px rgba(255, 255, 255, .05),
+    0 8px 24px rgba(0, 0, 0, .5);
+}
+
+.liquid,
+.tabbar, [data-theme="dark"] .tabbar,
+.bell, [data-theme="dark"] .bell,
+.round-btn, [data-theme="dark"] .round-btn,
+.home-actions .ha-icon:not(.cta), [data-theme="dark"] .home-actions .ha-icon:not(.cta) {
+  background: var(--lg-tint);
+  box-shadow: var(--lg-rim);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+}
+/* Chromium can also bend what's behind the glass (Safari can't, it keeps the plain frost). */
+[data-lg-warp] :is(.liquid, .tabbar, .bell, .round-btn) { backdrop-filter: url(#liquid-glass) blur(6px) saturate(180%); }
+
+/* the orange action keeps its fill, with the same rim so it sits in the same family */
+.home-actions .ha-icon.cta, [data-theme="dark"] .home-actions .ha-icon.cta {
+  box-shadow:
+    inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .55),
+    inset -1px -1px 0 -.5px rgba(255, 255, 255, .25),
+    inset 0 -6px 10px -4px rgba(120, 30, 0, .35),
+    0 8px 20px -6px color-mix(in srgb, var(--cta) 55%, transparent);
+}
+
+/* tab bar: clear glass, ink icons, the orange lens slides underneath */
+.tabbar a { color: color-mix(in srgb, var(--ink) 55%, transparent); }
+.tabbar a.active, .tabbar a.lensed { color: #fff; }
+.tabbar.dragging a.active:not(.lensed) { color: color-mix(in srgb, var(--ink) 55%, transparent); }
+.tab-lens::before {
+  box-shadow:
+    inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .5),
+    inset -1px -1px 0 -.5px rgba(255, 255, 255, .2),
+    0 4px 12px -4px color-mix(in srgb, var(--cta) 60%, transparent);
+}
+.tabbar.dragging .tab-lens::before {
+  background: color-mix(in srgb, var(--cta) 82%, transparent);
+  box-shadow:
+    inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .7),
+    inset -1px -1px 0 -.5px rgba(255, 255, 255, .35),
+    0 6px 18px -4px color-mix(in srgb, var(--cta) 70%, transparent);
+}
+.tabbar .dot { background: var(--ink); color: var(--bg); border-color: transparent; }
+.tabbar a.active .dot { background: #fff; color: var(--cta); border-color: transparent; }
+
+/* press: glass swells a touch, like iOS */
+.liquid, .bell, .round-btn { transition: transform .35s var(--spring), box-shadow .2s; }
+.liquid:active:not(:disabled), .bell:active, .round-btn:active { transform: scale(1.06); }
+.home-actions button:active .ha-icon { transform: scale(1.06); }
+
+/* <LiquidButton> sizes */
+.lg-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 999px;
+  color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lg-btn.sm { height: 36px; padding: 0 14px; font-size: 13.5px; }
+.lg-btn.md { height: 46px; padding: 0 20px; }
+.lg-btn.lg { height: 56px; padding: 0 28px; font-size: 16px; }
+.lg-btn.icon { width: 44px; height: 44px; padding: 0; }
+.lg-btn:disabled { opacity: .5; cursor: not-allowed; }
+.lg-btn:focus-visible { outline: 2px solid var(--cta); outline-offset: 3px; }
+
+/* people who ask for less transparency get the solid surfaces back */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid, .tabbar, [data-theme="dark"] .tabbar, .bell, .round-btn, .home-actions .ha-icon:not(.cta) {
+    background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liquid:active:not(:disabled), .bell:active, .round-btn:active, .home-actions button:active .ha-icon { transform: none; }
+}
