@@ -18,6 +18,7 @@ import re
 import urllib.error
 import uuid
 import urllib.parse
+from decimal import Decimal
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -773,7 +774,13 @@ def _complete(settings: Settings, messages: list[dict], json_mode: bool = True) 
             return resp, model
         except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError, KeyError) as exc:  # 429/5xx/timeouts: try backup
             last = exc
-            log.warning("assistant: %s failed: %s", model, type(exc).__name__)
+            detail = ""
+            if isinstance(exc, urllib.error.HTTPError):
+                try:
+                    detail = f" {exc.code} {json.loads(exc.read() or b'{}').get('error', {}).get('message', '')[:200]}"
+                except (ValueError, OSError, AttributeError):
+                    detail = f" {exc.code}"
+            log.warning("assistant: %s failed: %s%s", model, type(exc).__name__, detail)
     raise AssistantUnavailable("Ask Tally is busy right now. Try again in a minute, or use the forms.") from last
 
 
@@ -893,6 +900,7 @@ def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
         d = _draft(ctx, name, args)
         if isinstance(d, Draft):
             drafts.append(d)
+    _shared_bill(drafts, asked)
     said = said if said and not said.startswith("{") else ""
     answers = list(dict.fromkeys(answers))   # the same question asked twice is answered once
     if answers:
@@ -904,6 +912,28 @@ def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
     else:
         reply = "I didn't catch anything to record or answer there. Try “chai 120 from NayaPay” or ask “how am I doing this month?”."
     return Parsed(drafts, reply, model)
+
+
+def _shared_bill(drafts: list[Draft], asked: str) -> None:
+    """A bill paid for friends: the model sometimes records the WHOLE bill as spending and the friends' shares as
+    loans on top, charging the account twice. When the spend equals a number the user said and the loans fit
+    inside it, the spend becomes the bill minus the loans. Loans from the same bill also take its account/pot."""
+    spends = [d for d in drafts if d.kind == "spend" and d.amount]
+    lent = [d for d in drafts if d.kind == "loan" and d.direction == "lent" and d.amount]
+    if len(spends) != 1 or not lent:
+        return
+    s = spends[0]
+    for d in lent:
+        if d.account_id in (None, s.account_id):
+            d.account_id = d.account_id or s.account_id
+            if d.pot_id is None and s.pot_id is not None:
+                d.pot_id = s.pot_id
+            d.missing = [m for m in d.missing if getattr(d, m, None) in (None, "")]
+    same = [d for d in lent if d.account_id == s.account_id]
+    said = {Decimal(x.replace(",", "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", asked)}
+    bill, shares = Decimal(s.amount), sum(Decimal(d.amount) for d in same)
+    if same and bill in said and (bill + shares) not in said and 0 < shares < bill:
+        s.amount = f"{bill - shares:.2f}"
 
 
 def _compose(settings: Settings, snapshot: str, history: list[dict] | None, asked: str, facts: list[str],

@@ -114,3 +114,34 @@ def test_small_talk_and_nonsense_get_a_reply_not_an_error(ws):
     assert p.drafts == [] and p.reply.startswith("Hi!")
     empty = assistant.parse(db, Settings(), uid, "asdf", call=lambda m: {"choices": [{"message": {"content": ""}}]})
     assert empty.reply.startswith("I didn't catch")
+
+
+def test_whole_bill_as_spend_plus_loans_is_not_charged_twice(ws):
+    """The real model once drafted spend 1500 + two loans of 375 for a 1500 bill."""
+    client, h, a, n, savings, everyday = ws
+    before = _balances(client, h)["Meezan"]
+    p = assistant.parse(_db(client), Settings(), _uid(client, h),
+                        "paid 1500 at cheezious from meezan for 4 of us, usman and bilal will pay me back, zain was my treat",
+                        call=js("",
+        {"type": "spend", "amount": 1500, "account": "Meezan", "payee": "Cheezious", "pot": "Everyday"},
+        {"type": "loan", "direction": "lent", "person": "Usman", "amount": 375, "account": "Meezan"},
+        {"type": "loan", "direction": "lent", "person": "Bilal", "amount": 375, "account": "Meezan"}))
+    assert [d.amount for d in p.drafts] == ["750.00", "375.00", "375.00"]
+    assert all(d.pot_id == everyday["id"] and not d.missing for d in p.drafts)
+    assert _apply(client, h, p.drafts, "op-scenario-twice")["failed"] == []
+    assert float(_balances(client, h)["Meezan"]) == float(before) - 1500
+
+
+def test_review_dictation_treat_share_goes_to_the_users_spend(ws):
+    client, h, a, n, savings, everyday = ws
+    t = client.post("/transactions", json={"account_id": a["id"], "amount": "1500", "direction": "debit",
+                                           "occurred_at": "2026-11-21T06:00:00Z", "counterparty": "Cheezious"},
+                    headers=h).json()["transaction"]
+    for spend in ({"share": 0.25}, {"amount": 1500}):   # forgot the treat / gave the whole bill
+        p = describe.plan(_db(client), Settings(), _uid(client, h), t["id"], "four of us, usman and bilal owe me, zain my treat",
+                          default_pot_id=everyday["id"],
+                          call=lambda m: {"choices": [{"message": {"content": json.dumps({"reply": "", "parts": [
+                              {"type": "spend", **spend},
+                              {"type": "lent", "share": 0.25, "person": "Usman"},
+                              {"type": "lent", "share": 0.25, "person": "Bilal"}]})}}]})
+        assert p.missing == [] and [x.amount for x in p.parts] == ["750.00", "375.00", "375.00"], spend
