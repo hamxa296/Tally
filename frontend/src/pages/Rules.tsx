@@ -1,3 +1,4 @@
+import { Select } from '../components/Select';
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
@@ -73,16 +74,16 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
         <label className="field">Name contains<input className="input" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Ali Store, Daewoo, Careem…" maxLength={200} /></label>
         <div className="grid cols-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
           <label className="field">Account
-            <select className="input" value={acct} onChange={(e) => setAcct(e.target.value)}>
+            <Select className="input" value={acct} onChange={(e) => setAcct(e.target.value)}>
               <option value="">Any account</option>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="field">Came from
-            <select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
+            <Select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
               <option value="">Anywhere</option>
               {Object.entries(SOURCES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
           </label>
           <label className="field">Amount from (PKR)<input className="input" inputMode="decimal" value={min ?? ''} onChange={(e) => setMin(e.target.value)} placeholder="Any" /></label>
           <label className="field">Amount up to (PKR)<input className="input" inputMode="decimal" value={max ?? ''} onChange={(e) => setMax(e.target.value)} placeholder="Any" /></label>

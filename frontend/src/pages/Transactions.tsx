@@ -1,3 +1,4 @@
+import { Select } from '../components/Select';
 import { LabelPicker, LabelTag, useLabels } from '../components/Labels';
 import { useMemo, useState, type ReactElement } from 'react';
 import { ArrowLeftRight, Download, Mail, Plus, Scissors, Search, Sparkles, Wand2 } from 'lucide-react';
@@ -172,24 +173,24 @@ export default function Transactions() {
           <Search size={16} />
           <input className="input" style={{ height: 40 }} placeholder="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search transactions" />
         </div>
-        <select className="input" value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account">
+        <Select className="input" value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account">
           <option value="all">All accounts</option>
           {accounts.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-        <select className="input" value={pot} onChange={(e) => setPot(e.target.value)} aria-label="Pot">
+        </Select>
+        <Select className="input" value={pot} onChange={(e) => setPot(e.target.value)} aria-label="Pot">
           <option value="all">All pots</option>
           <option value="review">Needs review</option>
           {pots.data?.filter((p) => p.kind !== 'pending').map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
-        </select>
-        <select className="input" value={lab} onChange={(e) => setLab(e.target.value)} aria-label="Label">
+        </Select>
+        <Select className="input" value={lab} onChange={(e) => setLab(e.target.value)} aria-label="Label">
           <option value="all">All labels</option>
           <option value="none">No label</option>
           {labels.data?.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
-        <select className="input" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+        </Select>
+        <Select className="input" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
           {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
           <option value="all">All time</option>
-        </select>
+        </Select>
       </div>
       <p className="small muted" style={{ margin: '0 0 10px' }}>
         {rows.length} transaction{rows.length === 1 ? '' : 's'} · {pkr((totals.out / 100).toFixed(2))} out · {pkr((totals.inn / 100).toFixed(2))} in

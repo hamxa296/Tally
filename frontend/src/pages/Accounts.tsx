@@ -1,3 +1,4 @@
+import { Select } from '../components/Select';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Download, Mail, Plus, Scale } from 'lucide-react';
@@ -35,9 +36,9 @@ export function CheckBalance({ accounts, initial }: { accounts: Account[]; initi
   return (
     <div className="stack">
       <label className="field">Account
-        <select className="input" value={acct} onChange={(e) => { setAcct(+e.target.value); setCheck(null); }}>
+        <Select className="input" value={acct} onChange={(e) => { setAcct(+e.target.value); setCheck(null); }}>
           {accounts.map((x) => <option key={x.id} value={x.id}>{x.name}{x.identifier ? ` ..${x.identifier}` : ''} · Tally shows {pkr(x.balance)}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="field">What does your bank app show?
         <input className="input money" inputMode="decimal" value={amount} placeholder="PKR 0" onChange={(e) => { setAmount(e.target.value); setCheck(null); }} />

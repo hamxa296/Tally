@@ -1,3 +1,4 @@
+import { Select } from './Select';
 import { useState } from 'react';
 import { potLabel } from '../lib/pots';
 import { ArrowLeftRight, ArrowRight, Check, Plus, Trash2 } from 'lucide-react';
@@ -65,17 +66,17 @@ export function TransferPotsCard({ t, pots, accounts }: { t: TransferPending; po
       {rows.map((r, i) => (
         <div key={i} className="row wrap" style={{ gap: 8, alignItems: 'end' }}>
           <label className="field grow" style={{ minWidth: 130 }}>From {src?.name}
-            <select className="input" value={r.from} onChange={(e) => set(i, { from: e.target.value ? +e.target.value : '' })}>
+            <Select className="input" value={r.from} onChange={(e) => set(i, { from: e.target.value ? +e.target.value : '' })}>
               <option value="">Choose pot</option>
               {fromChoices.map((p) => <option key={p.id} value={p.id}>{potLabel(p)} ({pkr(p.balance)})</option>)}
-            </select>
+            </Select>
           </label>
           <ArrowRight size={18} className="muted" style={{ marginBottom: 12 }} />
           <label className="field grow" style={{ minWidth: 130 }}>To {dst?.name}
-            <select className="input" value={r.to} onChange={(e) => set(i, { to: e.target.value ? +e.target.value : '' })}>
+            <Select className="input" value={r.to} onChange={(e) => set(i, { to: e.target.value ? +e.target.value : '' })}>
               <option value="">Choose pot</option>
               {toChoices.map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
-            </select>
+            </Select>
           </label>
           {rows.length > 1 && (
             <>

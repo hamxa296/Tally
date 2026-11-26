@@ -1,3 +1,4 @@
+import { Select } from './Select';
 import { LabelPicker } from './Labels';
 import { useState, type FormEvent, useEffect } from 'react';
 import { potColor, potLabel } from '../lib/pots';
@@ -89,10 +90,10 @@ export function HomeAccountField({ value, onChange }: { value: number | null; on
   if (list.length <= 1) return null;
   return (
     <label className="field">Kept in
-      <select className="input" required value={value ?? ''} onChange={(e) => onChange(e.target.value ? +e.target.value : null)}>
+      <Select className="input" required value={value ?? ''} onChange={(e) => onChange(e.target.value ? +e.target.value : null)}>
         <option value="" disabled>Choose an account</option>
         {list.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select>
+      </Select>
       
     </label>
   );
@@ -233,9 +234,9 @@ export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]
         <label className="field">Amount<input className="input money" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="PKR 0" /></label>
         <label className="field">{dir === 'debit' ? 'Paid to' : 'Received from'}<input className="input" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Chai and samosa" maxLength={200} /></label>
         <label className="field">Account
-          <select className="input" value={acct} onChange={(e) => setAcct(+e.target.value)}>
+          <Select className="input" value={acct} onChange={(e) => setAcct(+e.target.value)}>
             {active.map((a) => <option key={a.id} value={a.id}>{a.name}{a.identifier ? ` ..${a.identifier}` : ''}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="field">When<input className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
         {dir === 'debit' && <LabelPicker value={label} onChange={setLabel} title="Label (optional)" />}

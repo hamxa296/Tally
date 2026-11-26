@@ -112,6 +112,9 @@ export default function Layout() {
   const here = useLocation();
   const compact = useCompactBar(here.pathname);
   const scrolled = useScrolled();
+  // Entrance motion plays on the first screen only; from the first page change on, pages just fade in (styles.css, .settled).
+  const first = useRef(here.pathname);
+  useEffect(() => { if (here.pathname !== first.current) document.documentElement.classList.add('settled'); }, [here.pathname]);
 
   return (
     <div className="app">
