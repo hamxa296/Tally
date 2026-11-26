@@ -1075,3 +1075,17 @@ select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
   input, select, textarea, .input, textarea.input, .chip-input .input { font-size: 16px; }
   .input.money { font-size: 26px; }
 }
+
+/* Home on a phone is one column; the two wrappers vanish. On wide screens they become
+   two columns: money and to-dos on the left, payday, week, loans and pots on the right. */
+.home-main, .home-side { display: contents; }
+.home-main > *, .home-side > * { animation: rise .5s var(--spring) backwards; }
+.home-side > * { animation-delay: .12s; }
+@media (prefers-reduced-motion: reduce) { .home-main > *, .home-side > * { animation: none; } }
+@media (min-width: 1100px) {
+  .home .home-col { max-width: 1080px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .home .home-head { max-width: 1080px; }
+  .home-main, .home-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .home-main > *, .home-side > * { margin: 0; }
+}
+@media (min-width: 960px) { .page.home { max-width: 1080px; } }

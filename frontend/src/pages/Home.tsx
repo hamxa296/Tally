@@ -160,6 +160,7 @@ export default function Home() {
       <MovesBanner />
       {!loaded ? <Skeleton h={190} n={2} /> : (
         <div className="home-col stack" style={{ gap: 14 }}>
+          <div className="home-main">
           <section className="balance-card" data-tour="home-balance">
             <div className="stack" style={{ gap: 4 }}>
               <div className="bc-top">
@@ -240,7 +241,9 @@ export default function Home() {
               })}
             </div>
           )}
+          </div>
 
+          <div className="home-side">
           <div className="bento">
             <button className="tile span2" onClick={() => setSheet('income')} aria-label={next ? `${next.days} days to payday` : 'Set your payday'}>
               <span className="tile-label">Payday</span>
@@ -292,6 +295,7 @@ export default function Home() {
               )}
             </div>
           </section>
+          </div>
         </div>
       )}
 
