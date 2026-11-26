@@ -606,10 +606,8 @@ button.item, a.item, a.card, button.card, .note {
   transition: transform .2s var(--spring), background-color .2s; touch-action: manipulation;
 }
 button.item:active, a.item:active, a.card:active, button.card:active, .note:active { transform: scale(.985); }
-/* Changing page is a short fade only: nothing slides, so tapping through tabs quickly never
-   stacks motion on motion. Each page is a fresh element, so a fade still running is simply dropped. */
-.route { animation: page-in .16s ease-out backwards; }
-@keyframes page-in { from { opacity: .35; } }
+/* Changing page is instant, like iOS tabs. A fade here made every glass surface (tab bar, top
+   strip, round buttons) re-blur the page under it on each frame, which stuttered on iPhone. */
 
 @media (prefers-reduced-motion: reduce) {
   .route, .sheet, .overlay { animation: none; }
@@ -1281,3 +1279,44 @@ select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Cs
   color: var(--muted); cursor: pointer; transition: color .15s, background-color .15s; }
 .loan-del:hover, .loan-del:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .person-acts { padding-top: 2px; }
+
+/* ---------- Separation pass: every piece reads as its own thing ----------
+   Dark: iOS-style grouped greys on the true-black page. Cards carry a soft top-to-bottom
+   gradient and a lit top edge, like light catching the rim, plus a hairline all round, so
+   neighbouring cards and the page never melt together. Light: white cards on the grey page
+   with a hairline and a soft drop. Inside a card, rows are split by hairlines. */
+:root {
+  --surface: #FFFFFF;
+  --surface-hover: #FAFAF8;
+  --card-fill: var(--surface);
+  --shadow: 0 0 0 1px rgba(17, 17, 17, .045), 0 1px 2px rgba(17, 17, 17, .04), 0 6px 18px -10px rgba(17, 17, 17, .12);
+  --hair: rgba(17, 17, 17, .07);
+}
+[data-theme="dark"] {
+  --surface: #1A1A1C;
+  --surface-hover: #222225;
+  --tile: #2A2A2D;
+  --line: #2C2C2F;
+  --card-fill: linear-gradient(180deg, #1E1E21 0%, #161618 100%);
+  --edge: rgba(255, 255, 255, .075);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 0 1px var(--edge);
+  --hair: rgba(255, 255, 255, .07);
+  --skeleton-a: #18181A;
+  --skeleton-b: #222225;
+}
+.card, [data-theme="dark"] .card { background: var(--card-fill); }
+a.card:hover, button.card:hover { background: var(--surface-hover); }
+.list > * + * { border-top: 1px solid var(--hair); }
+/* More air between cards and sections, and section titles that clearly start a new block. */
+.page > .stack, .split > .stack, .split > aside.stack { gap: 14px; }
+.page section + section > .section-head:first-child { margin-top: 10px; }
+/* Settings: the label list and the notification toggles read as rows, not loose text. */
+.label-admin li { border-bottom-color: var(--hair); }
+section[aria-label="Notifications"] label.row + label.row { border-top: 1px solid var(--hair); padding-top: 10px; }
+
+/* Loans: entries sorted as a loan before loans had details. Name on top, the two choices under it. */
+.old-loans-note { margin: 0 0 12px; }
+.old-loan { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; }
+.old-loan > .avatar { grid-row: span 2; align-self: start; }
+.old-loan-acts { grid-column: 2; display: flex; gap: 8px; }
+.old-loan-acts .btn { height: 34px; padding: 0 14px; font-size: 14px; }

@@ -479,8 +479,50 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
   );
 }
 
-export default function Loans() {
+type OldRow = Awaited<ReturnType<typeof api.loansFromTransactions>>[number];
+
+/** Payments sorted as "loan" before loans had details. Each row is either a real loan (add it to
+ * the list) or something sorted as a loan by mistake, like petrol (send it back to Review to sort again). */
+function OldLoans({ rows }: { rows: OldRow[] }) {
   const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (key: string, f: () => Promise<string>) => {
+    setBusy(key);
+    try { toast(await f()); refresh('data'); } catch (e) { toast(e instanceof Error ? e.message : 'That didn’t work'); } finally { setBusy(null); }
+  };
+  const added = (r: { loans_created: number; repayments_linked: number; left_unlinked: number }) =>
+    `${r.loans_created} loan${r.loans_created === 1 ? '' : 's'} added${r.repayments_linked ? `, ${r.repayments_linked} repayment${r.repayments_linked === 1 ? '' : 's'} matched` : ''}${r.left_unlinked ? `; ${r.left_unlinked} went to Review` : ''}`;
+  return (
+    <section className="old-loans" aria-label="Sorted as loans before">
+      <div className="section-head">
+        <span className="section-title grow">Sorted as loans before</span>
+        {rows.length > 1 && <button className="btn sm ghost" disabled={!!busy} onClick={() => run('all', async () => added(await api.adoptLoans()))}>Add all</button>}
+      </div>
+      <p className="small muted old-loans-note">These were sorted as a loan before loans had names and dates. Add the real ones to your list. If one isn’t a loan, like petrol, send it back to Review and sort it again.</p>
+      <div className="card list">
+        {rows.map((l) => {
+          const key = l.name + l.counterparty_id;
+          return (
+            <div key={key} className="item old-loan">
+              <Avatar name={l.name} />
+              <span className="grow"><b>{l.name}</b>
+                <div className="sub">{toPaisa(l.outstanding) > 0 ? `${pkr(l.outstanding)} still out` : 'Settled'}{toPaisa(l.repaid) > 0 ? ` · lent ${pkr(l.lent)}, repaid ${pkr(l.repaid)}` : ''}</div>
+              </span>
+              <div className="old-loan-acts">
+                <button className="btn sm ghost" disabled={!!busy} aria-label={`${l.name} is not a loan`}
+                  onClick={() => run(key, async () => { for (const id of l.transaction_ids) await api.unassign(id); return `${l.name} is back in Review`; })}>Not a loan</button>
+                <button className="btn sm primary" disabled={!!busy} aria-label={`Add ${l.name} to loans`}
+                  onClick={() => run(key, async () => added(await api.adoptLoans(l.transaction_ids)))}>Add</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export default function Loans() {
   const loans = useLoad(api.loans, [], 'loans');
   const pots = useLoad(api.pots, [], 'pots');
   const legacy = useLoad(api.loansFromTransactions, [], 'loans-legacy');
@@ -542,25 +584,7 @@ export default function Loans() {
             );
           })}
 
-          {(legacy.data?.length ?? 0) > 0 && (
-            <section>
-              <h2 className="row"><span className="grow">Not on your loans list yet</span>
-                <button className="btn sm primary" onClick={async () => {
-                  const r = await api.adoptLoans(); refresh('data');
-                  toast(`${r.loans_created} loan${r.loans_created === 1 ? '' : 's'} added, ${r.repayments_linked} repayment${r.repayments_linked === 1 ? '' : 's'} matched${r.left_unlinked ? `; ${r.left_unlinked} need sorting again in Transactions` : ''}`);
-                }}>Add them to loans</button></h2>
-              <div className="card list">
-                {legacy.data!.map((l) => (
-                  <div key={l.name + l.counterparty_id} className="item">
-                    <Avatar name={l.name} />
-                    <span className="grow"><b>{l.name}</b><div className="sub">Lent {pkr(l.lent)} · repaid {pkr(l.repaid)}</div></span>
-                    {toPaisa(l.outstanding) > 0 ? <span className="amt">{pkr(l.outstanding)}</span> : <span className="pill ok">Settled</span>}
-                  </div>
-                ))}
-              </div>
-              <p className="tiny muted">From before loans had details<InfoTip>Money you sent becomes a loan you gave; money back is matched to that person’s loan. Anything that fits no loan can be re-sorted from Transactions.</InfoTip></p>
-            </section>
-          )}
+          {(legacy.data?.length ?? 0) > 0 && <OldLoans rows={legacy.data!} />}
         </div>
       )}
       {editing && people.data && <PersonSheet g={editing} people={people.data} onClose={() => setEditing(null)} />}

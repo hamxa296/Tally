@@ -137,3 +137,14 @@ createRoot(document.getElementById('root')!).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// Then fetch the code for the tab bar's screens while the phone is idle, so the first tap on a tab
+// opens it straight away instead of waiting on the network with the old screen still showing.
+{
+  const idle = (window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback
+    ?? ((f: () => void) => window.setTimeout(f, 1200));
+  idle(() => {
+    void Promise.all([import('./pages/Review'), import('./pages/Pots'), import('./pages/Loans'), import('./pages/Settings'),
+      import('./pages/Transactions'), import('./pages/Accounts')]).catch(() => { /* offline: they load when opened */ });
+  }, { timeout: 2500 });
+}

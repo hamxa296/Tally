@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2, CircleUser } from 'lucide-react';
 import { api } from '../api/client';
@@ -132,6 +132,9 @@ export default function Layout() {
   // Entrance motion plays on the first screen only; from the first page change on, pages just fade in (styles.css, .settled).
   const first = useRef(here.pathname);
   useEffect(() => { if (here.pathname !== first.current) document.documentElement.classList.add('settled'); }, [here.pathname]);
+  // A new page opens at the top, before it paints. Without this it inherited the last page's
+  // scroll, so content jumped and the tab bar sprang back from compact mid-switch.
+  useLayoutEffect(() => { if (here.pathname !== first.current) window.scrollTo(0, 0); }, [here.pathname]);
 
   return (
     <div className="app">
