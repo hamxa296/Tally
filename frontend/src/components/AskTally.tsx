@@ -12,6 +12,40 @@ const SUGGESTIONS = ['chai 120 from NayaPay, Mess', 'How did I spend my money la
 const MAX_SECONDS = 30;
 
 /** Record a short voice note with the browser's MediaRecorder (webm/opus on Android and desktop, mp4 on iPhone). */
+/* One microphone stream shared by every voice button. iPhone (WebKit) asks for the mic again whenever a
+ * new stream is opened after the last one was stopped, so instead of closing it after each note we keep it
+ * (tracks paused) for a few minutes and reuse it. It is released when idle or when the app goes to the
+ * background, so the mic isn't held open for long. */
+const MIC_IDLE_MS = 5 * 60_000;
+let micStream: MediaStream | null = null;
+let micIdle: number | undefined;
+
+function releaseMic() {
+  window.clearTimeout(micIdle);
+  micStream?.getTracks().forEach((t) => t.stop());
+  micStream = null;
+}
+
+async function takeMic(): Promise<MediaStream> {
+  window.clearTimeout(micIdle);
+  if (micStream && micStream.getAudioTracks().some((t) => t.readyState === 'live')) {
+    micStream.getAudioTracks().forEach((t) => { t.enabled = true; });
+    return micStream;
+  }
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  return micStream;
+}
+
+function parkMic() {
+  micStream?.getAudioTracks().forEach((t) => { t.enabled = false; });
+  window.clearTimeout(micIdle);
+  micIdle = window.setTimeout(releaseMic, MIC_IDLE_MS);
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseMic(); });
+}
+
 export function useRecorder(onDone: (b: Blob) => void) {
   const rec = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -28,7 +62,7 @@ export function useRecorder(onDone: (b: Blob) => void) {
     setError(null);
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      stream = await takeMic();
     } catch {
       setError('Tally needs your microphone for voice notes. Allow it in your browser settings.');
       return;
@@ -38,7 +72,7 @@ export function useRecorder(onDone: (b: Blob) => void) {
     const chunks: BlobPart[] = [];
     r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     r.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
+      parkMic();
       setSecs(null);
       const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm').split(';')[0] });
       if (blob.size > 0) onDone(blob);
