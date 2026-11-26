@@ -46,7 +46,7 @@ export function sortLoan(t: Transaction, c: LoanChoice, potId: number) {
 
 export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; onChange: (c: LoanChoice) => void }) {
   const out = t.direction === 'debit';
-  const all = useLoad(api.loans);
+  const all = useLoad(api.loans, [], 'loans');
   const amount = toPaisa(t.amount) - toPaisa(t.fee || '0');
   // money out repays what you borrowed; money in is someone repaying what you lent
   const open = useMemo(() => (all.data?.loans ?? []).filter((l) => !l.settled && l.direction === (out ? 'borrowed' : 'lent')

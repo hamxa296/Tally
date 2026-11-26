@@ -24,7 +24,7 @@ const OUTCOME: Record<string, [string, 'ok' | 'warn' | '']> = {
 
 /** The last emails that reached this address and what happened to each (REQ-ING-14). Content is never kept. */
 function AlertLog() {
-  const log = useLoad(api.forwardingLog, [], undefined, { on: ['forwarding'] });
+  const log = useLoad(api.forwardingLog, [], 'forwarding-log', { on: ['forwarding'] });
   if (!log.data?.length) return null;
   return (
     <section className="card list" aria-label="Recent emails">
@@ -161,8 +161,8 @@ function ApprovalCard({ src, onDone }: { src: ForwardingSource; onDone: (e?: unk
 
 export default function Forwarding() {
   const toast = useToast();
-  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
-  const filters = useLoad(api.forwardingFilters, [], undefined, { on: ['forwarding'] });
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
+  const filters = useLoad(api.forwardingFilters, [], 'forwarding-filters', { on: ['forwarding'] });
   const [confirmNew, setConfirmNew] = useState(false);
   const [removing, setRemoving] = useState<ForwardingSource | null>(null);
   const [adding, setAdding] = useState(false);

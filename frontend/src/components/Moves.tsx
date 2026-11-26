@@ -8,7 +8,7 @@ import { useState } from 'react';
 /** REQ-LED-15: money that sits in one account but belongs, by its pot, in another. One tap says it was moved. */
 export function MovesBanner() {
   const toast = useToast();
-  const moves = useLoad(api.moves);
+  const moves = useLoad(api.moves, [], 'moves');
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState<number | null>(null);
   if (!moves.data?.length) return null;

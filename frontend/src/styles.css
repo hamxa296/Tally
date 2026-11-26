@@ -1165,3 +1165,34 @@ select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Cs
    the short fade, so switching tabs quickly stays clean instead of replaying everything. */
 .settled .home-col > *, .settled .home-main > *, .settled .home-side > *, .settled .plain-list > *, .settled .list > *, .settled .person,
 .settled .bc-split span, .settled .dots-bar i, .settled .dial .tick, .settled .loan-bar span { animation: none; }
+
+/* ---------- waiting, and the connection (components/Loading.tsx) ---------- */
+.marks line { stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 26; stroke-dashoffset: 26;
+  animation: mark-draw 1.8s cubic-bezier(.4, 0, .2, 1) infinite; }
+.marks .slash { stroke: var(--cta); stroke-dasharray: 30; stroke-dashoffset: 30; animation-name: slash-draw; animation-delay: 480ms; }
+@keyframes mark-draw { 0% { stroke-dashoffset: 26; opacity: 1; } 30%, 78% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes slash-draw { 0% { stroke-dashoffset: 30; opacity: 1; } 22%, 70% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.loader { display: grid; place-items: center; align-content: center; gap: 14px; min-height: 42vh; opacity: 0; transition: opacity .3s ease; }
+.loader.full { min-height: 100vh; min-height: 100dvh; background: var(--bg); }
+.loader.on { opacity: 1; }
+.loading-line { margin: 4px 0 0; min-height: 20px; text-align: center; font-size: 13px; font-weight: 500; color: var(--muted); }
+.loading-line span { display: inline-block; animation: line-in .45s ease both; }
+@keyframes line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.net { position: fixed; z-index: 60; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); transform: translate(-50%, -8px);
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  color: var(--ink); background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity .22s ease, transform .22s ease; }
+.net.on { opacity: 1; transform: translate(-50%, 0); }
+.net svg { flex: none; color: var(--muted); }
+.net-offline svg, .net-reconnecting svg { color: var(--cta); }
+.net-back svg { color: var(--pos); }
+.net .spin { animation: net-spin 1.1s linear infinite; }
+@keyframes net-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .marks line, .marks .slash { animation: none; stroke-dashoffset: 0; }
+  .loading-line span { animation: none; }
+  .net, .loader { transition: none; }
+  .net .spin { animation: none; }
+}

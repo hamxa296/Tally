@@ -153,10 +153,10 @@ function SpottedRow({ b }: { b: SpottedBill }) {
 
 export default function Plan() {
   const toast = useToast();
-  const limits = useLoad(api.limits);
-  const bills = useLoad(() => api.commitments());
-  const pots = useLoad(api.pots);
-  const spotted = useLoad(api.spottedBills);
+  const limits = useLoad(api.limits, [], 'limits');
+  const bills = useLoad(() => api.commitments(), [], 'commitments');
+  const pots = useLoad(api.pots, [], 'pots');
+  const spotted = useLoad(api.spottedBills, [], 'spotted');
   const labels = useLabels();
   const [sheet, setSheet] = useState<null | { limit: Pot | null; label?: Label | null } | { bill?: Commitment }>(null);
   const overall = (limits.data ?? []).filter((l) => l.pot_id === null && !l.label_id);

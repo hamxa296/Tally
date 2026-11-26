@@ -810,6 +810,8 @@ class NotificationsOut(BaseModel):
 
 class ReadIn(BaseModel):
     ids: list[int] | None = Field(default=None, description="Omit to mark everything read")
+    seen: str | None = Field(default=None, max_length=200,
+                             description='A screen the user opened ("/loans"), or "*" for the list: its news is read')
 
 
 class KindSetting(BaseModel):

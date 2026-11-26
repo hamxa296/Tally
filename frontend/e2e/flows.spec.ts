@@ -867,10 +867,34 @@ test('the bell shows what happened and takes you there (REQ-NOT-01..02)', async 
   await page.getByRole('button', { name: /A bank alert needs a look/ }).click();
   await expect(page).toHaveURL(/\/review$/);
   await expect(page.getByRole('link', { name: 'Notifications', exact: true }).first()).toBeVisible(); // nothing unread
+  // News is read once the list has been seen: there is nothing to mark by hand.
   await apiAs(page, 'POST', '/notifications/test');
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /Notifications,? 1 unread/ }).first()).toBeVisible();
   await page.goto('/notifications');
-  await page.getByRole('button', { name: 'Mark all read' }).click();
+  await expect(page.getByRole('button', { name: /Notifications are on/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mark all read' })).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Notifications', exact: true }).first()).toBeVisible();
+});
+
+test('a to-do notification clears itself once it is done', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await apiAs(page, 'POST', '/imports/email', {
+    sender: 'no-reply@meezanbank.com', subject: 'Debit Transaction Alert',
+    body: 'Dear Customer, a debit of PKR 1,250.00 was made at a new kind of terminal. Branch: X',
+  });
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /Notifications,? 1 unread/ }).first()).toBeVisible();
+  // Dealt with (as the Review screen does): resolving the item is all it takes.
+  const items: { id: number }[] = await apiAs(page, 'GET', '/review');
+  expect(items.length).toBeGreaterThan(0);
+  await page.evaluate(async (ids) => {
+    for (const id of ids) await fetch(`http://127.0.0.1:8000/review/${id}/resolve`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('tally.token')}` } });
+  }, items.map((i) => i.id));
+  await page.goto('/pots');
+  await expect(page.getByRole('link', { name: 'Notifications', exact: true }).first()).toBeVisible();
 });
 
 test('Tally can be installed: manifest, icons and service worker are served (REQ-PWA-01..02)', async ({ page, request }) => {

@@ -1,11 +1,14 @@
 /* Tally service worker (SRS 4.18, REQ-PWA-02..04 and REQ-NOT-03).
  *
- * - App shell: pages are fetched from the network first and fall back to the last copy, so the app
- *   opens (and shows "offline") without a connection. Hashed build files are cached for good.
- * - Nothing from the API is cached: balances must never be stale or left on a shared phone.
- * - Push: shows the notification Tally sent and opens the right screen when it's tapped.
+ * - App shell: opened from the copy saved last time, straight away, while a fresh copy is fetched in the
+ *   background for next time (stale-while-revalidate). A weak connection never means a blank screen; a
+ *   new release shows up on the next open. Hashed build files are cached for good.
+ * - Nothing from the API is cached here. The app keeps its own copy of the last numbers it showed, tied to
+ *   the signed-in account and wiped on sign-out (lib/data.ts).
+ * - Push: shows the notification Tally sent, sets the number on the app icon at once, tells an open app
+ *   to refresh, and opens the right screen when it's tapped.
  */
-const VERSION = 'tally-v1';
+const VERSION = 'tally-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/badge-96.png'];
 
 self.addEventListener('install', (event) => {
@@ -24,16 +27,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return; // the API is never touched
   if (url.pathname.startsWith('/api/')) return;                            // nor when served from /api here
-  if (req.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        const res = await fetch(req);
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put('/', copy));
-        return res;
-      } catch {
-        return (await caches.match('/')) || Response.error();
+  if (req.mode === 'navigate' && !/\.\w+$/.test(url.pathname)) {   // the app's screens, not privacy.html
+    const fresh = fetch(req).then(async (res) => {
+      if (res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
+        const c = await caches.open(VERSION);
+        await c.put('/', res.clone());
       }
+      return res;
+    });
+    event.waitUntil(fresh.then(() => undefined, () => undefined));   // keep the worker alive to save it
+    event.respondWith((async () => {
+      const saved = await caches.match('/');
+      if (saved) return saved;                                       // instant, whatever the signal
+      try { return await fresh; } catch { return Response.error(); }
     })());
     return;
   }
@@ -52,13 +58,20 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'Tally', body: event.data?.text() }; }
   const title = data.title || 'Tally';
-  event.waitUntil(self.registration.showNotification(title, {
+  const jobs = [self.registration.showNotification(title, {
     body: data.body || '',
     icon: '/icons/icon-192.png',
     badge: '/icons/badge-96.png',
     tag: data.id ? `tally-${data.id}` : data.tag,
     data: { url: data.url || '/notifications', id: data.id },
-  }));
+  })];
+  // The icon's number, right as the message lands (iPhone home-screen apps on iOS 16.4+, Chrome, Edge).
+  if (typeof data.badge === 'number' && self.navigator.setAppBadge) {
+    jobs.push((data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => undefined));
+  }
+  // An open app reloads the new payment and the bell without waiting for its next check.
+  jobs.push(self.clients.matchAll({ type: 'window' }).then((all) => all.forEach((c) => c.postMessage({ type: 'tally:push' }))));
+  event.waitUntil(Promise.all(jobs));
 });
 
 self.addEventListener('notificationclick', (event) => {

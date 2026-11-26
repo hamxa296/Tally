@@ -34,8 +34,8 @@ export function SplitSheet({ t, pots, onClose }: { t: Transaction; pots: Pot[]; 
 /** REQ-REV-12: a bill shared with friends. Your share is spending; each friend's share is a loan to them. */
 function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose: () => void }) {
   const toast = useToast();
-  const people = useLoad(api.people).data ?? [];
-  const accounts = (useLoad(api.accounts).data ?? []).filter((a) => !a.archived);
+  const people = useLoad(api.people, [], 'people').data ?? [];
+  const accounts = (useLoad(api.accounts, [], 'accounts').data ?? []).filter((a) => !a.archived);
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const [friends, setFriends] = useState<string[]>([]);
   const [name, setName] = useState('');
@@ -122,8 +122,8 @@ function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose
   const toast = useToast();
   const out = t.direction === 'debit';
   const kinds = out ? OUT : IN;
-  const loans = useLoad(api.loans);
-  const accounts = (useLoad(api.accounts).data ?? []).filter((a) => !a.archived);
+  const loans = useLoad(api.loans, [], 'loans');
+  const accounts = (useLoad(api.accounts, [], 'accounts').data ?? []).filter((a) => !a.archived);
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const total = toPaisa(t.amount);
   const blank = (): Row => ({ amount: '', intent: out ? 'purchase' : 'income', pot: null, loan: null, account: null });

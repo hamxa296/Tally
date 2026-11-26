@@ -111,9 +111,9 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
 
 export default function Rules() {
   const toast = useToast();
-  const rules = useLoad(api.rules);
-  const pots = useLoad(api.pots);
-  const accounts = useLoad(api.accounts);
+  const rules = useLoad(api.rules, [], 'rules');
+  const pots = useLoad(api.pots, [], 'pots');
+  const accounts = useLoad(api.accounts, [], 'accounts');
   const [sheet, setSheet] = useState<null | 'new' | Rule>(null);
   const list = rules.data ?? [];
 

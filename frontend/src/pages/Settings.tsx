@@ -30,7 +30,7 @@ function DarkModeSection() {
 /** REQ-NOT-03/04: this device on or off, and which kinds reach the phone. */
 function NotifySection() {
   const toast = useToast();
-  const cfg = useLoad(api.notifySettings, [], undefined, { on: ['settings'] });
+  const cfg = useLoad(api.notifySettings, [], 'notify-settings', { on: ['settings'] });
   const [here, setHere] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -174,7 +174,7 @@ function DeleteSheet({ onClose }: { onClose: () => void }) {
 export default function Settings() {
   const { user, setUser, signOut } = useSession();
   const toast = useToast();
-  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
   const [name, setName] = useState(user?.full_name ?? '');
   const [del, setDel] = useState(false);
   const [income, setIncome] = useState(false);
@@ -285,8 +285,8 @@ export default function Settings() {
 export function More() {
   const { user, signOut } = useSession();
   const nav = useNavigate();
-  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
-  const rules = useLoad(api.rules);
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
+  const rules = useLoad(api.rules, [], 'rules');
   const Row = ({ to, icon: I, label, extra }: { to: string; icon: typeof Mail; label: string; extra?: ReactNode }) => (
     <Link to={to} className="item"><span className="tile-icon"><I size={18} /></span><span className="grow">{label}</span>{extra}<ChevronRight size={18} className="muted" /></Link>
   );

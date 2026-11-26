@@ -27,27 +27,35 @@ def _settings_out(user: User, settings: Settings, db: Session) -> NotifySettings
 
 @router.get("", response_model=NotificationsOut)
 def list_(limit: int = 50, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    unread = notify.unread_count(db, user.id)
     rows = db.scalars(select(Notification).where(Notification.user_id == user.id)
                       .order_by(Notification.created_at.desc(), Notification.id.desc()).limit(max(1, min(limit, 100))))
-    unread = db.scalar(select(func.count()).select_from(Notification).where(
-        Notification.user_id == user.id, Notification.read_at.is_(None)))
-    return NotificationsOut(unread=unread or 0, items=[NotificationOut.model_validate(n, from_attributes=True) for n in rows])
+    return NotificationsOut(unread=unread, items=[NotificationOut.model_validate(n, from_attributes=True) for n in rows])
 
 
 @router.get("/unread")
 def unread(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Cheap count for the bell badge."""
-    return {"unread": db.scalar(select(func.count()).select_from(Notification).where(
-        Notification.user_id == user.id, Notification.read_at.is_(None))) or 0}
+    """Cheap count for the bell and the app icon, after clearing notifications whose job is done."""
+    return {"unread": notify.unread_count(db, user.id)}
 
 
-@router.post("/read", status_code=204)
+@router.post("/read")
 def mark_read(body: ReadIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Mark notifications read: these ids, or the news (not the to-dos) shown on one screen (`seen`, a path
+    such as "/loans", or "*" for the whole list), or everything. Returns the new unread count."""
     q = update(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))
     if body.ids is not None:
         q = q.where(Notification.id.in_(body.ids[:200]))
+    elif body.seen is not None:
+        rows = db.execute(select(Notification.id, Notification.kind, Notification.link).where(
+            Notification.user_id == user.id, Notification.read_at.is_(None))).all()
+        path = body.seen.split("?")[0].rstrip("/") or "/"
+        ids = [i for i, kind, link in rows if not notify.actionable(kind, link)
+               and (body.seen == "*" or ((link or "").split("?")[0].rstrip("/") or "/") == path)]
+        q = q.where(Notification.id.in_(ids or [-1]))
     db.execute(q.values(read_at=datetime.now(timezone.utc)))
     db.commit()
+    return {"unread": notify.unread_count(db, user.id)}
 
 
 @router.get("/settings", response_model=NotifySettingsOut)

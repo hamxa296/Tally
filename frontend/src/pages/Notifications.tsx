@@ -23,7 +23,7 @@ export const changed = () => window.dispatchEvent(new Event('tally:notifications
 /** Ask once, in context, to send these to the phone too (REQ-NOT-03). */
 export function PushOffer({ compact = false }: { compact?: boolean }) {
   const toast = useToast();
-  const cfg = useLoad(api.notifySettings, [], undefined, { on: ['settings'] });
+  const cfg = useLoad(api.notifySettings, [], 'notify-settings', { on: ['settings'] });
   const [on, setOn] = useState<boolean | null>(null);
   const [error, setError] = useState<unknown>();
   useEffect(() => { void currentSubscription().then((s) => setOn(!!s)); }, []);
@@ -59,15 +59,19 @@ export function PushOffer({ compact = false }: { compact?: boolean }) {
 
 export default function Notifications() {
   const nav = useNavigate();
-  const list = useLoad(api.notifications);
+  const list = useLoad(api.notifications, [], 'notifications');
   const [error, setError] = useState<unknown>();
   const items = list.data?.items ?? [];
 
-  async function open(n: AppNotification) {
-    if (!n.read_at) {
-      try { await api.markRead([n.id]); } catch (e) { setError(e); }
-      changed();
-    }
+  // Looking at the list reads the news in it; to-dos (sort this payment, a bill is due) stay bold until
+  // they're done, and then clear themselves. Nothing to mark by hand.
+  const unread = list.data?.unread ?? 0;
+  useEffect(() => {
+    if (unread > 0) void api.markSeen('*').then(changed, () => undefined);
+  }, [unread]);
+
+  function open(n: AppNotification) {
+    if (!n.read_at) void api.markRead([n.id]).then(changed, (e) => setError(e));
     nav(n.link || '/');
   }
 
@@ -81,11 +85,7 @@ export default function Notifications() {
 
   return (
     <div className="page">
-      <PageHead back title="Notifications" actions={(list.data?.unread ?? 0) > 0 && (
-        <button className="btn sm" onClick={async () => {
-          try { await api.markRead(); list.reload(); changed(); } catch (e) { setError(e); }
-        }}>Mark all read</button>
-      )} />
+      <PageHead back title="Notifications" />
       <ErrorNote error={error || list.error} />
       <PushOffer />
       {list.loading && !list.data ? <Skeleton h={60} n={3} /> : items.length === 0 ? (
