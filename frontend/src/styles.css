@@ -348,7 +348,7 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .table tbody tr.click:hover { background: var(--surface-hover); cursor: pointer; }
 
 /* sheet / modal */
-.overlay { position: fixed; inset: 0; background: rgba(18, 55, 42, .32); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade .16s ease-out; }
+.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .38); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade .16s ease-out; }
 .sheet { background: var(--bg); width: 100%; max-height: 92vh; overflow: auto; border-radius: 28px 28px 0 0; border-top: 1px solid var(--line); padding: 20px 18px calc(22px + env(safe-area-inset-bottom)); animation: up .3s var(--spring); }
 .sheet-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .sheet-head h2 { margin: 0; flex: 1; font-size: 19px; }
@@ -1196,3 +1196,88 @@ select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Cs
   .net, .loader { transition: none; }
   .net .spin { animation: none; }
 }
+
+/* ---------- Home quick actions: three big round buttons, no tiles, no words ----------
+   The names live in aria-label and the hover tooltip. */
+.home .home-actions { display: flex; justify-content: space-evenly; align-items: center; gap: 12px; padding: 6px 0; }
+.home .home-actions button { all: unset; box-sizing: border-box; display: grid; place-items: center; cursor: pointer; border-radius: 50%;
+  padding: 0; min-height: 0; height: auto; background: none; box-shadow: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.home .home-actions .ha-icon { width: 72px; height: 72px; border-radius: 50%; }
+.home .home-actions button:focus-visible .ha-icon { outline: 2px solid var(--cta); outline-offset: 4px; }
+@media (min-width: 1100px) {
+  .home .home-actions { justify-content: space-around; align-self: center; }
+  .home .home-actions button { height: auto; }
+}
+
+/* ---------- dark mode: separate things on true black ----------
+   Every card gets a hairline edge and sits on a slightly lifted surface, so cards, tiles and
+   buttons read as separate pieces instead of one dark mass. The page itself stays #000. */
+[data-theme="dark"] {
+  --surface: #151515;
+  --edge: rgba(255, 255, 255, .085);
+  --shadow: 0 0 0 1px var(--edge);
+}
+[data-theme="dark"] .balance-card { box-shadow: 0 0 0 1px rgba(255, 255, 255, .11); }
+[data-theme="dark"] .tile.dark { background: #1E1E1E; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); }
+[data-theme="dark"] .home .home-actions .ha-icon:not(.cta) { box-shadow: var(--lg-rim), 0 0 0 1px rgba(255, 255, 255, .12); }
+/* a little more air between sections on phones */
+.home .home-col { gap: 18px !important; }
+.home .bento { gap: 12px; }
+/* On a phone "money comes …" gets its own line, without a dot left dangling at its start. */
+@media (max-width: 480px) { .bc-line .bc-dim { flex-basis: 100%; } .bc-sep { display: none; } }
+/* Home on a phone: the bell sits on the header's line, level with the search button and the
+   same 16px from the edge as the page, with the same 10px gap between them. */
+@media (max-width: 959.98px) {
+  .bell { top: 20px; right: 16px; }
+  .home-head, .page-head { padding-right: 56px; }
+}
+@media (min-width: 640px) and (max-width: 959.98px) { .bell { top: 24px; right: 24px; } }
+
+/* ---------- Loans: "To review" reads as a notification inbox ----------
+   Its own tinted card with a bell, set apart from the totals below; each item is one compact
+   row (dot, words, then the buttons on the right), split by hairlines. */
+.review-box { margin-bottom: 18px; border-radius: 22px; padding: 6px 16px 4px;
+  background: color-mix(in srgb, var(--cta) 7%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cta) 22%, transparent); }
+[data-theme="dark"] .review-box { background: color-mix(in srgb, var(--cta) 9%, #0E0E0E); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cta) 30%, transparent); }
+.review-head { display: flex; align-items: center; gap: 10px; padding: 10px 0 8px; font-size: 15px; }
+.review-bell { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--cta); color: #fff; }
+.review-count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; display: grid; place-items: center;
+  background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 700; }
+.review-list > * + * { border-top: 1px solid color-mix(in srgb, var(--cta) 16%, var(--line)); }
+.review-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 8px; padding: 10px 0; }
+.review-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cta); flex: none; align-self: flex-start; margin-top: 7px; }
+.review-text { flex: 1 1 200px; min-width: 0; }
+.review-title { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.review-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.review-more { font-size: 13px; padding: 4px 0 0; display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; }
+.review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.review-actions .btn.sm { height: 32px; padding: 0 14px; font-size: 13px; }
+.review-actions .input { height: 36px; }
+.review-err { flex-basis: 100%; }
+
+/* ---------- Loans, simplified ----------
+   One summary card (two figures split by a hairline) instead of two heavy tiles; people as
+   separate cards straight on the page (no card inside a card); each loan one short row with
+   a delete button beside it. */
+.loan-sum { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border-radius: 22px; box-shadow: var(--shadow); }
+.loan-sum > div { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; min-width: 0; }
+.loan-sum > div + div { border-left: 1px solid var(--line); }
+.loan-sum-label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.loan-sum-amt { font-size: 24px; font-weight: 600; letter-spacing: -.04em; }
+.loan-sum-amt small { font-size: 11px; }
+.people { display: flex; flex-direction: column; gap: 10px; }
+.people .person + .person { margin-top: 0; }
+.person-sub { font-size: 12.5px; }
+.loan-list { gap: 6px; }
+.loan-item { display: flex; align-items: center; gap: 6px; }
+.loan-item .loan-row { flex: 1; min-width: 0; padding: 10px 12px; gap: 8px; border-radius: 14px; }
+.loan-what { font-size: 14px; }
+.loan-meta { font-size: 12px; }
+.loan-meta .due-chip { margin-left: 6px; }
+.loan-left .num { font-size: 15px; }
+.loan-left.muted { font-size: 13px; font-weight: 600; align-self: center; }
+.loan-bar { height: 4px; }
+.loan-del { all: unset; box-sizing: border-box; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  color: var(--muted); cursor: pointer; transition: color .15s, background-color .15s; }
+.loan-del:hover, .loan-del:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.person-acts { padding-top: 2px; }
