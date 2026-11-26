@@ -1072,5 +1072,6 @@ select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 /* iPhone zooms the whole page in when you tap a field with text under 16px, and stays zoomed,
    which pushes the tab bar off the bottom and right edges. Fields on touch screens are 16px or more. */
 @media (pointer: coarse) {
-  input, select, textarea, .input, textarea.input, .chip-input .input { font-size: max(16px, 1em); }
+  input, select, textarea, .input, textarea.input, .chip-input .input { font-size: 16px; }
+  .input.money { font-size: 26px; }
 }
