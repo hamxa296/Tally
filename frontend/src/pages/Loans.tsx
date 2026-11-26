@@ -1,6 +1,6 @@
 import { Select } from '../components/Select';
 import { useMemo, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronUp, Plus, Share2, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Bell, Plus, Share2, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client';
 import type { LoanDirection, LoanPayment, Person, ReviewAction, Pot, RegisteredLoan, Transaction } from '../api/types';
@@ -147,10 +147,12 @@ function SettleCard({ it }: { it: ReviewItem }) {
     catch (e) { setError(e); setBusy(false); }
   };
   return (
-    <div className="item stack" style={{ display: 'block' }} data-testid="review-item">
-      <div className="small"><b>{who} settled up · {parts.length} {parts.length === 1 ? 'loan' : 'loans'} cleared</b></div>
-      <div className="sub">{cash > 0 ? `${who} paid you ${pkr(fromPaisa(cash))}` : cash < 0 ? `You paid ${who} ${pkr(fromPaisa(-cash))}` : 'No money changed hands'}{parts.length > 1 ? '; the rest was balanced against each other' : ''}</div>
-      <button type="button" className="btn sm soft" style={{ marginTop: 6 }} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className="review-row" data-testid="review-item">
+      <span className="review-dot" aria-hidden />
+      <div className="review-text">
+      <div className="review-title">{who} settled up · {parts.length} {parts.length === 1 ? 'loan' : 'loans'} cleared</div>
+      <div className="review-sub">{cash > 0 ? `${who} paid you ${pkr(fromPaisa(cash))}` : cash < 0 ? `You paid ${who} ${pkr(fromPaisa(-cash))}` : 'No money changed hands'}{parts.length > 1 ? '; the rest was balanced against each other' : ''}</div>
+      <button type="button" className="link-btn quiet review-more" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {open ? 'Hide loans' : 'Show loans'}
       </button>
       {open && (
@@ -160,11 +162,12 @@ function SettleCard({ it }: { it: ReviewItem }) {
           ))}
         </ul>
       )}
-      <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+      </div>
+      <div className="review-actions">
         <button className="btn sm primary" disabled={busy} onClick={() => go('confirm')}>That’s right</button>
         <button className="btn sm soft" disabled={busy} onClick={() => go('remove')}>Didn’t happen</button>
       </div>
-      <ErrorNote error={error} />
+      {error ? <div className="review-err"><ErrorNote error={error} /></div> : null}
     </div>
   );
 }
@@ -194,10 +197,13 @@ function ReviewCard({ it }: { it: ReviewItem }) {
     title = state === 'notice' || state === 'proposal' ? (l.review_note ?? '') : `${l.review_note ?? `${l.person} added this loan`} · ${l.direction === 'borrowed' ? 'you owe them' : 'they owe you'} ${pkr(l.amount)}`;
   }
   return (
-    <div className="item stack" style={{ display: 'block' }} data-testid="review-item">
-      <div className="small"><b>{title}</b>{pay?.note ? ` · ${pay.note}` : !pay && l.note ? ` · ${l.note}` : ''}</div>
-      {!pay && state !== 'confirm' && <div className="sub">{side} {pkr(l.amount)}</div>}
-      <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+    <div className="review-row" data-testid="review-item">
+      <span className="review-dot" aria-hidden />
+      <div className="review-text">
+        <div className="review-title">{title}{pay?.note ? ` · ${pay.note}` : !pay && l.note ? ` · ${l.note}` : ''}</div>
+        {!pay && state !== 'confirm' && <div className="review-sub">{side} {pkr(l.amount)}</div>}
+      </div>
+      <div className="review-actions">
         {state === 'confirm' && !fixing && <>
           <button className="btn sm primary" disabled={busy} onClick={() => go('confirm')}>That’s right</button>
           {l.linked && <button className="btn sm" disabled={busy} onClick={() => setFixing(true)}>Wrong amount</button>}
@@ -214,7 +220,7 @@ function ReviewCard({ it }: { it: ReviewItem }) {
         </>}
         {state === 'notice' && <button className="btn sm" disabled={busy} onClick={() => go('ok')}>OK</button>}
       </div>
-      <ErrorNote error={error} />
+      {error ? <div className="review-err"><ErrorNote error={error} /></div> : null}
     </div>
   );
 }
@@ -488,9 +494,13 @@ export default function Loans() {
         <button className="fab-sm" aria-label="New loan" onClick={() => setSheet('new')}><Plus size={22} strokeWidth={2.2} /></button>
       </header>
       {toReview.length > 0 && (
-        <section className="card" aria-label="To review">
-          <div className="item"><b>To review{toAnswer ? ` · ${toAnswer}` : ''}</b></div>
-          <div className="list">{toReview.map((it) => it.settled ? <SettleCard key={it.key} it={it} /> : <ReviewCard key={it.key} it={it} />)}</div>
+        <section className="review-box" aria-label="To review">
+          <div className="review-head">
+            <span className="review-bell" aria-hidden><Bell size={16} /></span>
+            <b className="grow">To review</b>
+            {toAnswer > 0 && <span className="review-count">{toAnswer}</span>}
+          </div>
+          <div className="review-list">{toReview.map((it) => it.settled ? <SettleCard key={it.key} it={it} /> : <ReviewCard key={it.key} it={it} />)}</div>
         </section>
       )}
       <ErrorNote error={loans.error} />
