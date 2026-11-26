@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isNetworkError, onReconnect } from './net';
 
 /*
  * Any write calls refresh() so totals never go stale. Each useLoad says which topics it shows (`on`,
@@ -18,30 +19,64 @@ export function refresh(...topics: Topic[]) {
   gen++;
   keyTopics.forEach((on, key) => { if (hit(on)) loadedAt.delete(key); });
   listeners.forEach((on, fn) => { if (hit(on)) fn(); });
+  // No separate call for the bell: Layout's GET /home is on 'data' and carries the unread count, which the
+  // server works out after clearing any to-do this change finished (a payment sorted, a bill paid).
 }
+
+// When the connection comes back, reload whatever is on screen.
+onReconnect(() => refresh());
 
 /*
  * Speed (NFR-PRF-04): data loaded under a key is kept in memory, so going back to a screen shows it at
- * once and reloads quietly. Keys listed in PERSIST are also kept on this device between visits, so the
- * app opens with the last numbers it showed and updates them a moment later. Cleared on sign-out.
+ * once and reloads quietly, and on this device between visits, so the app opens with the last numbers it
+ * showed (even with no signal) and updates them a moment later: stale-while-revalidate. One storage
+ * entry per key, so saving the transactions list doesn't rewrite Home. Cleared on sign-out, and only
+ * ever shown to the account that saved it (a shared phone shows nothing).
  */
-const PERSIST = new Set(['home']);
-const STORE = 'tally.cache.v1';
+const PREFIX = 'tally.c2.';
+const OWNER = 'tally.c2:owner';
+const LEGACY = 'tally.cache.v1';
+/** Lists that are too big or too short-lived to be worth keeping on the device. */
+const MEMORY_ONLY = new Set<string>([]);
 const mem = new Map<string, unknown>();
 let owner: string | null = null;
 
-function disk(): Record<string, unknown> {
-  try { const raw = JSON.parse(localStorage.getItem(STORE) || 'null'); return raw && raw.owner === owner ? raw.data : {}; } catch { return {}; }
+function storedKeys(): string[] {
+  const out: string[] = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(PREFIX)) out.push(k); } } catch { /* blocked */ }
+  return out;
+}
+function wipeDisk() {
+  try { storedKeys().forEach((k) => localStorage.removeItem(k)); localStorage.removeItem(OWNER); localStorage.removeItem(LEGACY); } catch { /* ignore */ }
+}
+function fromDisk<T>(key: string): T | undefined {
+  if (!owner) return undefined;
+  try {
+    if (localStorage.getItem(OWNER) !== owner) return undefined;
+    const raw = localStorage.getItem(PREFIX + key);
+    return raw === null ? undefined : (JSON.parse(raw) as T);
+  } catch { return undefined; }
+}
+function toDisk(key: string, value: unknown) {
+  if (!owner || MEMORY_ONLY.has(key)) return;
+  try {
+    if (localStorage.getItem(OWNER) !== owner) { wipeDisk(); localStorage.setItem(OWNER, owner); }
+    localStorage.setItem(PREFIX + key, JSON.stringify(value));
+  } catch {
+    // Full: drop the other saved lists and try once more; the app still works without them.
+    try { storedKeys().filter((k) => k !== PREFIX + 'home').forEach((k) => localStorage.removeItem(k)); localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* private mode */ }
+  }
 }
 function save(key: string, value: unknown) {
   mem.set(key, value);
   loadedAt.set(key, Date.now());
-  if (!PERSIST.has(key) || !owner) return;
-  try { localStorage.setItem(STORE, JSON.stringify({ owner, data: { ...disk(), [key]: value } })); } catch { /* full or private mode */ }
+  // Off the critical path: the screen updates first, the copy for next time is written when the phone is idle.
+  const idle = (window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  if (idle) idle(() => toDisk(key, value), { timeout: 1500 }); else toDisk(key, value);
 }
 export function cached<T>(key: string): T | undefined {
   if (mem.has(key)) return mem.get(key) as T;
-  const d = disk()[key] as T | undefined;
+  const d = fromDisk<T>(key);
   if (d !== undefined) mem.set(key, d);
   return d;
 }
@@ -49,7 +84,8 @@ export function cached<T>(key: string): T | undefined {
 export function setCacheOwner(id: string | null) {
   if (id !== owner) { mem.clear(); loadedAt.clear(); inflight.clear(); }
   owner = id;
-  if (id === null) { try { localStorage.removeItem(STORE); } catch { /* ignore */ } }
+  try { localStorage.removeItem(LEGACY); } catch { /* ignore */ }
+  if (id === null) wipeDisk();
 }
 
 /** A request already started before React rendered (see main.tsx), picked up by the first useLoad. */
@@ -94,11 +130,14 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], key?: str
   const [loading, setLoading] = useState(!skip);
   const fnRef = useRef(fn);
   fnRef.current = fn;
+  const keyRef = useRef(key);
+  keyRef.current = key;
   const load = useCallback(() => {
     let alive = true;
+    const k = keyRef.current;
     setLoading(true);
-    (key ? shared(key, fnRef.current) : fnRef.current())
-      .then((d) => { if (key) save(key, d); if (alive) { setData(d); setError(undefined); } })
+    (k ? shared(k, fnRef.current) : fnRef.current())
+      .then((d) => { if (k) save(k, d); if (alive) { setData(d); setError(undefined); } })
       .catch((e) => { if (alive) setError(e); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -106,6 +145,8 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], key?: str
   }, []);
   useEffect(() => {
     if (skip) { setLoading(false); return; }
+    // A key that changed with the deps (another month's report): show what was saved for it while it loads.
+    if (key) { const c = cached<T>(key); if (c !== undefined) setData(c); }
     const at = key && fresh ? loadedAt.get(key) : undefined;
     let cancel = () => {};
     if (at !== undefined && Date.now() - at < fresh && mem.has(key!)) {
@@ -115,5 +156,8 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], key?: str
     return () => { cancel(); listeners.delete(load); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, skip]);
-  return { data, error, loading, reload: load };
+  // With something already on screen, "couldn't reach the server" isn't an error to show on every card:
+  // the saved numbers stay, the connection status says what's going on, and it reloads once it's back.
+  const shown = error && data !== undefined && isNetworkError(error) ? undefined : error;
+  return { data, error: shown, loading, reload: load, stale: !!error && data !== undefined };
 }

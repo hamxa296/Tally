@@ -83,7 +83,7 @@ export function AddAccountSheet({ onClose }: { onClose: () => void }) {
 }
 
 export function HomeAccountField({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
-  const accounts = useLoad(api.accounts);
+  const accounts = useLoad(api.accounts, [], 'accounts');
   const list = (accounts.data ?? []).filter((a) => !a.archived);
   // REQ-LED-14: with one account a pot is kept there; with several the user chooses.
   useEffect(() => { if (value == null && list.length === 1) onChange(list[0].id); }, [value, list.length]); // eslint-disable-line react-hooks/exhaustive-deps

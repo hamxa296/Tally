@@ -38,7 +38,7 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
   const [claim, setClaim] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
-  const people = useLoad(api.people).data ?? [];
+  const people = useLoad(api.people, [], 'people').data ?? [];
   const w = WORDS[direction];
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
 
@@ -222,7 +222,7 @@ function ReviewCard({ it }: { it: ReviewItem }) {
 function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[]; onClose: () => void }) {
   const toast = useToast();
   const w = WORDS[loan.direction];
-  const txns = useLoad(() => api.transactions(undefined, 200));
+  const txns = useLoad(() => api.transactions(undefined, 200), [], 'txns:all:200');
   const [amount, setAmount] = useState(loan.outstanding);
   const [day, setDay] = useState(todayISO());
   const [txn, setTxn] = useState<number | ''>('');
@@ -468,14 +468,14 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots:
 
 export default function Loans() {
   const toast = useToast();
-  const loans = useLoad(api.loans);
-  const pots = useLoad(api.pots);
-  const legacy = useLoad(api.loansFromTransactions);
+  const loans = useLoad(api.loans, [], 'loans');
+  const pots = useLoad(api.pots, [], 'pots');
+  const legacy = useLoad(api.loansFromTransactions, [], 'loans-legacy');
   const [sheet, setSheet] = useState<null | 'new' | { open: RegisteredLoan }>(null);
   const all = loans.data?.loans ?? [];
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Group | null>(null);
-  const people = useLoad(api.people);
+  const people = useLoad(api.people, [], 'people');
   const toReview = reviewItems(all);
   const toAnswer = toReview.filter((it) => it.settled || (it.pay ? it.pay.review : it.loan.review) !== 'waiting').length;
   const linked = useMemo(() => new Set((people.data ?? []).filter((x) => x.linked).map((x) => `p${x.id}`)), [people.data]);

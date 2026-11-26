@@ -50,3 +50,25 @@ test('skip makes no request, and fresh data is reused on mount', async () => {
   render(<Probe fn={fn} k="l" opts={{ fresh: 60_000 }} />);
   await waitFor(() => expect(fn).toHaveBeenCalledTimes(2));
 });
+
+test('every keyed list opens from the copy saved on this device, then reloads', async () => {
+  setCacheOwner('me');
+  const first = render(<Probe fn={async () => 7} k="pots" />);
+  await first.findByText('7');
+  await new Promise((r) => setTimeout(r, 1700));   // saved when the phone is idle
+  first.unmount();
+  setCacheOwner(null);                              // signing out wipes it...
+  setCacheOwner('me');
+  let resolve!: (n: number) => void;
+  const slow = () => new Promise<number>((r) => { resolve = r; });
+  const again = render(<Probe fn={slow} k="pots" />);
+  expect(again.getByText('-')).toBeTruthy();       // ...so nothing is shown from before
+  act(() => resolve(8));
+  await again.findByText('8');
+  await new Promise((r) => setTimeout(r, 1700));
+  again.unmount();
+  setCacheOwner('someone-else');
+  setCacheOwner('me');                              // same person on a fresh start: shown at once
+  const third = render(<Probe fn={() => new Promise<number>(() => {})} k="pots" />);
+  expect(third.getByText('8')).toBeTruthy();
+});

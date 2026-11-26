@@ -112,7 +112,7 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
 }
 
 export default function Transactions() {
-  const txns = useLoad(() => api.transactions(undefined, 500));
+  const txns = useLoad(() => api.transactions(undefined, 500), [], 'txns:all:500');
   const pots = useLoad(api.pots, [], 'pots');
   const accounts = useLoad(api.accounts, [], 'accounts');
   const labels = useLabels();

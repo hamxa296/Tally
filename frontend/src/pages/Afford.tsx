@@ -10,8 +10,8 @@ import { dueLabel, LimitBar } from './Plan';
 import { LabelPicker, useLabels } from '../components/Labels';
 
 export default function Afford() {
-  const pots = useLoad(api.pots);
-  const s = useLoad(api.summary);
+  const pots = useLoad(api.pots, [], 'pots');
+  const s = useLoad(api.summary, [], 'summary');
   const choices = (pots.data ?? []).filter((p) => p.kind !== 'pending' && !p.archived);
   const [amount, setAmount] = useState('');
   const [pot, setPot] = useState<number | null>(null);

@@ -17,7 +17,9 @@ import Home from './pages/Home';
 import { prefetch, setCacheOwner } from './lib/data';
 import { loadHome } from './lib/home';
 import { savedUser } from './lib/session';
-import { auth } from './api/client';
+import { auth, ping } from './api/client';
+import { Loader } from './components/Loading';
+import { startNet } from './lib/net';
 
 // Screens other than Home and sign-in load when first opened, so the app starts with less code (NFR-PRF-04).
 const Accounts = lazy(() => import('./pages/Accounts'));
@@ -39,7 +41,7 @@ const Notifications = lazy(() => import('./pages/Notifications'));
 
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
-  if (!ready) return null;
+  if (!ready) return <Loader full />;
   const here = useLocation();
   // only a loan link brings you back after signing in (REQ-P2P-02)
   if (!user && here.pathname.startsWith('/pair/')) { try { sessionStorage.setItem('tally.after', here.pathname); } catch { /* private mode */ } }
@@ -47,7 +49,7 @@ function Private({ children }: { children: ReactNode }) {
 }
 function Public({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
-  if (!ready) return null;
+  if (!ready) return <Loader full />;
   let back = '/';
   if (user) { try { back = sessionStorage.getItem('tally.after') || '/'; } catch { /* private mode */ } }
   return user ? <Navigate to={back} replace /> : <>{children}</>;
@@ -74,7 +76,7 @@ export function App() {
       <SessionProvider>
         <ToastProvider>
           <ThemeSync />
-          <Suspense fallback={null}>
+          <Suspense fallback={<Loader full />}>
           <Routes>
             <Route path="/login" element={<Public><Auth mode="login" /></Public>} />
             <Route path="/register" element={<Public><Auth mode="register" /></Public>} />
@@ -108,7 +110,18 @@ export function App() {
 }
 
 startPwa();
+startNet(ping);
 startGlide();
+// After a new release, a screen you hadn't opened yet may point at a file that's gone: reload once to get
+// the new version (the service worker fetched it in the background), instead of a screen that never loads.
+window.addEventListener('vite:preloadError', (e) => {
+  try {
+    if (sessionStorage.getItem('tally.reloaded')) return;
+    sessionStorage.setItem('tally.reloaded', '1');
+  } catch { /* private mode: still reload once */ }
+  e.preventDefault();
+  window.location.reload();
+});
 startLiquidGlass();
 // Start loading Home before React has even drawn anything: on a phone that overlaps the two (NFR-PRF-04).
 {

@@ -3,6 +3,7 @@ import { ArrowLeft, Check, CircleHelp, Copy, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { initials } from '../lib/pots';
 import { pkr } from '../lib/money';
+import { LoadingLine } from './Loading';
 
 export function PageHead({ title, back, actions }: { eyebrow?: ReactNode; title: string; back?: string | boolean; actions?: ReactNode }) {
   const nav = useNavigate();
@@ -62,8 +63,13 @@ export function ErrorNote({ error }: { error?: unknown }) {
   return <div className="alert error" role="alert">{msg}</div>;
 }
 
-export function Skeleton({ h = 72, n = 1 }: { h?: number; n?: number }) {
-  return <div className="stack">{Array.from({ length: n }, (_, i) => <div key={i} className="skeleton" style={{ height: h }} />)}</div>;
+export function Skeleton({ h = 72, n = 1, line = true }: { h?: number; n?: number; line?: boolean }) {
+  return (
+    <div className="stack">
+      {Array.from({ length: n }, (_, i) => <div key={i} className="skeleton" style={{ height: h }} />)}
+      {line && <LoadingLine />}
+    </div>
+  );
 }
 
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {

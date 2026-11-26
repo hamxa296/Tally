@@ -70,7 +70,7 @@ export function CheckBalance({ accounts, initial }: { accounts: Account[]; initi
 }
 
 export function CheckBalancePage() {
-  const accounts = useLoad(api.accounts);
+  const accounts = useLoad(api.accounts, [], 'accounts');
   return (
     <div className="page">
       <PageHead back eyebrow="Make sure Tally matches your bank" title="Check balance" />
@@ -122,8 +122,8 @@ function EditAccountSheet({ account, onClose }: { account: Account; onClose: () 
 const SUB: Record<string, string> = { meezan: 'Meezan Bank', nayapay: 'NayaPay', askari: 'Askari Bank', hbl: 'HBL', easypaisa: 'Easypaisa', other: 'Bank' };
 
 export default function Accounts() {
-  const accounts = useLoad(api.accounts);
-  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
+  const accounts = useLoad(api.accounts, [], 'accounts');
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
   const [sheet, setSheet] = useState<null | 'add' | 'csv'>(null);
   const [editing, setEditing] = useState<Account | null>(null);
   const list = (accounts.data ?? []).filter((a) => !a.archived);
