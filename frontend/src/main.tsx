@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource-variable/urbanist/index.css';
 import './styles.css';
+import './tailwind.css';
 import Layout from './components/Layout';
 import { ToastProvider } from './components/ui';
 import { SessionProvider, useSession } from './lib/session';

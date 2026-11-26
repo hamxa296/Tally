@@ -7,6 +7,7 @@ import { useSession } from '../lib/session';
 import { Avatar, Skeleton } from './ui';
 import Tour from './Tour';
 import TabBar, { type Tab } from './TabBar';
+import { LiquidGlassDefs } from './ui/liquid-glass';
 
 const SIDE = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -143,6 +144,7 @@ export default function Layout() {
         </div>
       </main>
       <div className={`top-glass${scrolled ? ' on' : ''}`} aria-hidden />
+      <LiquidGlassDefs />
       <TabBar tabs={TABS} compact={compact} count={count} />
       <Tour />
     </div>

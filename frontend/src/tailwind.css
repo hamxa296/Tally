@@ -1,0 +1,31 @@
+/* Tailwind v4 for shadcn-style components in src/components/ui.
+   Preflight (Tailwind's reset) is left out on purpose: the app's own look lives in styles.css,
+   and a reset would restyle every existing button, heading and list. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Tally's light/dark switch is data-theme on <html>, not a .dark class. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* shadcn's colour names, pointed at Tally's own tokens so components match the app in both modes. */
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-primary: var(--cta);
+  --color-primary-foreground: var(--on-cta);
+  --color-secondary: var(--tile);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--tile);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--surface-hover);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--primary);
+  --font-sans: var(--font);
+  --font-mono: var(--mono);
+}
