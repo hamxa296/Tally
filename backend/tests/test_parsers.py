@@ -65,6 +65,31 @@ def test_nayapay_received_captures_sender():
         "Test User", "Meezan Bank", "1111")
 
 
+def test_nayapay_to_nayapay_received_names_the_sender():
+    """Regression: wallet-to-wallet emails have no Source Acc. Title; this showed as 'Unknown'."""
+    a = parse("nayapay_p2p_received")
+    assert (a.kind, a.direction, a.amount, a.fee) == ("received", Direction.credit, 50_000, 0)
+    assert (a.counterparty.name, a.counterparty.institution) == ("Test Friend", "NayaPay")
+    assert a.occurred_at == t(2026, 11, 26, 12, 59)
+    assert "testfriend123" not in repr(a)
+
+
+def test_nayapay_to_nayapay_sent_is_parsed():
+    """Regression: wallet-to-wallet sends had no Destination Acc. Title and failed as 'unknown type'."""
+    a = parse("nayapay_p2p_sent")
+    assert (a.kind, a.direction, a.amount, a.fee) == ("sent", Direction.debit, 160_000, 0)
+    assert (a.counterparty.name, a.counterparty.institution) == ("Test Friend", "NayaPay")
+
+
+def test_nayapay_transfer_falls_back_to_subject_name():
+    sender, subject, body = load("nayapay_p2p_received")
+    body = body.replace("testfriend123@nayapay", "")  # card layout changed: name only in the subject
+    a = parse_alert(sender, "You got Rs. 500 from Ali Khan 🎉", body)
+    assert a.counterparty.name in ("Test Friend", "Ali Khan")
+    a = parse_alert(sender, "You got Rs. 500 from Ali Khan 🎉", body.replace("Test Friend", ""))
+    assert a.counterparty.name == "Ali Khan"
+
+
 def test_nayapay_card_spend_has_merchant_category_and_card():
     a = parse("nayapay_card_pos")
     assert (a.kind, a.amount, a.card_last_digits) == ("card", 20_000, "4444")

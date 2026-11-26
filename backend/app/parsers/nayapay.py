@@ -4,7 +4,11 @@ All transaction emails (service@nayapay.com) share one layout: a summary row
 "<who/what> <type> 12 Nov 2026, 10:10 AM | - Rs. 3,000" ('-' = money out), then
 AMOUNT DETAILS, TRANSACTION DETAILS and ADDITIONAL INFORMATION tables.
 
-Handled: sent, received, card spend (POS/online, incl. FX fees), retail (Raast QR),
+NayaPay-to-NayaPay transfers use a slimmer card: the summary shows "<name>", "<handle>@nayapay"
+and the date on separate lines, AMOUNT DETAILS has Principal Amount / Amount Sent|Received, and there
+is no ADDITIONAL INFORMATION table, so the other person's name comes from that card (or the subject).
+
+Handled: sent, received (bank and NayaPay-to-NayaPay), card spend (POS/online, incl. FX fees), retail (Raast QR),
 cash withdrawal, mobile top-up, reversal, refund, failed-international-transaction fee.
 Ignored: card authorisation, card frozen/unfrozen, failed (insufficient funds / declined),
 limit notices. OTP emails are caught as Sensitive before this parser runs.
@@ -37,12 +41,27 @@ IGNORE = [
 ]
 
 SUMMARY = re.compile(r"(\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [AP]M)\s*\|\s*(-?)\s*Rs\.?\s*([\d,]+(?:\.\d{1,2})?)", re.I)
-PRINCIPAL_LABELS = ["Amount Sent", "Amount Received", "Amount Paid", "Transaction Amount", "Amount Withdrawn",
+# NayaPay-to-NayaPay card: name, then wallet handle, then date (each on its own line).
+P2P_CARD = re.compile(r"([^\n|]+?)\s*\n\s*([\w.\-]+@nayapay)\s*\n\s*\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [AP]M", re.I)
+SUBJECT_PARTY = re.compile(r"^you (sent|got) rs\.?\s*[\d,]+(?:\.\d+)?\s+(?:to|from)\s+(.+)$", re.I)
+PRINCIPAL_LABELS = ["Principal Amount", "Amount Sent", "Amount Received", "Amount Paid", "Transaction Amount", "Amount Withdrawn",
                     "Total amount refunded"]
 
 
 def _dt(s: str) -> datetime:
     return datetime.strptime(s.strip(), "%d %b %Y, %I:%M %p").replace(tzinfo=PKT)
+
+
+def _p2p_name(m: re.Match | None) -> str | None:
+    return clean_name(m.group(1)) if m else None
+
+
+def _subject_name(subject: str) -> str | None:
+    """'You got Rs. 500 from Ali Khan 🎉' -> 'Ali Khan' (emoji and trailing symbols dropped)."""
+    m = SUBJECT_PARTY.match(subject.strip())
+    if not m:
+        return None
+    return clean_name(re.sub(r"[^\w.'\- ]+", " ", m.group(2)))
 
 
 class NayaPayParser:
@@ -83,6 +102,10 @@ class NayaPayParser:
             kind = "sent"
         elif field_value(text, "Source Acc. Title") or "amount received" in low:
             kind = "received"
+        elif (sp := SUBJECT_PARTY.match(subject.strip())) and sp.group(1).lower() == "sent":
+            kind = "sent"  # NayaPay-to-NayaPay: no account-title fields at all
+        elif sp and sp.group(1).lower() == "got":
+            kind = "received"
         elif "retail transaction" in low:
             kind = "retail"
         elif field_value(text, "Merchant Details"):
@@ -94,7 +117,7 @@ class NayaPayParser:
         if kind in ("reversal", "refund", "received"):
             direction = Direction.credit
 
-        cp = self._counterparty(kind, text, summary_line)
+        cp = self._counterparty(kind, text, summary_line, subject)
         when = occurred
         if kind == "refund" and (rt := field_value(text, "Refund Transaction Time")):
             when = _dt(rt)
@@ -110,17 +133,21 @@ class NayaPayParser:
         )
 
     @staticmethod
-    def _counterparty(kind: str, text: str, summary: str) -> CounterpartyInfo | None:
+    def _counterparty(kind: str, text: str, summary: str, subject: str = "") -> CounterpartyInfo | None:
+        p2p = P2P_CARD.search(text)
+        wallet = "NayaPay" if p2p else None
         if kind == "sent":
             return CounterpartyInfo(
-                name=clean_name(field_value(text, "Destination Acc. Title")) or "Unknown",
-                institution=clean_name(field_value(text, "Destination Bank")),
+                name=(clean_name(field_value(text, "Destination Acc. Title")) or _p2p_name(p2p)
+                      or _subject_name(subject) or "Unknown"),
+                institution=clean_name(field_value(text, "Destination Bank")) or wallet,
                 last_digits=last_digits(field_value(text, "Destination Acc. Number")),
             )
         if kind in ("received", "reversal"):
+            fallback = (_p2p_name(p2p) or _subject_name(subject)) if kind == "received" else None
             return CounterpartyInfo(
-                name=clean_name(field_value(text, "Source Acc. Title")) or "Unknown",
-                institution=clean_name(field_value(text, "Source Bank")),
+                name=clean_name(field_value(text, "Source Acc. Title")) or fallback or "Unknown",
+                institution=clean_name(field_value(text, "Source Bank")) or (wallet if kind == "received" else None),
                 last_digits=last_digits(field_value(text, "Source Acc. Number")
                                         or field_value(text, "Raast ID / IBAN")),
             )
