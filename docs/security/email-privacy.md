@@ -7,13 +7,15 @@ shows or shares a one-time password (OTP), PIN, password or other login secret.
 anything is stored. Losing one real transaction is recoverable (the user adds it by hand and sees
 a "discarded for safety" count); storing an OTP is not.
 
-## What the inbox analysis showed (DOC-01 to DOC-03)
+## What the inbox analysis showed (DOC-01 to DOC-05)
 
 | Bank | Transaction alerts come from | Secrets seen | Same sender? |
 |---|---|---|---|
 | NayaPay | `service@nayapay.com` | "Your OTP to login without password" | **Yes.** OTPs and transactions share one address, so sender filtering alone is not enough |
 | Meezan Bank | `no-reply@meezanbank.com` | "OTP Alert" with a live OTP (2 seen) | **Yes.** Same address as transactions |
 | Askari Bank | `askari.inet@askaribank.com.pk` | account-opening email with a **plain-text password** | **No.** It came from `askari.dobapp@askaribank.com.pk` |
+| HBL | `digital.banking@hbl.com` | none seen; every alert's footer says "HBL will never ask for your password" | Unknown (one sample). The footer is set aside as that exact sentence only (REQ-IMP-12) |
+| Easypaisa | `e.statement@telenorbank.pk` | none seen; the same address sends monthly e-statements | Unknown (one sample). Statements are excluded by the filter and ignored by the parser |
 
 Marketing (`communications@info.meezanbank.com`, `updates@askaribank.com.pk`) and documents
 (`dobc@askaribank.com.pk`) use other addresses as well.
@@ -25,8 +27,8 @@ Each layer works even if every other layer fails.
 | # | Layer | Where | What it does | Status |
 |---|---|---|---|---|
 | 0 | **Narrow forwarding filter** | User's Gmail | Forward only exact sender addresses with transaction subjects; exclude OTP/PIN/password subjects. Most secrets never leave the user's inbox. | Setup guide below |
-| 1 | **Inbox gate** | `app/services/mailbox.py`, `app/inbox.py` | Before any parsing: the +token must belong to a user; after Gmail's confirmation only that user's Gmail may forward; the bank's DKIM signature must pass (read only from the topmost Authentication-Results, which our Gmail adds). Every email is permanently deleted after processing. Nothing about a rejected email is stored or logged (SC-05). | Built |
-| 2 | **Exact sender allow-list** | `app/parsers/*.py` | Only `service@nayapay.com`, `no-reply@meezanbank.com`, `askari.inet@askaribank.com.pk`. Look-alike domains and other bank addresses are refused. DKIM is checked in layer 1. | Built |
+| 1 | **Inbox gate** | `app/services/mailbox.py`, `app/inbox.py` | Before any parsing: the +token must belong to a user; the mail must come from one of the user's linked inboxes: a Gmail inbox added by Google's signed confirmation, or another inbox (Outlook, iCloud) the user approved in the app. Mail from an unknown inbox is not used: the inbox is held for approval and the user is notified; blocked inboxes are refused; the bank's DKIM signature must pass (read only from the topmost Authentication-Results, which our Gmail adds). Every email is permanently deleted after processing. Nothing about a rejected email is stored or logged (SC-05). | Built |
+| 2 | **Exact sender allow-list** | `app/parsers/*.py` | Only `service@nayapay.com`, `no-reply@meezanbank.com`, `askari.inet@askaribank.com.pk`, `digital.banking@hbl.com`, `e.statement@telenorbank.pk`. Look-alike domains and other bank addresses are refused. DKIM is checked in layer 1. | Built |
 | 3 | **Secret detector before parsing** | `app/sensitive.py` | Runs on the raw and normalised email. Defeats disguises: HTML entities (double-encoded), tags splitting words, zero-width characters, fullwidth Unicode, `0TP`, `O.T.P`, `Pa ssword`, Urdu (او ٹی پی، پاس ورڈ). Also flags any 4-8 digit number next to "code", "PIN", "sign in". | Built |
 | 4 | **Deny by default** | parsers | An email is only posted if it matches a known transaction template exactly. Everything else is ignored or sent to review; nothing is guessed. A real transaction email that also contains a code is dropped whole. | Built |
 | 5 | **Database guard** | `app/db_guard.py` | SQLAlchemy `before_flush` hook re-checks every alert-derived text field and **refuses the write** (whole transaction rolls back) if it looks secret. Catches future bugs in layers 2-4. | Built |
@@ -59,6 +61,18 @@ from:(no-reply@meezanbank.com) ("sent from your account" OR "received to your ac
 from:(askari.inet@askaribank.com.pk) subject:("Raast Fund Transfer" OR "Funds Transfer") -OTP -password -PIN
 ```
 
+**HBL (exclusions by subject only: the footer of every alert mentions the password)**
+```
+from:(digital.banking@hbl.com) subject:Transfer "funds transfer was successful" -subject:OTP -subject:password -subject:PIN
+```
+
+**Easypaisa (same sender as the monthly statements, which are excluded)**
+```
+from:(e.statement@telenorbank.pk) "Transaction Successful" -subject:statement -subject:OTP -subject:password -subject:PIN
+```
+
+**Outlook, iCloud and other email (Beta, SRS TBD-8):** a rule that redirects (Outlook: Redirect to, not Forward to, so the bank stays the sender) emails from the exact sender addresses above to the Tally address. There is no confirmation email: Tally asks the user to approve the inbox when its first alert arrives, and does not use that first email.
+
 The app serves these at `GET /settings/forwarding-filters`, for the banks the user has added.
 
 ## Tests (backend/tests)
@@ -79,7 +93,7 @@ covered.
 | Every commit (CI) | Static analysis for Python security bugs | Bandit, Semgrep |
 | Every commit (CI) | Known-vulnerable dependencies | pip-audit, npm audit |
 | Every commit (CI) | Secrets accidentally committed | gitleaks |
-| Inbox poller | Token, forwarder lock, DKIM (including forged headers lower in the message), fake Gmail confirmations, deletion, database outage | `tests/test_mailbox.py` |
+| Inbox poller | Token, linked inboxes and approval (unknown, blocked, removed, another user's), DKIM (including forged headers lower in the message), fake Gmail confirmations, deletion, database outage | `tests/test_mailbox.py` |
 | Before pilot | Automated scan of the deployed API | OWASP ZAP baseline + API scan |
 | Before pilot | Manual test pass against OWASP API Security Top 10 | checklist |
 | Before pilot | Red-team day: team members try to get an OTP stored or shown | manual |

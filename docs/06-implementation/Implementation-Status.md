@@ -1,12 +1,12 @@
 # Tally: Implementation Status
 
-As of 21 November 2026. Maps every SRS v2.6 feature (Section 4) to what is built and the automated tests that verify it.
-SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
+As of 26 November 2026. Maps every SRS v2.7 feature (Section 4) to what is built and the automated tests that verify it.
+SRS v2.7 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
 
 **Tests:**
-- 599 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
-- 10 frontend unit tests.
-- 37 end-to-end browser flows, each run on a phone and a desktop viewport (74 runs). Ask Tally runs against a fake Groq server (`frontend/e2e/fake-groq.mjs`).
+- 654 backend tests (all passing on SQLite, 26 Nov). CI runs them on SQLite and again on PostgreSQL 16.
+- 14 frontend unit tests.
+- 39 end-to-end browser flows, each run on a phone and a desktop viewport (78 runs). Ask Tally runs against a fake Groq server (`frontend/e2e/fake-groq.mjs`).
 - Edge-case audit (SC-14, `Audit-Findings.md`, AF-01 to AF-12): `tests/test_hardening.py`, `tests/test_google_auth.py`; e2e: account edit, forgot password.
 - Reading an alert Tally couldn't read, inside Review (REQ-ING-15): `services/mailbox.readable_copy`, `GET /review/{id}/email`, `Review.tsx` EmailCopy; e2e: alert could not read.
 - Ask Tally, typed or spoken (SC-15, SC-16, feature 4.16, REQ-AI-01 to -10): a chat; one JSON answer per message can hold several actions; questions about money answered from the ledger (`assistant._answer`); follow-ups correct the drafts. `services/assistant.py`, `routers/assistant.py`, `components/AskTally.tsx`; `tests/test_assistant.py` (20); e2e: sentence to draft, correction and question, voice note (fake microphone). Needs `TALLY_GROQ_API_KEY` on tally-api; without it the bar is hidden.
@@ -23,29 +23,33 @@ SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v
 - Pots can't pay what they don't hold (SC-13): money out is refused from a pot that holds less, in sorting, re-sorting, splits, loans and cash; Review greys those pots out; rules and auto-sort leave such payments in Review (REQ-LED-17, `ledger.check_pots_cover`).
 - Settle up in one payment (SC-12): paying the net owed to a person clears every open loan with them; Review suggests it first when the amount matches the net, and a linked person sees it as one "settled up" item with the money that moved and the cleared loans (REQ-LON-14, `loans.settle_plan`, `suggest.loan_repayment_guess`, `components/LoanSort.tsx`).
 - Loans kept in step between linked users (SC-11): link a person once by link or QR code; after that every loan and repayment either side records appears on the other, marked To review on the Loans page (confirm, propose an amount, or remove); edits, deletes and unlinking reach the other side (REQ-P2P-01 to -06; `services/peers.py`, `pages/PairLink.tsx`, `pages/Loans.tsx`).
+- Several inboxes per user (SC-23, REQ-ING-16 to -18): `ForwardingSource` (migration `a9e4c7b21d58` copies each user's Gmail over); `mailbox.handle` accepts mail only from a confirmed or approved inbox, holds an unknown one for approval with a notification, refuses blocked ones; `inbox.forwarder` reads X-Forwarded-For (Gmail), X-MS-Exchange-Inbox-Rules-Loop (Outlook) or Resent-From; routes `/settings/forwarding/sources/{id}/approve|block`, `DELETE …/sources/{id}`. Forwarding page: approval cards, Your inboxes, Add another inbox, Bank filters after setup, guides for Gmail, Outlook, iCloud and other (Outlook and iCloud marked Beta, SRS TBD-8); the Gmail button opens the inbox, not `#settings/fwdandpop`. `tests/test_mailbox.py` (second Gmail, Outlook approval, blocking, removing, ownership, header reading).
+- HBL and Easypaisa (SC-24, DOC-04, DOC-05): `parsers/hbl.py`, `parsers/easypaisa.py`, filters in `forwarding.py` (filter file covers five banks), HBL footer as an exact sentence in `sensitive._BOILERPLATE` (REQ-IMP-12). `tests/test_parsers.py`, `tests/test_pentest.py`.
+- Correcting transfers and discarding (SC-25): both sides go back to Review together and old links are reused or undone (`ledger.unassign_transaction`, `_resume_linked_transfer`, REQ-CPY-11); sorting as a transfer takes over a wrongly sorted side (`TRANSFER_RESORTABLE`, REQ-CPY-12); "Looks like a transfer" in Review (`ledger.suspected_transfers`, `link_as_transfer`, `GET /transfers/suspected`, `POST /transfers/link`, REQ-CPY-13); "I've moved it" uses alerts already in Tally and late alerts with a fee attach (`moves.mark_done`, `ledger.adopt_transfer_leg`, REQ-CPY-14, -10); Discard with Undo (`TxnStatus.discarded`, migration `b2d6f8a41c93`, `ledger.discard_transaction` / `restore_transaction`, REQ-REV-13). `tests/test_pots_transfers_loans.py`, `tests/test_moves.py`.
+- Review, Home, Ask Tally and the look (SC-26): one payment at a time with one-tap Apply and a describe box (`components/DescribePayment.tsx`, `POST /assistant/describe/{id}`, `/voice`, `/apply`, REQ-REV-14); Free to spend net of unsorted spending (`/summary` `unsorted_out`, REQ-AFF-07); Ask Tally finds where a payment went (REQ-AI-13, -14); tab bar Home, Review, Pots, Loans, You; light and dark mode (`lib/theme.ts`, Settings), reduced motion respected (NFR-QUA-10); API under `/api` on the app's own origin.
 - CI also checks that the database migrations match the models.
 
 | SRS | Feature | Priority | Status | Where | Verified by |
 |---|---|---|---|---|---|
 | 4.1 | User accounts and authentication | Must | Built | `routers/auth.py`, Sign in / Register screens | `test_api.py` (auth, rate limits per IP+email and per IP, delete), `test_pentest.py` (forged tokens, IDOR); e2e: login errors, delete account |
 | 4.2 | Multi-account and pot ledger | Must | Built, incl. pot home accounts (REQ-LED-12, SC-06) | `services/ledger.py`; Home, Pots (grouped by account), Accounts | `test_ledger.py` (invariant, idempotency), `test_pots_transfers_loans.py`; e2e: accounts, pots, move money |
-| 4.3 | Automatic email ingestion | Must | Built and live (SC-05 Gmail inbox; SC-07 Gmail push, posted 5 s after a real payment) | `services/mailbox.py`, `services/gmail_push.py`, `inbox.py`; Email forwarding screen | `test_mailbox.py` (tokens, forwarder lock, DKIM, deletion, DB outage, overlapping polls), `test_gmail_push.py` (signed pushes only, token encryption, watch renewal), `test_security_otp.py`; e2e: forwarding page |
-| 4.4 | Alert parsing, validation and import | Must | Built (Meezan, NayaPay, Askari, CSV, JSON) | `parsers/`, `services/imports.py`; CSV import sheet | `test_parsers.py`, `test_ingest.py` |
+| 4.3 | Automatic email ingestion | Must | Built and live (SC-05 Gmail inbox; SC-07 Gmail push, posted 5 s after a real payment; SC-23 several inboxes, Outlook and iCloud in Beta) | `services/mailbox.py`, `services/gmail_push.py`, `inbox.py`; Email forwarding screen | `test_mailbox.py` (tokens, linked inboxes and approval, DKIM, deletion, DB outage, overlapping polls), `test_gmail_push.py` (signed pushes only, token encryption, watch renewal), `test_security_otp.py`; e2e: forwarding page |
+| 4.4 | Alert parsing, validation and import | Must | Built (Meezan, NayaPay, Askari, HBL, Easypaisa, CSV, JSON) | `parsers/`, `services/imports.py`; CSV import sheet | `test_parsers.py`, `test_ingest.py` |
 | 4.5 | Categorisation suggestions | Must | Payee baseline and ML classifier (naive Bayes) built; LLM candidate pending (TBD-2) | `services/suggest.py`, `services/evaluate.py`; Review pre-selects | `test_suggest.py` (schema and evidence validation, safety flags, read-only, chronological evaluation); e2e: suggestion |
-| 4.6 | Review inbox and reversible corrections | Must | Built | Review, Transactions detail (send back to Review, re-sort) | `test_ledger.py` (reassign, reversal); e2e: review, undo |
+| 4.6 | Review inbox and reversible corrections | Must | Built, incl. discard with undo (SC-25), one at a time with a describe box (SC-26) | Review, Transactions detail (send back to Review, both sides for transfers, re-sort) | `test_ledger.py` (reassign, reversal), `test_moves.py` (discard, restore); e2e: review, undo |
 | 4.7 | Approved categorisation rules | Must | Built | `services/rules.py`; Rules page, Save as rule | `test_rules.py` (conditions, priority, loan and protected-pot safety, API); e2e: save as rule |
 | 4.8 | Protected pots, commitments and limits | Must | Built | `services/budget.py`; Bills & limits page, pot limit bars, Home warnings | `test_budget.py` (80%/100% levels, what counts as spending, daily vs monthly); e2e: protected pot confirmation, bills and limits |
-| 4.9 | Affordability preview and summaries | Must | Built | Can I afford it? (limits and bills due in 30 days), Summaries (day, week, month) | `test_budget.py` (preview is read-only); e2e: afford, bills and limits |
+| 4.9 | Affordability preview and summaries | Must | Built, Free to spend net of unsorted spending (SC-26) | Can I afford it? (limits and bills due in 30 days), Summaries (day, week, month) | `test_budget.py` (preview is read-only); e2e: afford, bills and limits |
 | 4.10 | Balance reconciliation | Must | Built | Check balance | `test_ledger.py`; e2e: balance adjustment |
 | 4.11 | Limited conversational correction | Should | Not started | Needs the LLM decision (TBD-2) | – |
 | 4.12 | Personal loans and repayments | Should (SC-06) | Built: loan register for borrowed and lent money, repayments, amount owed shown on its pot; sorting as a loan asks for details and records the loan (REQ-LON-09); repayments guessed from open loans (REQ-LON-10) | `services/loans.py`, `routers/loans.py`, `services/suggest.py`; Loans page, Review loan details | `test_pots_transfers_loans.py` (register, repayments, owed per pot, loan sorting, guesses, older loans); e2e: loans, loan details and repayment guess |
 | 4.13 | Recurring-pattern suggestions | Should (raised by SC-22) | Built (SC-22) | `services/bills.py` (`spot`, `dismiss`); Bills & limits shows payees that look monthly | `test_round_two.py`; e2e: second interviews |
-| 4.16 | Ask Tally | Should | Built (SC-15, SC-16) | `services/assistant.py`; Ask Tally chat from Home | `test_assistant.py`; e2e: Ask Tally (3 flows) |
+| 4.16 | Ask Tally | Should | Built (SC-15, SC-16, SC-26: finding a payment) | `services/assistant.py`; Ask Tally chat from Home | `test_assistant.py`; e2e: Ask Tally (3 flows) |
 | 4.17 | Notifications | Must | Built (SC-17) | `services/notify.py`; bell, Notifications page, Settings | `test_notifications.py`; e2e: the bell |
 | 4.19 | Labels | Must | Built (SC-19) | `services/labels.py`; pickers in cash, Review, Transactions, Ask Tally; Settings → Labels | `test_labels_reports.py`; e2e: labels |
 | 4.20 | Spending reviews | Must | Built (SC-19, SC-21) | `services/reports.py`, `services/exports.py`; Spending page, Home week card, review notifications, CSV export | `test_labels_reports.py`, `test_exports.py`; e2e: spending review, CSV export |
 | 4.18 | Installable app | Should | Built (SC-18) | `public/sw.js`, `public/manifest.webmanifest`, `lib/pwa.ts` | e2e: install files served |
-| 4.14 | Counterparties and own-transfer detection | Must | Built, incl. pot moves on own transfers (REQ-CPY-06 to -08, SC-06) and both sides required for an own transfer, with late alerts matched to the side Tally recorded (REQ-CPY-09, -10) | `services/counterparties.py`, `ingest.py`, `ledger.move_transfer_pots`; Review transfer card | `test_ingest.py`, `test_pots_transfers_loans.py`; e2e: transfer pot question, transfer with no alert from the other account |
+| 4.14 | Counterparties and own-transfer detection | Must | Built, incl. pot moves on own transfers (REQ-CPY-06 to -08, SC-06) and both sides required for an own transfer, with late alerts matched to the side Tally recorded (REQ-CPY-09, -10); corrections and money moved (SC-25, REQ-CPY-11 to -14) | `services/counterparties.py`, `ingest.py`, `ledger.move_transfer_pots`, `ledger.suspected_transfers`, `moves.mark_done`; Review transfer and "Looks like a transfer" cards | `test_ingest.py`, `test_pots_transfers_loans.py`, `test_moves.py`; e2e: transfer pot question, transfer with no alert from the other account |
 
 ## Non-functional highlights
 
@@ -63,6 +67,7 @@ SRS v1.5 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v
 | Item | Needs |
 |---|---|
 | TBD-2: choose the LLM or ML classifier for suggestions | Team decision. The evaluation harness (`python -m scripts.evaluate_suggestions`) is ready to compare candidates against the payee baseline on 150+ labelled records. |
-| TBD-3: confirm bank DKIM survives Gmail forwarding | Done for Meezan Bank and NayaPay (14 Nov). Askari: its first live alert. |
+| TBD-3: confirm bank DKIM survives Gmail forwarding | Done for Meezan Bank and NayaPay (14 Nov); Askari alerts posting from live use. HBL and Easypaisa: their first live forwarded alert. |
+| TBD-8: Outlook and iCloud forwarding | A real alert forwarded by each, to check which header names the inbox and that the bank's DKIM survives; then drop the Beta label. |
 | TBD-5: interviews and questionnaire | Team. Then SRS sources get updated. |
 | 4.11 conversational correction, 4.13 recurring patterns | After TBD-2; both are lower priority (Should/Could). |

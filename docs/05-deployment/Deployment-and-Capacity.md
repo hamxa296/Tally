@@ -195,10 +195,11 @@ SHA-256 in `processed_mail` (no content kept, pruned after 3 days).
 ## 6. Security notes
 - The poll endpoint returns 404 to anyone without the secret, so it is not discoverable.
 - The inbox app password can read only Tally's own inbox, never a user's mailbox.
-- A leaked forwarding address is not enough to inject transactions. The attacker would also need the bank's DKIM signature, and once a user confirms forwarding, mail must come from their own Gmail. Users can regenerate the address at any time.
+- A leaked forwarding address is not enough to inject transactions. The attacker would also need the bank's DKIM signature, and mail must come from one of the user's linked inboxes: a Gmail inbox confirmed through Google, or another inbox the user approved in the app (SC-23). Users can regenerate the address at any time.
 - Every processed or rejected email is deleted permanently (moved to Trash, then expunged). If the database is down, mail stays in the inbox and is retried on the next run.
 
 ## 7. Operations
+- **Releases and migrations:** Vercel deploys every push to `main` as soon as its own build finishes; it does not wait for the GitHub Actions run. To hold production until CI passes, add the CI jobs under each project's Settings → Build and Deployment → Deployment Checks. The backend's build command (`python -m scripts.migrate`) migrates the database during the build, before any check can hold the release, so keep migrations additive (new tables, columns or enum values) and backward compatible. The SC-23 and SC-25 migrations (`a9e4c7b21d58` linked inboxes, `b2d6f8a41c93` discarded transactions) are both additive.
 - **Usage:** check the Vercel Usage page (Active CPU) and the database dashboard weekly for the first month, and compare against Section 4.
 - **Backups (Supabase):** run a weekly `pg_dump`, encrypted before it leaves the machine. Never commit dumps to the repository: they contain real financial data.
 - **Secrets:** rotate `TALLY_CRON_SECRET` and the app password if a team member leaves.
