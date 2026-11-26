@@ -1320,3 +1320,24 @@ section[aria-label="Notifications"] label.row + label.row { border-top: 1px soli
 .old-loan > .avatar { grid-row: span 2; align-self: start; }
 .old-loan-acts { grid-column: 2; display: flex; gap: 8px; }
 .old-loan-acts .btn { height: 34px; padding: 0 14px; font-size: 14px; }
+
+/* Ask Tally: formatted replies and live stat cards */
+.bubble.rich-bubble { white-space: normal; }
+.rich p { margin: 0; }
+.rich p + p, .rich p + ul, .rich ul + p { margin-top: 6px; }
+.rich ul { margin: 4px 0 0; padding-left: 18px; }
+.rich li + li { margin-top: 2px; }
+.rich b { font-weight: 650; }
+.ask-cards { align-self: stretch; display: grid; gap: 8px; max-width: 92%; }
+.ask-card { display: block; padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); color: inherit; text-decoration: none; transition: transform .15s ease; }
+a.ask-card:active { transform: scale(.98); }
+.ask-card-head { display: flex; justify-content: space-between; align-items: center; }
+.ask-card-value { font-size: 22px; font-weight: 650; letter-spacing: -.01em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.ask-card-rows { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.ask-card-rows .num { font-variant-numeric: tabular-nums; }
+.ask-card-rows .tag-in .num { color: var(--pos); }
+.ask-bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 4px; overflow: hidden; }
+.ask-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent, var(--cta)); transform-origin: left; animation: ask-bar .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes ask-bar { from { transform: scaleX(0); } }
+.draft-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .ask-bar i { animation: none; } a.ask-card:active { transform: none; } }

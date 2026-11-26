@@ -18,17 +18,18 @@ from app.services.ledger import InvalidOperation, TRANSFER_LEG_SOURCE, atomic
 
 
 def plan(db: Session, user_id: int, txn: Transaction, placements: list[tuple[int, int]]) -> None:
-    """placements: (account the money belongs in, paisa). Only money coming in is planned: it arrived in
-    txn.account_id and belongs elsewhere."""
-    if txn.direction != Direction.credit:
-        return
+    """placements: (account the money belongs in, paisa). Money that came in to txn.account_id but belongs
+    elsewhere is moved there. Money that went out of txn.account_id but was taken from a pot kept in
+    another account is moved from that account to cover it (paid from NayaPay out of Mess, kept in Meezan)."""
     by_account: dict[int, int] = {}
     for account_id, amount in placements:
         if account_id is not None and account_id != txn.account_id and amount > 0:
             by_account[account_id] = by_account.get(account_id, 0) + amount
+    incoming = txn.direction == Direction.credit
     for account_id, amount in by_account.items():
-        db.add(AccountMove(user_id=user_id, from_account_id=txn.account_id, to_account_id=account_id,
-                           amount=amount, txn_id=txn.id))
+        db.add(AccountMove(user_id=user_id, amount=amount, txn_id=txn.id,
+                           from_account_id=txn.account_id if incoming else account_id,
+                           to_account_id=account_id if incoming else txn.account_id))
     db.flush()
 
 
