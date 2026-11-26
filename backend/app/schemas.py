@@ -780,9 +780,27 @@ class DraftIO(BaseModel):
     warnings: list[str] = []
 
 
+class CardRow(BaseModel):
+    label: str
+    amount: str
+    value: float = 0
+    tag: str | None = None
+
+
+class Card(BaseModel):
+    """A stat card under an Ask Tally reply, built from the records (not the model's numbers)."""
+    kind: str            # stat | bars | list
+    title: str
+    value: str | None = None
+    note: str | None = None
+    rows: list[CardRow] = []
+    link: str | None = None
+
+
 class AssistantOut(BaseModel):
     drafts: list[DraftIO]
     reply: str | None = None
+    cards: list[Card] = []
     heard: str | None = None  # voice notes: what Tally heard, shown in the box so it can be corrected
 
 

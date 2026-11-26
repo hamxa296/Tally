@@ -1,8 +1,9 @@
 import { Select } from './Select';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Check, Mic, Square, X } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowRightLeft, ArrowUp, Check, Mic, Square, X } from 'lucide-react';
 import { api } from '../api/client';
-import type { Account, ChatTurn, Draft, Label, Pot } from '../api/types';
+import type { Account, AskCard, ChatTurn, Draft, Label, Pot } from '../api/types';
+import { AskCards, RichText } from './AskRich';
 import { LabelPicker, useLabels } from './Labels';
 import { refresh } from '../lib/data';
 import { pkr } from '../lib/money';
@@ -206,6 +207,7 @@ function DraftRow({ d, accounts, pots, labels, onChange, onRemove }: {
         <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'Done' : 'Edit'}</button>
         <button type="button" className="icon-btn sm" onClick={onRemove} aria-label="Remove this change"><X size={15} /></button>
       </div>
+      {d.warnings?.map((w) => <div key={w} className="draft-warn tiny"><ArrowRightLeft size={13} aria-hidden /> {w}</div>)}
       {open
         ? <DraftFields d={d} accounts={accounts} pots={pots} set={set} />
         : needs && <DraftFields d={d} accounts={accounts} pots={pots} set={set} only={d.missing} />}
@@ -213,7 +215,7 @@ function DraftRow({ d, accounts, pots, labels, onChange, onRemove }: {
   );
 }
 
-type Msg = { role: 'user' | 'tally'; text: string; tone?: 'error' | 'done' };
+type Msg = { role: 'user' | 'tally'; text: string; tone?: 'error' | 'done'; cards?: AskCard[] };
 
 /** Ask Tally (REQ-AI-01..10): a short chat. Say what happened or ask about your money; check the drafts, save. */
 export function AskTallySheet({ accounts, pots, onClose, voice = false }: { accounts: Account[]; pots: Pot[]; onClose: () => void; voice?: boolean }) {
@@ -233,10 +235,10 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
 
   const say = (m: Msg) => setMsgs((ms) => [...ms, m]);
 
-  function took(asked: string, r: { drafts: Draft[]; reply: string | null }) {
+  function took(asked: string, r: { drafts: Draft[]; reply: string | null; cards?: AskCard[] }) {
     if (r.drafts.length) { setDrafts(r.drafts); op.current = opId(); }
     const reply = r.reply ?? (r.drafts.length === 1 ? 'Here it is. Check it and save.' : r.drafts.length ? `${r.drafts.length} changes. Check them and save.` : '');
-    if (reply) say({ role: 'tally', text: reply });
+    if (reply || r.cards?.length) say({ role: 'tally', text: reply, cards: r.cards?.length ? r.cards : undefined });
     // What the model sees next time: what it was asked and what it proposed, in words.
     const drafted = r.drafts.map((d) => { const x = describe(d, accounts, pots, labels.data); return `${x.title}${x.detail ? ` (${x.detail})` : ''}`; });
     setHistory((h) => [...h, { role: 'user' as const, content: asked },
@@ -318,9 +320,14 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
             </div>
           )}
           {msgs.map((m, i) => (
-            <div key={i} className={`bubble ${m.role}${m.tone ? ` ${m.tone}` : ''}`} role={m.tone === 'error' ? 'alert' : undefined}>
-              {m.tone === 'done' && <Check size={14} />}{m.text}
-            </div>
+            <Fragment key={i}>
+              {m.text && (
+                <div className={`bubble ${m.role}${m.tone ? ` ${m.tone}` : ''}${m.role === 'tally' && !m.tone ? ' rich-bubble' : ''}`} role={m.tone === 'error' ? 'alert' : undefined}>
+                  {m.tone === 'done' && <Check size={14} />}{m.role === 'tally' && !m.tone ? <RichText text={m.text} /> : m.text}
+                </div>
+              )}
+              {m.cards && <AskCards cards={m.cards} onOpen={onClose} />}
+            </Fragment>
           ))}
           {busy && <div className="bubble tally typing" role="status" aria-label="Thinking"><i /><i /><i /></div>}
           {drafts.length > 0 && (

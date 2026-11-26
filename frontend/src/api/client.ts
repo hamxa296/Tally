@@ -1,4 +1,4 @@
-import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft, PaymentPlan, PlanPart,
+import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, AskCard, ChatTurn, Draft, PaymentPlan, PlanPart,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, SpottedBill, Repeat, LoanKind, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
@@ -160,9 +160,9 @@ export const api = {
 
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
   assistantStatus: () => request<{ available: boolean; allowed: boolean }>('GET', '/assistant/status'),
-  askTally: (text: string, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null }>('POST', '/assistant/parse', { text, history }),
+  askTally: (text: string, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; cards?: AskCard[] }>('POST', '/assistant/parse', { text, history }),
   // The body is the recording itself, so the chat so far rides in a header (base64url JSON).
-  askVoice: (audio: Blob, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; heard: string | null }>(
+  askVoice: (audio: Blob, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; cards?: AskCard[]; heard: string | null }>(
     'POST', '/assistant/voice', audio, audio.type || 'audio/webm',
     history.length ? { 'X-Ask-History': b64url(JSON.stringify(history)) } : undefined),
   // Review: describe one payment in your own words; Tally plans pot, label, split and loans for one-tap confirm.

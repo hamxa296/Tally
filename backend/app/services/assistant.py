@@ -81,6 +81,7 @@ class Parsed:
     drafts: list[Draft]
     reply: str | None = None
     model: str | None = None
+    cards: list[dict] = field(default_factory=list)   # stats Tally shows under the reply (see _cards)
 
 
 @dataclass
@@ -518,7 +519,13 @@ You can do two things:
    usually go) briefly.
 
 Answer with ONE JSON object and nothing else:
-{"reply": "<your message to the user>", "actions": [ ... ]}
+{"reply": "<your message to the user>", "actions": [ ... ], "show": [ ... ]}
+
+"show" (optional) puts live cards under your reply, drawn by the app from the real records:
+"free" (free to spend and per day), "month" (this month's spending by label vs last month), "pots",
+"accounts", "loans" (who owes whom). Add the one or two that fit when the user asks about stats,
+balances, how they're doing, or loans; leave it out for recording money and small talk. With a card,
+keep "reply" to the takeaway rather than repeating every number on the card.
 
 Action types (use the user's own names for accounts, pots, labels and people when they match):
 - {"type":"spend","amount":N,"account":"","payee":"","pot":"","label":"","date":"YYYY-MM-DD"}  money paid out for
@@ -565,6 +572,8 @@ How to reply:
   would go short, a guessed account).
 - If a note is ambiguous, draft your best reading and say in a few words what you assumed, rather than
   refusing. Ask a short question only when you can't draft anything sensible.
+- Formatting: the app renders **bold** and lines starting with "- " as bullets. Bold the key number or
+  verdict; use bullets for 3+ items. No headings, tables, links, code or HTML.
 - No emojis, no "As an AI", no lectures.
 
 Recording rules:
@@ -577,6 +586,10 @@ Recording rules:
   friends' shares left the user's account too, so give every one of those loans the SAME "account" and
   "pot" as the spend. A share that was the user's treat (nobody pays it back) is part of the user's spend.
   The parts must add up to the whole bill.
+- A pot can be "kept in" one account. If the user pays from one account but takes it from a pot kept in
+  another (e.g. NayaPay, from Mess kept in Meezan), still draft it as said, and add a few words to
+  "reply" that the cash should follow: move that amount from the pot's account to the paying one.
+  Tally adds that move to their to-dos.
 - If the user corrects or adds to what was drafted earlier in the chat, return the COMPLETE updated list.
 
 Examples:
@@ -623,7 +636,9 @@ def _snapshot(db: Session, user_id: int, ctx: _Ctx) -> str:
     else:
         lines.append(f"Free to spend (unprotected pots + not in a pot yet): {_pkr(free)}; next income date not set.")
     if ctx.pots:
+        homes = {a.id: a.name for a in ctx.accounts}
         lines.append("Pots: " + "; ".join(f"{p.name} {_pkr(b.pots.get(p.id, 0))}{' (protected)' if p.protected else ''}"
+                                          f"{f' (kept in {homes[p.account_id]})' if p.account_id in homes else ''}"
                                           for p in ctx.pots) + ".")
     if ctx.unallocated_id and b.pots.get(ctx.unallocated_id):
         lines.append(f"Not in any pot yet: {_pkr(b.pots.get(ctx.unallocated_id, 0))}.")
@@ -709,7 +724,8 @@ real numbers, 1 to 4 short sentences (a short list is fine for lists of payments
 observation only if it helps. Answer in English unless the user's latest message is written mostly in
 Roman Urdu. Transfers between their own accounts, pot moves and loans are not spending: list them apart
 and never add them into spending totals. Use only these facts and the
-snapshot; never invent numbers. Plain text, no JSON, no emojis."""
+snapshot; never invent numbers. No JSON, no emojis. You may bold the key number with **...** and use
+lines starting with "- " for 3+ items; nothing else (no headings, tables or HTML)."""
 
 
 _conn: "http.client.HTTPSConnection | None" = None  # reused while the server stays warm: skips a TLS handshake
@@ -901,6 +917,8 @@ def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
         if isinstance(d, Draft):
             drafts.append(d)
     _shared_bill(drafts, asked)
+    _cash_follows(ctx, drafts)
+    show = _show(msg)
     said = said if said and not said.startswith("{") else ""
     answers = list(dict.fromkeys(answers))   # the same question asked twice is answered once
     if answers:
@@ -911,7 +929,106 @@ def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
         reply = None
     else:
         reply = "I didn't catch anything to record or answer there. Try “chai 120 from NayaPay” or ask “how am I doing this month?”."
-    return Parsed(drafts, reply, model)
+    return Parsed(drafts, reply, model, _cards(db, user_id, ctx, show) if show else [])
+
+
+def _show(msg: dict) -> list[str]:
+    """The card names the model asked for, in order, known ones only."""
+    body = (msg.get("content") or "").strip()
+    if body.startswith("```"):
+        body = body.strip("`").removeprefix("json").strip()
+    try:
+        data = json.loads(body) if body.startswith("{") else {}
+    except ValueError:
+        return []
+    raw = data.get("show") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return []
+    return list(dict.fromkeys(x for x in raw if isinstance(x, str) and x in CARDS))[:3]
+
+
+def _cash_follows(ctx: _Ctx, drafts: list[Draft]) -> None:
+    """Paying from one account out of a pot kept in another: the cash has to follow (REQ-LED-15). Say so on
+    the draft; confirming adds the move to the user's to-dos, the same reminder Review makes."""
+    homes = {a.id: a.name for a in ctx.accounts}
+    pots = {p.id: p for p in ctx.pots}
+    for d in drafts:
+        pot = pots.get(d.pot_id) if d.pot_id is not None else None
+        if pot is None or pot.account_id not in homes or d.account_id is None or d.account_id == pot.account_id:
+            continue
+        if d.kind in ("spend", "income") or (d.kind == "loan" and d.direction in ("lent", "borrowed")):
+            out = d.kind == "spend" or (d.kind == "loan" and d.direction == "lent")
+            amt = _money(to_paisa(d.amount)) if d.amount else "the amount"
+            src, dst = (pot.account_id, d.account_id) if out else (d.account_id, pot.account_id)
+            todo = " Tally will add it to your to-dos." if d.kind in ("spend", "income") else ""
+            d.warnings.append(f"{pot.name} is kept in {homes[pot.account_id]}, so move {amt} from {homes[src]} to "
+                              f"{homes[dst]} to match.{todo}")
+
+
+CARDS = ("free", "month", "pots", "accounts", "loans")
+
+
+def _cards(db: Session, user_id: int, ctx: _Ctx, names: list[str]) -> list[dict]:
+    """Small stat cards from the real records (never from the model's numbers): PKR strings for display
+    and a number for bar lengths."""
+    from collections import defaultdict
+    from app.models import User
+    from app.services import budget, reports
+    b = ledger.balances(db, user_id)
+    today = datetime.now(PKT).date()
+    rup = lambda paisa: round(paisa / 100, 2)   # noqa: E731
+    out: list[dict] = []
+    for name in names:
+        try:
+            if name == "free":
+                free = _free(db, user_id, ctx, b)
+                user = db.get(User, user_id)
+                nxt = budget.next_income(user) if user else None
+                note = None
+                if nxt:
+                    days = max((nxt - today).days, 1)
+                    note = f"about {_money(max(free, 0) // days)} a day for {days} days"
+                out.append({"kind": "stat", "title": "Free to spend", "value": _money(free), "note": note, "link": "/afford"})
+            elif name == "month":
+                m0, _ = reports.bounds("month", today)
+                rows = reports._rows(db, user_id, m0, today + timedelta(days=1))
+                label_names = {x.id: x.name for x in ctx.labels}
+                by: dict[int | None, int] = defaultdict(int)
+                for t in rows:
+                    if reports._is_spend(t):
+                        by[t.label_id] += t.amount
+                lm0, _ = reports.bounds("month", m0 - timedelta(days=1))
+                same_day = min(today.day, (m0 - lm0).days)
+                lm_part, _ = reports.totals(db, user_id, lm0, lm0 + timedelta(days=same_day))
+                items = sorted(by.items(), key=lambda kv: -kv[1])
+                top = [{"label": label_names.get(k, "No label"), "amount": _money(v), "value": rup(v)} for k, v in items[:6]]
+                if len(items) > 6:
+                    rest = sum(v for _, v in items[6:])
+                    top.append({"label": "Everything else", "amount": _money(rest), "value": rup(rest)})
+                out.append({"kind": "bars", "title": f"Spent in {m0.strftime('%B')}", "value": _money(sum(by.values())),
+                            "note": f"{_money(lm_part)} by this day last month", "rows": top, "link": "/summaries"})
+            elif name == "pots":
+                rows = [{"label": p.name, "amount": _money(b.pots.get(p.id, 0)), "value": rup(max(b.pots.get(p.id, 0), 0)),
+                         "tag": "protected" if p.protected else None}
+                        for p in sorted(ctx.pots, key=lambda p: -b.pots.get(p.id, 0))[:8]]
+                out.append({"kind": "bars", "title": "Pots", "rows": rows, "link": "/pots"})
+            elif name == "accounts":
+                rows = [{"label": a.name, "amount": _money(b.accounts.get(a.id, 0)), "value": rup(max(b.accounts.get(a.id, 0), 0))}
+                        for a in ctx.accounts]
+                out.append({"kind": "list", "title": "Accounts", "rows": rows, "link": "/accounts",
+                            "value": _money(sum(b.accounts.get(a.id, 0) for a in ctx.accounts))})
+            elif name == "loans":
+                per: dict[str, int] = {}
+                for v in loans.list_registered(db, user_id):
+                    if v.outstanding > 0:
+                        per[v.loan.person] = per.get(v.loan.person, 0) + (v.outstanding if v.loan.direction == LoanDirection.lent else -v.outstanding)
+                rows = [{"label": f"{n} owes you" if x > 0 else f"You owe {n}", "amount": _money(abs(x)), "value": rup(abs(x)),
+                         "tag": "in" if x > 0 else "out"} for n, x in sorted(per.items(), key=lambda kv: -abs(kv[1])) if x]
+                out.append({"kind": "list", "title": "Open loans", "rows": rows[:8], "link": "/loans",
+                            "note": None if rows else "Nobody owes anybody."})
+        except Exception:  # noqa: BLE001 - a card is never worth failing the answer
+            log.exception("assistant: card %s failed", name)
+    return out
 
 
 def _shared_bill(drafts: list[Draft], asked: str) -> None:

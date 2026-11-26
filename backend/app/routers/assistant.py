@@ -35,7 +35,7 @@ def parse(body: AssistantIn, user: User = Depends(current_user), db: Session = D
         p = assistant.parse(db, settings, user.id, body.text, history=[t.model_dump() for t in body.history])
     except assistant.AssistantUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply)
+    return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply, cards=p.cards)
 
 
 def _voice_history(request: Request) -> list[dict]:
@@ -68,7 +68,7 @@ async def voice(request: Request, user: User = Depends(current_user), db: Sessio
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except assistant.AssistantUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply, heard=heard)
+    return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply, cards=p.cards, heard=heard)
 
 
 @router.post("/apply", response_model=ApplyResult)
