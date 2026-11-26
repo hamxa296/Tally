@@ -90,7 +90,7 @@ export function ConnectionStatus() {
     ok: null,
   }[shown];
   return (
-    <div className={`net${info ? ' on' : ''} net-${shown}`} role="status" aria-live="polite">
+    <div className={`net${info ? ' on' : ''} net-${shown}`} role={info ? 'status' : undefined} aria-live="polite">
       {info && <><info.icon size={14} className={shown === 'reconnecting' ? 'spin' : undefined} /><span>{info.text}</span></>}
     </div>
   );
