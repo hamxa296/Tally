@@ -1196,3 +1196,32 @@ select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Cs
   .net, .loader { transition: none; }
   .net .spin { animation: none; }
 }
+
+/* ---------- Home quick actions: three big round buttons, no tiles, no words ----------
+   The names live in aria-label and the hover tooltip. */
+.home .home-actions { display: flex; justify-content: space-evenly; align-items: center; gap: 12px; padding: 6px 0; }
+.home .home-actions button { all: unset; box-sizing: border-box; display: grid; place-items: center; cursor: pointer; border-radius: 50%;
+  padding: 0; min-height: 0; height: auto; background: none; box-shadow: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.home .home-actions .ha-icon { width: 72px; height: 72px; border-radius: 50%; }
+.home .home-actions button:focus-visible .ha-icon { outline: 2px solid var(--cta); outline-offset: 4px; }
+@media (min-width: 1100px) {
+  .home .home-actions { justify-content: space-around; align-self: center; }
+  .home .home-actions button { height: auto; }
+}
+
+/* ---------- dark mode: separate things on true black ----------
+   Every card gets a hairline edge and sits on a slightly lifted surface, so cards, tiles and
+   buttons read as separate pieces instead of one dark mass. The page itself stays #000. */
+[data-theme="dark"] {
+  --surface: #151515;
+  --edge: rgba(255, 255, 255, .085);
+  --shadow: 0 0 0 1px var(--edge);
+}
+[data-theme="dark"] .balance-card { box-shadow: 0 0 0 1px rgba(255, 255, 255, .11); }
+[data-theme="dark"] .tile.dark { background: #1E1E1E; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); }
+[data-theme="dark"] .home .home-actions .ha-icon:not(.cta) { box-shadow: var(--lg-rim), 0 0 0 1px rgba(255, 255, 255, .12); }
+/* a little more air between sections on phones */
+.home .home-col { gap: 18px !important; }
+.home .bento { gap: 12px; }
+/* On a phone "money comes …" gets its own line, without a dot left dangling at its start. */
+@media (max-width: 480px) { .bc-line .bc-dim { flex-basis: 100%; } .bc-sep { display: none; } }

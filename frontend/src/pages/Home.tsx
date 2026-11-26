@@ -178,7 +178,7 @@ export default function Home() {
                 if (!next) return <button className="bc-line" aria-label="Set when your money arrives" onClick={() => setSheet('income')}>Set your payday to see a daily amount <ChevronRight size={14} /></button>;
                 return (
                   <button className="bc-line" aria-label="Daily amount" onClick={() => setSheet('income')}>
-                    <b className="bc-chip">{pkr(perDay(toPaisa(s.data!.available), next.days))}</b> a day for {next.days} day{next.days === 1 ? '' : 's'} <span className="bc-dim">· money comes {shortDate(next.date)}</span>
+                    <b className="bc-chip">{pkr(perDay(toPaisa(s.data!.available), next.days))}</b> a day for {next.days} day{next.days === 1 ? '' : 's'} <span className="bc-dim"><span className="bc-sep">· </span>money comes {shortDate(next.date)}</span>
                   </button>
                 );
               })()}
@@ -200,9 +200,9 @@ export default function Home() {
           </section>
 
           <div className={`home-actions${ai.data?.available ? '' : ' two'}`} data-tour="home-quick">
-            <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="ha-icon cta"><Plus size={22} strokeWidth={2.4} /></span>Add spending</button>
-            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally"><span className="ha-icon"><Mic size={20} /></span>Ask Tally</button>}
-            <button onClick={() => setSheet('move')}><span className="ha-icon"><ArrowLeftRight size={20} /></span>Move money</button>
+            <button onClick={() => setSheet('cash')} aria-label="Add cash spending" title="Add spending"><span className="ha-icon cta"><Plus size={28} strokeWidth={2.4} /></span></button>
+            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally" title="Ask Tally"><span className="ha-icon"><Mic size={26} /></span></button>}
+            <button onClick={() => setSheet('move')} aria-label="Move money" title="Move money"><span className="ha-icon"><ArrowLeftRight size={26} /></span></button>
           </div>
 
           {hasTodo && (
