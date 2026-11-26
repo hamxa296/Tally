@@ -1,3 +1,4 @@
+import { Select } from './Select';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowUp, Check, Mic, Square, X } from 'lucide-react';
 import { api } from '../api/client';
@@ -97,18 +98,18 @@ function DraftFields({ d, accounts, pots, set, only }: {
   const lbl = (k: string, fallback: string) => (only ? FIELD_LABEL[k] ?? fallback : fallback);
   const acct = (k: 'account_id' | 'to_account_id', label: string) => show(k) && (
     <label className="field" key={k}>{lbl(k, label)}
-      <select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
+      <Select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
         <option value="">Choose…</option>
         {accounts.filter((a) => !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select>
+      </Select>
     </label>
   );
   const pot = (k: 'pot_id' | 'to_pot_id', label: string, optional = false) => show(k) && (
     <label className="field" key={k}>{lbl(k, label)}
-      <select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
+      <Select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
         <option value="">{optional ? 'Not in a pot' : 'Choose…'}</option>
         {userPots.map((p) => <option key={p.id} value={p.id}>{p.name} · {pkr(p.balance)}</option>)}
-      </select>
+      </Select>
     </label>
   );
   return (
@@ -125,12 +126,12 @@ function DraftFields({ d, accounts, pots, set, only }: {
       )}
       {(d.kind === 'loan' || d.kind === 'repayment') && show('direction') && (
         <label className="field">{lbl('direction', 'Which way')}
-          <select className="input" value={d.direction ?? ''} onChange={(e) => set('direction', e.target.value)}>
+          <Select className="input" value={d.direction ?? ''} onChange={(e) => set('direction', e.target.value)}>
             <option value="">Choose…</option>
             {d.kind === 'loan'
               ? <><option value="lent">I lent it (they owe me)</option><option value="borrowed">I borrowed it (I owe them)</option></>
               : <><option value="they_paid_me">They paid me back</option><option value="i_paid_them">I paid them back</option></>}
-          </select>
+          </Select>
         </label>
       )}
       {(d.kind === 'spend' || d.kind === 'income') && !only && (

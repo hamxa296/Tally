@@ -1,3 +1,4 @@
+import { Select } from '../components/Select';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Link2 } from 'lucide-react';
@@ -29,10 +30,10 @@ export default function PairLink() {
             <>
               <span className="small muted">Only your loans with each other are shared.</span>
               <label className="field">Who is {v.owner_name} in your Tally?
-                <select className="input" value={who} onChange={(e) => setWho(e.target.value ? Number(e.target.value) : '')}>
+                <Select className="input" value={who} onChange={(e) => setWho(e.target.value ? Number(e.target.value) : '')}>
                   <option value="">Someone new: “{v.owner_name}”</option>
                   {v.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+                </Select>
               </label>
               <button className="btn primary block" disabled={busy} onClick={async () => {
                 setBusy(true); setError(undefined);

@@ -1,3 +1,4 @@
+import { Select } from './Select';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { LoanAction, RegisteredLoan, Suggestion, Transaction } from '../api/types';
@@ -84,11 +85,11 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
       {c.action === 'repay' && (
         open.length || settles.length ? (
           <label className="field">Which loan?
-            <select className="input" value={value} onChange={(e) => pick(e.target.value)}>
+            <Select className="input" value={value} onChange={(e) => pick(e.target.value)}>
               <option value="">Choose a loan</option>
               {settles.map((g) => <option key={`p${g.id}`} value={`p${g.id}`}>Settle up with {g.name} · everything ({pkr(fromPaisa(amount))} overall)</option>)}
               {open.map((l) => <option key={l.id} value={`l${l.id}`}>{l.person} · {pkr(l.outstanding)} still owed</option>)}
-            </select>
+            </Select>
             {c.settleWith != null && (() => { const g = settles.find((x) => x.id === c.settleWith); return g ? (
               <span className="tiny muted">Clears {pkr(fromPaisa(g.mine))} {out ? 'you owe' : 'they owe you'} and the {pkr(fromPaisa(g.theirs))} {out ? 'they owe you' : 'you owe them'}.</span>) : null; })()}
           </label>

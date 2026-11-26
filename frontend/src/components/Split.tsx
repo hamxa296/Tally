@@ -1,3 +1,4 @@
+import { Select } from './Select';
 import { useMemo, useState } from 'react';
 import { Plus, Scissors, Users, X } from 'lucide-react';
 import { api } from '../api/client';
@@ -103,10 +104,10 @@ function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; o
       </div>
       {pot != null && home == null && accounts.length > 1 && (
         <label className="field">Which account?
-          <select className="input" value={account ?? ''} onChange={(e) => setAccount(e.target.value ? Number(e.target.value) : null)}>
+          <Select className="input" value={account ?? ''} onChange={(e) => setAccount(e.target.value ? Number(e.target.value) : null)}>
             <option value="">Choose an account</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       <ErrorNote error={error} />
@@ -177,18 +178,18 @@ function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose
               ? <div className="small muted">No open loans to repay. Add one on the Loans page first.</div>
               : (
                 <label className="field">Which loan?
-                  <select className="input" value={r.loan ?? ''} onChange={(e) => set(i, { loan: e.target.value ? Number(e.target.value) : null })}>
+                  <Select className="input" value={r.loan ?? ''} onChange={(e) => set(i, { loan: e.target.value ? Number(e.target.value) : null })}>
                     <option value="">Choose a loan</option>
                     {open.map((l) => <option key={l.id} value={l.id}>{l.person} · {pkr(l.outstanding)} left</option>)}
-                  </select>
+                  </Select>
                 </label>
               ))}
             {r.pot != null && homeOf(r) == null && accounts.length > 1 && (
               <label className="field">Which account is this part in?
-                <select className="input" value={r.account ?? ''} onChange={(e) => set(i, { account: e.target.value ? Number(e.target.value) : null })}>
+                <Select className="input" value={r.account ?? ''} onChange={(e) => set(i, { account: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">Choose an account</option>
                   {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
+                </Select>
               </label>
             )}
             {r.pot != null && homeOf(r) != null && accounts.length > 1 && (

@@ -1,3 +1,4 @@
+import { Select } from './Select';
 import { useState } from 'react';
 import { ArrowLeftRight, Check } from 'lucide-react';
 import { api } from '../api/client';
@@ -14,10 +15,10 @@ export function OtherAccountField({ t, accounts, value, onChange }: { t: Transac
   return (
     <div className="stack" style={{ gap: 8 }}>
       <label className="field">{out ? 'Which account did it go to?' : 'Which account did it come from?'}
-        <select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value ? +e.target.value : null)}>
+        <Select className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value ? +e.target.value : null)}>
           <option value="">Choose account</option>
           {others.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
+        </Select>
       </label>
       <div className="soft small">
         Tally links the matching {out ? 'money in' : 'money out'} on that account, or adds it if that bank sent no alert.

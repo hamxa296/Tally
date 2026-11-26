@@ -1,3 +1,4 @@
+import { Select } from '../components/Select';
 import { useMemo, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronUp, Plus, Share2, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -98,10 +99,10 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
           <label className="field grow">Due (optional)<input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         </div>
         <label className="field">{w.pot} (optional)
-          <select className="input" value={pot} onChange={(e) => setPot(e.target.value ? +e.target.value : '')}>
+          <Select className="input" value={pot} onChange={(e) => setPot(e.target.value ? +e.target.value : '')}>
             <option value="">No pot</option>
             {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="field">Note (optional)<input className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For the trip, books…" /></label>
         <ErrorNote error={error} />
@@ -271,10 +272,10 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
           <form className="stack card pad" onSubmit={pay}>
             <b>{w.repay}</b>
             <label className="field">Match a transaction (optional)
-              <select className="input" value={txn} onChange={(e) => { const v = e.target.value ? +e.target.value : ''; setTxn(v); const t = matching.find((x) => x.id === v); if (t) setAmount(fromPaisa(Math.min(toPaisa(t.amount), toPaisa(loan.outstanding)))); }}>
+              <Select className="input" value={txn} onChange={(e) => { const v = e.target.value ? +e.target.value : ''; setTxn(v); const t = matching.find((x) => x.id === v); if (t) setAmount(fromPaisa(Math.min(toPaisa(t.amount), toPaisa(loan.outstanding)))); }}>
                 <option value="">Type it in instead</option>
                 {matching.map((t) => <option key={t.id} value={t.id}>{dayLabel(t.occurred_at)} · {t.counterparty ?? 'Transaction'} · {pkr(t.amount)}</option>)}
-              </select>
+              </Select>
             </label>
             <div className="row wrap" style={{ gap: 12 }}>
               <label className="field grow">Amount<input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
@@ -364,10 +365,10 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
           <div className="card pad stack">
             <b>Same person as someone else?</b>
             <span className="small muted">Moves {me.name}’s loans to them<InfoTip>Moves all of {me.name}’s loans onto the person you pick, then removes this entry.</InfoTip></span>
-            <select className="input" aria-label="Merge into" value={into} onChange={(e) => setInto(e.target.value ? Number(e.target.value) : '')}>
+            <Select className="input" aria-label="Merge into" value={into} onChange={(e) => setInto(e.target.value ? Number(e.target.value) : '')}>
               <option value="">Choose a person</option>
               {others.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
+            </Select>
             <button className="btn block" disabled={busy || into === ''} onClick={() => act(() => api.mergePerson(me.id, into as number), 'Merged')}>Merge</button>
           </div>
         )}

@@ -17,7 +17,15 @@ async function register(page: Page, tour = false) {
 }
 
 /** Choose an option in a dropdown, or a tile in a group of tiles (Move money uses tiles). */
-async function pick(target: Locator, pattern: string) {
+async function pick(target: Locator, pattern: string | { label: string }) {
+  // Tally's own dropdown (components/Select.tsx): open it, then choose the option.
+  if (await target.getAttribute('aria-haspopup') === 'listbox') {
+    await target.click();
+    const name = typeof pattern === 'string' ? new RegExp(pattern) : pattern.label;
+    await target.page().getByRole('listbox').getByRole('option', { name, exact: typeof pattern !== 'string' }).first().click();
+    return;
+  }
+  if (typeof pattern !== 'string') throw new Error('label match needs a dropdown');
   if (!(await target.evaluate((el) => el.tagName === 'SELECT'))) {
     await target.getByRole('radio', { name: new RegExp(pattern) }).click();
     return;
@@ -317,7 +325,7 @@ test('a transfer between own accounts asks which pots moved (REQ-CPY-06)', async
   await expect(sides).toHaveCount(0);
   const transfer = page.getByRole('article', { name: /Transfer PKR 2,000 from Meezan.* to NayaPay/ });
   await expect(transfer).toBeVisible();
-  await expect(transfer.getByLabel(/From Meezan/)).toHaveValue(String(mess));
+  await expect(transfer.getByLabel(/From Meezan/)).toHaveAttribute('data-value', String(mess));
   await transfer.getByRole('button', { name: 'Move pots' }).click();
   await expect(page.getByText(/Moved PKR 2,000: Mess → Food/)).toBeVisible();
 
@@ -375,7 +383,7 @@ test('sorting as a loan asks for details, and the repayment is guessed (REQ-LON-
   const back = page.getByRole('article', { name: 'HASSAN RAZA PKR 3,300' });
   await expect(back.getByText(/owes you Rs 3,300; this pays it off in full/)).toBeVisible();
   await expect(back.getByRole('radio', { name: 'I was paid back' })).toHaveAttribute('aria-checked', 'true');
-  await expect(back.getByLabel('Which loan?')).toHaveValue(/\d+/);
+  await expect(back.getByLabel('Which loan?')).toHaveAttribute('data-value', /\d+/);
   await back.getByRole('button', { name: 'Record loan' }).click();
   await expect(page.getByText(/Repayment recorded/)).toBeVisible();
 
@@ -459,7 +467,7 @@ test('Home shows what is safe to spend per day until money arrives (REQ-AFF-05);
   await setUp(page);
   await page.goto('/');
   await page.getByRole('button', { name: /Set when your money arrives/ }).click();
-  await page.getByRole('dialog').getByLabel('Day of the month').selectOption('1');
+  await pick(page.getByRole('dialog').getByLabel('Day of the month'), { label: '1' });
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   const daily = page.getByRole('button', { name: 'Daily amount' });
   await expect(daily).toContainText(/PKR [\d,]+ a day/);
@@ -677,7 +685,7 @@ test('paying the overall difference settles up with the person (REQ-LON-14)', as
   await page.goto('/review');
   const card = page.getByRole('article', { name: 'Hassan Raza Shaikh PKR 100' });
   await expect(card.getByText(/You owe Hassan Raza Rs 100 overall. Settles everything/)).toBeVisible();
-  await expect(card.getByLabel('Which loan?')).toHaveValue(/^p/);
+  await expect(card.getByLabel('Which loan?')).toHaveAttribute('data-value', /^p/);
   await expect(card.getByText(/Clears PKR 170 you owe and the PKR 70 they owe you/)).toBeVisible();
   await card.getByRole('button', { name: 'Mess', exact: true }).click();
   await card.getByRole('button', { name: 'Record loan' }).click();
@@ -1015,14 +1023,14 @@ test('from the second interviews: split with friends, claims, label limits, repe
   await expect(page.getByText('To claim back from Tech Society: PKR 800')).toBeVisible();
   // a weekly limit on Food, and a bill that repeats
   await page.goto('/plan');
-  await page.getByLabel('Limit a label').selectOption({ label: 'Food' });
+  await pick(page.getByLabel('Limit a label'), { label: 'Food' });
   await page.getByRole('dialog').getByLabel('Weekly limit (PKR)').fill('2000');
   await page.getByRole('dialog').getByRole('button', { name: 'Save limits' }).click();
   await expect(page.getByLabel('Label limits')).toContainText('Food');
   await page.getByRole('button', { name: 'Upcoming bill' }).click();
   await page.getByRole('dialog').getByLabel('What is it?').fill('Netflix');
   await page.getByRole('dialog').getByLabel('Amount (PKR)').fill('1100');
-  await page.getByRole('dialog').getByLabel('Repeats').selectOption('month');
+  await pick(page.getByRole('dialog').getByLabel('Repeats'), 'month|Month');
   await page.getByRole('dialog').getByRole('button', { name: 'Add bill' }).click();
   await page.getByRole('button', { name: 'Mark Netflix paid' }).click();
   await expect(page.getByText('Netflix paid. Next one added.')).toBeVisible();
