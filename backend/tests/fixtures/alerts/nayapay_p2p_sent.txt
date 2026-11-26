@@ -1,0 +1,16 @@
+From: service@nayapay.com
+Subject: You sent Rs. 1,600 to Test Friend 💸
+
+<html><head><title>NayaPay Email</title><style>.x{color:#000}</style></head><body><table><tbody><tr><td>
+<div><table><tbody><tr><td><div class="title-text"> It's a good day to be Test Friend! </div></td></tr></tbody></table></div>
+<div><table><tbody><tr><td><img src="mf.png"/></td><td><p class="summary-title"> Test Friend </p><p class="summary-text"> testfriend123@nayapay </p><p class="summary-text"> 17 Oct 2026, 12:29 AM </p></td><td><div class="summary-amount"> - Rs. 1,600 </div></td></tr></tbody></table></div>
+<table><tbody><tr><td><span> AMOUNT DETAILS </span></td></tr>
+<tr><td><table><tr><td><p> Principal Amount </p></td><td><p> Rs. 1,600 </p></td></tr></table></td></tr>
+<tr><td><table><tr><td><p> Service Fee (Incl. Tax) </p></td><td><p> Rs. 0 </p></td></tr></table></td></tr>
+<tr><td><table><tr><td><p> Amount Sent </p></td><td><p> Rs. 1,600 </p></td></tr></table></td></tr>
+<tr><td><span> TRANSACTION DETAILS </span></td></tr>
+<tr><td><table><tr><td><p> Transaction ID </p></td><td><p> aaaa0000000000000000p2p2 </p></td></tr></table></td></tr>
+</tbody></table>
+<a href="https://www.nayapay.com/inapp/viewpayments">View your transactions</a>
+<div class="footer"><p>Do not reply to this email. Responses to this email are not monitored.</p><p>NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone.</p></div>
+</td></tr></tbody></table></body></html>
