@@ -348,7 +348,7 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .table tbody tr.click:hover { background: var(--surface-hover); cursor: pointer; }
 
 /* sheet / modal */
-.overlay { position: fixed; inset: 0; background: rgba(18, 55, 42, .32); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade .16s ease-out; }
+.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .38); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade .16s ease-out; }
 .sheet { background: var(--bg); width: 100%; max-height: 92vh; overflow: auto; border-radius: 28px 28px 0 0; border-top: 1px solid var(--line); padding: 20px 18px calc(22px + env(safe-area-inset-bottom)); animation: up .3s var(--spring); }
 .sheet-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .sheet-head h2 { margin: 0; flex: 1; font-size: 19px; }
@@ -1254,3 +1254,30 @@ select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Cs
 .review-actions .btn.sm { height: 32px; padding: 0 14px; font-size: 13px; }
 .review-actions .input { height: 36px; }
 .review-err { flex-basis: 100%; }
+
+/* ---------- Loans, simplified ----------
+   One summary card (two figures split by a hairline) instead of two heavy tiles; people as
+   separate cards straight on the page (no card inside a card); each loan one short row with
+   a delete button beside it. */
+.loan-sum { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border-radius: 22px; box-shadow: var(--shadow); }
+.loan-sum > div { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; min-width: 0; }
+.loan-sum > div + div { border-left: 1px solid var(--line); }
+.loan-sum-label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.loan-sum-amt { font-size: 24px; font-weight: 600; letter-spacing: -.04em; }
+.loan-sum-amt small { font-size: 11px; }
+.people { display: flex; flex-direction: column; gap: 10px; }
+.people .person + .person { margin-top: 0; }
+.person-sub { font-size: 12.5px; }
+.loan-list { gap: 6px; }
+.loan-item { display: flex; align-items: center; gap: 6px; }
+.loan-item .loan-row { flex: 1; min-width: 0; padding: 10px 12px; gap: 8px; border-radius: 14px; }
+.loan-what { font-size: 14px; }
+.loan-meta { font-size: 12px; }
+.loan-meta .due-chip { margin-left: 6px; }
+.loan-left .num { font-size: 15px; }
+.loan-left.muted { font-size: 13px; font-weight: 600; align-self: center; }
+.loan-bar { height: 4px; }
+.loan-del { all: unset; box-sizing: border-box; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  color: var(--muted); cursor: pointer; transition: color .15s, background-color .15s; }
+.loan-del:hover, .loan-del:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.person-acts { padding-top: 2px; }

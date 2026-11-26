@@ -57,6 +57,22 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
+/** Tally's own "are you sure?" (instead of the browser's grey confirm box). */
+export function ConfirmSheet({ title, body, action, onConfirm, onClose }: { title: string; body?: ReactNode; action: string; onConfirm: () => Promise<void> | void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <div className="stack">
+        {body && <p className="muted" style={{ margin: 0 }}>{body}</p>}
+        <ErrorNote error={error} />
+        <button className="btn danger block" disabled={busy} onClick={async () => { setBusy(true); setError(undefined); try { await onConfirm(); } catch (e) { setError(e); setBusy(false); } }}>{action}</button>
+        <button className="btn block" onClick={onClose}>Cancel</button>
+      </div>
+    </Sheet>
+  );
+}
+
 export function ErrorNote({ error }: { error?: unknown }) {
   if (!error) return null;
   const msg = error instanceof Error ? error.message : String(error);
