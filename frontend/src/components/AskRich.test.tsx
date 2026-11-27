@@ -17,3 +17,9 @@ test('a bars card links to its screen and sizes bars to the biggest row', () => 
   const bars = [...container.querySelectorAll<HTMLElement>('.ask-bar i')].map((b) => b.style.width);
   expect(bars).toEqual(['100%', '25%']);
 });
+
+test('single stars around a word render as italics, but a lone star stays', () => {
+  render(<RichText text={'always getting *change* and never committed, 2 * 3 = 6'} />);
+  expect(screen.getByText('change').tagName).toBe('EM');
+  expect(screen.getByText(/2 \* 3 = 6/)).toBeInTheDocument();
+});

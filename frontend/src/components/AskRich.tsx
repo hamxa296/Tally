@@ -3,11 +3,15 @@ import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import type { AskCard } from '../api/types';
 
-/** **bold** inside one line. Everything else stays plain text (React escapes it), so a reply can never
+/** **bold** and *italic* inside one line. Everything else stays plain text (React escapes it), so a reply can never
  *  inject markup. */
 function inline(line: string): ReactNode[] {
-  return line.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((part, i) =>
-    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <b key={i}>{part.slice(2, -2)}</b> : <Fragment key={i}>{part}</Fragment>);
+  // **bold**, then *italic* (single stars hugging a word, so "2 * 3" stays as typed).
+  return line.split(/(\*\*[^*]+\*\*|\*(?=\S)[^*]+?(?<=\S)\*)/g).filter(Boolean).map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <b key={i}>{part.slice(2, -2)}</b>;
+    if (/^\*\S(.*\S)?\*$/.test(part)) return <em key={i}>{part.slice(1, -1)}</em>;
+    return <Fragment key={i}>{part}</Fragment>;
+  });
 }
 
 /** Tally's reply with light formatting: paragraphs, "- " bullet lists and **bold**. */
