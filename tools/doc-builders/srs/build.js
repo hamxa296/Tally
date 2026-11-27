@@ -279,7 +279,7 @@ C.push(
   p('Figures 3.1 and 3.2 are low-fidelity wireframes of the main mobile screens (360 px class width, NFR-QUA-07). They fix layout and content, not visual design, and follow the screens as built: one payment at a time in Review, and the tab bar Home, Review, Pots, Loans and You. Editable draw.io sources are kept with the other diagrams (Appendix B), which open at app.diagrams.net.'),
   ...figure('uml/11-wireframes-home-review-pots.png', 'Figure 3.1: WF-01 Home (UC-02, UC-03, UC-04), WF-02 Review, one payment at a time (UC-07, UC-08), WF-03 Move money out of a protected pot (UC-10)'),
   ...figure('uml/12-wireframes-afford-reconcile-forwarding.png', 'Figure 3.2: WF-04 Check affordability (UC-11), WF-05 Reconcile account (UC-12), WF-06 Email forwarding setup (UC-05)'),
-  p('Figures 3.3 to 3.5 show the final user interface as built and deployed, in light mode with made-up data. The screens are also kept as editable designs: in the Figma file "Tally Wireframes" (page "Final UI", built from frames, text and icon components, not pictures) and as editable SVG files in design/final-ui/svg/ that open in Figma, Illustrator or Inkscape. Dark mode uses the same layouts. All editable sources and links are listed in Appendix H.'),
+  p('Figures 3.3 to 3.5 show the final user interface as built and deployed, in light mode with made-up data. The screens are also kept as editable designs: in the Figma file "Tally Wireframes" (page "Final UI", built from frames, text and icon components, not pictures) and as editable SVG files in design/final-ui/svg/ that open in Figma, Illustrator or Inkscape. Dark mode uses the same layouts. Figma: https://www.figma.com/design/AjHrrbuxIHezjbj7fkpqSC/Tally-Wireframes?node-id=28-105. draw.io sources: https://github.com/hamxa296/Tally/tree/main/tools/doc-builders/srs/diagrams/drawio. All links are in Appendix H.'),
   ...figure('ui/final-mobile-1.png', 'Figure 3.3: Final UI on a phone: Home, Review, Pots and Loans (4.2, 4.6, 4.12, 4.16)'),
   ...figure('ui/final-mobile-2.png', 'Figure 3.4: Final UI on a phone: Ask Tally, Can I afford it?, Bills & limits and Email forwarding (4.3, 4.8, 4.9, 4.16)'),
   ...figure('ui/final-desktop.png', 'Figure 3.5: Final UI on a wide screen: Home with the side menu (NFR-QUA-07)'),
@@ -651,6 +651,17 @@ useCases.forEach(u => {
 C.push(
   h1('Appendix H: Editable Sources and Links'),
   p('Every diagram, wireframe and design in this document can be edited by the team. Paths are relative to the repository root. Edit the source, re-export the picture, then rebuild this document (tools/doc-builders/README.md).'),
+  h2('H.1 Quick links'),
+  table([2600, 6426], [
+    ['Design or diagram', 'Link'],
+    ['Figma: final UI (page "Final UI")', 'https://www.figma.com/design/AjHrrbuxIHezjbj7fkpqSC/Tally-Wireframes?node-id=28-105'],
+    ['Figma: whole file (Wireframes, Hi-fi design, Final UI)', 'https://www.figma.com/design/AjHrrbuxIHezjbj7fkpqSC/Tally-Wireframes'],
+    ['draw.io: all UML, data flow and wireframe sources', 'https://github.com/hamxa296/Tally/tree/main/tools/doc-builders/srs/diagrams/drawio'],
+    ['draw.io: wireframes WF-01 to WF-06', 'https://github.com/hamxa296/Tally/tree/main/tools/doc-builders/srs/diagrams/drawio (files 11 and 12)'],
+    ['Final UI as editable SVG and PNG', 'https://github.com/hamxa296/Tally/tree/main/design/final-ui'],
+    ['How to open a draw.io file', 'Download the .drawio file and open it at https://app.diagrams.net (File → Open from → Device), or in draw.io Desktop. The repository is private, so sign in to GitHub first.'],
+  ]),
+  h2('H.2 All sources'),
   table([2400, 3300, 3326], [
     ['Item', 'What it is', 'Where'],
     ['Source code', 'Backend, frontend and tests', 'https://github.com/hamxa296/Tally'],
