@@ -118,6 +118,7 @@ export function Select({ value, onChange, children, className = '', style, disab
     <>
       <button type="button" ref={btn} id={id} className={`${className} select-btn${chosen && chosen.value === '' ? ' placeholder' : ''}`} style={style}
         disabled={disabled} aria-label={ariaLabel} data-value={v} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && opts[hi] ? `${listId}-o${hi}` : undefined}
         onClick={(e) => { e.preventDefault(); if (open) close(false); else show(); }} onKeyDown={key}>
         <span className="select-val">{chosen?.label ?? ' '}</span>
       </button>
@@ -127,7 +128,7 @@ export function Select({ value, onChange, children, className = '', style, disab
       {open && createPortal(
         <div className="select-pop" ref={list} id={listId} role="listbox" aria-label={ariaLabel ?? chosen?.text} style={pos}>
           {opts.map((o, i) => (
-            <div key={o.value + i} data-i={i} role="option" aria-selected={o.value === v} aria-disabled={o.disabled || undefined}
+            <div key={o.value + i} id={`${listId}-o${i}`} data-i={i} role="option" aria-selected={o.value === v} aria-disabled={o.disabled || undefined}
               className={`select-opt${i === hi ? ' hi' : ''}`} onPointerMove={() => !o.disabled && setHi(i)}
               onPointerDown={(e) => e.preventDefault()} onClick={() => choose(o)}>
               <span className="grow ellipsis">{o.label}</span>
