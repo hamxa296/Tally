@@ -52,7 +52,7 @@ module.exports.useCases = [
     ],
     special: [
       ['Security', 'Every endpoint except registration, sign-in and the signed ingestion endpoint requires the token (NFR-SEC-03).'],
-      ['Performance', 'Dashboard usable within 3 seconds on a mobile connection (NFR-PRF-04).'],
+      ['Performance', 'Dashboard usable within 3 seconds on a mobile connection (NFR-PRF-05).'],
     ],
   },
   {
@@ -101,25 +101,27 @@ module.exports.useCases = [
   },
   {
     id: 'UC-05', name: 'Set Up Email Forwarding', level: 'User goal', actor: USER,
-    reqs: 'REQ-ING-01, REQ-ING-02, REQ-ING-11', freq: 'Once per user and bank.',
+    reqs: 'REQ-ING-01, REQ-ING-02, REQ-ING-11, REQ-ING-16 to REQ-ING-18', freq: 'Once per user, inbox and bank.',
     stake: [
       S_USER('Wants alerts to arrive automatically and is afraid OTP or password emails could reach Tally.'),
       ['Mail Provider', 'Needs the forwarding address confirmed before it forwards.'],
       S_TEAM,
     ],
-    pre: 'The user is signed in and has an account at Meezan Bank, NayaPay or Askari Bank.',
-    success: 'A Gmail filter forwards only transaction alerts from the exact sender addresses to the user\'s private ingestion address.',
+    pre: 'The user is signed in and has an account at Meezan Bank, NayaPay, Askari Bank, HBL or Easypaisa whose alerts arrive in an inbox the user controls.',
+    success: 'A filter or rule in each linked inbox forwards only transaction alerts from the exact sender addresses to the user\'s private ingestion address, and each linked inbox is confirmed (Gmail) or approved by the user (any other inbox).',
     main: [
-      'Student User opens Settings > Email forwarding.',
-      'System shows the private ingestion address and, for each of the user\'s banks, a ready-made Gmail filter that matches only the transaction sender and excludes OTP, PIN and password wording.',
-      'Student User creates the filter in Gmail with Forward to the ingestion address.',
+      'Student User opens Settings > Email forwarding and picks their email provider.',
+      'System shows the private ingestion address, the guide for that provider (REQ-ING-18) and, for each of the user\'s banks, a ready-made filter that matches only the transaction sender and excludes OTP, PIN and password wording.',
+      'Student User adds the ingestion address in Gmail (from Gmail\'s inbox, gear > See all settings > Forwarding and POP/IMAP) and creates the filters with Forward to that address.',
       'Mail Provider sends a confirmation email to the ingestion address.',
-      'System records which Gmail account confirmed and shows the confirmation code to the user.',
+      'System records which Gmail account asked, adds it to the user\'s linked inboxes and shows the confirmation code or link to the user.',
       'Student User confirms forwarding in Gmail.',
     ],
     ext: [
       '2a. If the user has no supported bank, then the system explains that CSV import is available instead.',
-      '*a. If the user suspects the address has leaked, then the user regenerates it and the old address stops working.',
+      '3a. If the user\'s alerts arrive in Outlook, iCloud or another inbox, then the user creates a rule that redirects the bank\'s emails to the ingestion address; no confirmation email comes, and when the first alert arrives the system asks the user to approve that inbox (REQ-ING-16). Steps 4 to 6 do not apply.',
+      '*a. If the user suspects the address has leaked, then the user regenerates it, the old address stops working and every inbox has to be set up again.',
+      '*b. If the user has a second inbox, then after setup they choose Add another inbox and repeat from step 1; inboxes already linked keep working (REQ-ING-17).',
     ],
     special: [
       ['Security', 'Filters forward from exact sender addresses only (REQ-ING-03).'],
@@ -167,7 +169,7 @@ module.exports.useCases = [
   },
   {
     id: 'UC-07', name: 'Review Transactions', level: 'User goal', actor: USER,
-    reqs: 'REQ-REV-01, REQ-REV-02, REQ-SUG-01 to REQ-SUG-05', freq: 'Daily or every few days.',
+    reqs: 'REQ-REV-01, REQ-REV-02, REQ-REV-13, REQ-REV-14, REQ-SUG-01 to REQ-SUG-05', freq: 'Daily or every few days.',
     stake: [
       S_USER('Wants to clear new transactions in seconds and understand each suggestion.'),
       ['Suggestion Model', 'Receives only minimised context, and only with the user\'s opt-in.'],
@@ -176,21 +178,24 @@ module.exports.useCases = [
     pre: 'The user is signed in and at least one transaction is in Pending.',
     success: 'The user sees every Pending transaction with a suggestion or a clear "no suggestion" state; nothing has moved yet.',
     main: [
-      'Student User opens the review inbox.',
-      'System lists Pending transactions with counterparty, amount, fee and time.',
-      'System asks for a suggested intent and pot for each item («include» Suggest Category).',
-      'System shows each suggestion with the evidence it used (rule, past choice or model).',
-      'Student User selects items to assign (UC-08).',
+      'Student User opens Review.',
+      'System shows the oldest Pending payment, one at a time, with its counterparty, amount, account and time and how many are left (for example 1 of 3).',
+      'System asks for a suggested intent and pot for it («include» Suggest Category).',
+      'System shows the suggestion as a one-tap button with the evidence it used (rule, past choice or model), and the intents and pots to choose from.',
+      'Student User applies the suggestion or chooses another intent and pot (UC-08).',
     ],
     ext: [
       '3a. If the user has not opted in to the hosted model, then only rules and past choices are used.',
       '3b. If the suggestion service is slow (over 5 seconds) or returns invalid output, then the item is shown without a suggestion.',
       '2a. If Pending is empty, then the system shows that everything is assigned.',
+      '5a. If the user taps Skip, then the payment goes to the back of the queue for this visit.',
+      '5b. If AI help is on and the user describes the payment in words or by voice, then the system proposes its pot, label, split and loans and applies them after one tap (REQ-REV-14).',
+      '5c. If the payment is a duplicate, a test or not a real payment, then the user discards it; the money is reversed and the user can restore it («extend» Discard Transaction, REQ-REV-13).',
     ],
     special: [
       ['Security', 'Hosted model calls need opt-in and send minimised context (NFR-SEC-06).'],
       ['Performance', 'Suggestions return within 5 seconds at the 95th percentile (NFR-PRF-03).'],
-      ['Safety', 'Suggestions never move money by themselves (NFR-SAF-03).'],
+      ['Safety', 'Suggestions never move money by themselves (REQ-SUG-04).'],
     ],
   },
   {
@@ -206,8 +211,7 @@ module.exports.useCases = [
       'System marks the transaction assigned and removes it from the inbox.',
     ],
     ext: [
-      '1a. If the user selects several items and accepts all, then each is assigned in its own entry.',
-      '1b. If the user ticks Save as rule, then the system stores a rule for this counterparty and intent («extend» Save Categorisation Rule).',
+      '1a. If the user ticks Save as rule, then the system stores a rule for this counterparty and intent («extend» Save Categorisation Rule).',
       '2a. If the intent is a loan, the counterparty is new, or the pot is protected, then the system asks for explicit confirmation before step 3.',
       '3a. If the same operation ID is sent twice, then the system returns the first result without posting again.',
     ],
@@ -276,7 +280,7 @@ module.exports.useCases = [
     ],
     special: [
       ['Safety', 'Read-only; verified by a test that the journal is unchanged (NFR-QUA-01).'],
-      ['Safety', 'No open-ended advice or forecasts (NFR-SAF-03).'],
+      ['Safety', 'No investment advice or forecasts (NFR-SAF-03).'],
     ],
   },
   {
@@ -343,6 +347,67 @@ module.exports.useCases = [
     ],
     special: [
       ['Security', 'Deletion is permanent; no soft-delete copy is kept.'],
+    ],
+  },
+  {
+    id: 'UC-15', name: 'Manage Loans', level: 'User goal', actor: USER,
+    reqs: 'REQ-LON-01 to REQ-LON-18, REQ-P2P-01 to REQ-P2P-05', freq: 'A few times a week (shared meals, money lent to friends).',
+    stake: [
+      S_USER('Wants to know at a glance who owes them and whom they owe, without a spreadsheet.'),
+      ['Friend (third party)', 'Only a name is kept; if the friend is linked, they see the same loan and confirm changes.'],
+      S_TEAM,
+    ],
+    pre: 'The user is signed in.',
+    success: 'The loan and its repayments are on the Loans page; the net per person and the totals owed are right, and no repayment was linked without the user confirming.',
+    main: [
+      'Student User opens Loans and chooses the plus button.',
+      'Student User chooses I lent or I borrowed, picks or types the person, and enters the amount, the date and optionally a label, a due date and a pot.',
+      'System checks the person against the list of people and asks before creating a new one.',
+      'System saves the loan and shows the person with their new net figure.',
+      'Later, Student User opens the person, chooses a loan and records a repayment, typed in or linked to a transaction going the right way.',
+      'System checks that the repayment is not more than is still owed, saves it and updates what is left.',
+    ],
+    ext: [
+      '1a. If the user sorts a payment as a loan in Review instead, then the system asks which kind it is and adds it to the register in the same step (REQ-LON-09).',
+      '1b. If loans were sorted before the register existed, then the Loans page lists them with Add and Not a loan (REQ-LON-17).',
+      '5a. If a payment from a person matches a loan, then Review suggests it as a repayment and waits for the user to confirm (REQ-LON-10).',
+      '5b. If the payment equals the net with that person, then the system offers to settle up all open loans at once (REQ-LON-14).',
+      '6a. If the person is linked, then the change is sent to them to confirm (REQ-P2P-03).',
+      '6b. If the user deletes the loan, then the system asks to confirm and deletes its repayments too (REQ-LON-18).',
+    ],
+    special: [
+      ['Safety', 'A loan is never marked repaid only because an amount matches (REQ-LON-03).'],
+    ],
+  },
+  {
+    id: 'UC-16', name: 'Ask Tally', level: 'User goal', actor: USER,
+    reqs: 'REQ-AI-01 to REQ-AI-17, REQ-CNV-01 to REQ-CNV-03', freq: 'Several times a day for users with AI help on.',
+    stake: [
+      S_USER('Wants to note a cash spend or ask "how much is left in Mess?" in one sentence, in English or Roman Urdu.'),
+      ['Language model provider (Groq)', 'Receives only names, the message and totals; never account numbers, emails or alert text.'],
+      S_TEAM,
+    ],
+    pre: 'The user is signed in and has turned on AI help.',
+    success: 'Either the user saved the changes they checked, each saved once through the normal services, or they got an answer with figures from the ledger. Nothing changed without Save.',
+    main: [
+      'Student User opens Ask Tally from Home and types or speaks a message, for example "chai 120 nayapay se, mess".',
+      'System sends the message, the recent chat, the names of the user\'s accounts, pots, people and labels and the user\'s totals to the language model.',
+      'The language model returns a short reply and a list of proposed actions in a fixed JSON format.',
+      'System checks each action, matches it to the user\'s own names and shows one line per change, with a question under any line that is missing something.',
+      'Student User answers the questions, edits a line if needed and taps Save.',
+      'System saves each change through the same services and checks as the normal forms and shows what was saved.',
+    ],
+    ext: [
+      '1a. If the user speaks, then the voice note is transcribed and shown as the user\'s message; it is not stored.',
+      '3a. If the message is a question, then the system answers it with stat cards from the ledger and nothing to save.',
+      '3b. If the main model is busy, slow or down, then the backup model is used; if both fail, the user is told and the normal forms still work.',
+      '4a. If an action is of an unknown type, for an unknown payment or has malformed input, then it is dropped.',
+      '4b. If the message asks for investment, tax or legal advice, then Ask Tally declines (REQ-CNV-03).',
+      '6a. If a change fails its checks, then it is listed with the reason and the others are saved.',
+    ],
+    special: [
+      ['Safety', 'The model never writes to the database; only application code applies a saved change (REQ-AI-03).'],
+      ['Performance', 'An answer within a few seconds; at most 20 requests a minute per user (REQ-AI-06).'],
     ],
   },
 ];
