@@ -6,7 +6,8 @@ Course-style UML for SRS Appendix B. Every `.drawio` file opens and edits in
 | File | Diagram | SRS figure |
 |---|---|---|
 | 01-use-case-diagram | Use case model, «include» / «extend» | B.1 |
-| 02-class-diagram | Domain classes, multiplicities, composition, realization | B.2 |
+| 02-class-diagram | Ledger and alert parsing classes, multiplicities, composition, realization | B.2a |
+| 02b-class-diagram-planning | Planning, loans, linked inboxes and notifications | B.2b |
 | 03-sequence-ingest-alert | SD-01 Ingest Alert Email (alt fragment, asynchronous) | B.3 |
 | 04-sequence-review-assign | SD-02 Review and Assign (synchronous) | B.4 |
 | 05-sequence-protected-pot | SD-03 Protected pot (opt fragment, synchronous) | B.5 |
