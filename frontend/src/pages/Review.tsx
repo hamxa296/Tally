@@ -289,15 +289,15 @@ function EmailCopy({ id }: { id: number }) {
 
 export default function Review() {
   const { user } = useSession();
-  const pending = useLoad(() => api.transactions('pending', 500));
-  const items = useLoad(api.review);
-  const pots = useLoad(api.pots);
-  const accounts = useLoad(api.accounts);
-  const recent = useLoad(() => api.transactions('assigned', 5));
-  const sugs = useLoad(api.suggestions);
-  const transfers = useLoad(api.transfersNeedingPots);
-  const unpaired = useLoad(api.transfersUnpaired);
-  const suspected = useLoad(api.transfersSuspected);
+  const pending = useLoad(() => api.transactions('pending', 500), [], 'txns:pending:500');
+  const items = useLoad(api.review, [], 'review-items');
+  const pots = useLoad(api.pots, [], 'pots');
+  const accounts = useLoad(api.accounts, [], 'accounts');
+  const recent = useLoad(() => api.transactions('assigned', 5), [], 'txns:assigned:5');
+  const sugs = useLoad(api.suggestions, [], 'suggestions');
+  const transfers = useLoad(api.transfersNeedingPots, [], 'transfers-pots');
+  const unpaired = useLoad(api.transfersUnpaired, [], 'transfers-unpaired');
+  const suspected = useLoad(api.transfersSuspected, [], 'transfers-suspected');
   const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(SUSPECT_HIDE) || '[]'); } catch { return []; } });
   const pairKey = (p: { out: Transaction; in: Transaction }) => `${p.out.id}-${p.in.id}`;
   const suspects = (suspected.data ?? []).filter((p) => !hidden.includes(pairKey(p)));

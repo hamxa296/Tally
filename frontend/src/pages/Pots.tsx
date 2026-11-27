@@ -22,7 +22,7 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const sys = pot.kind !== 'user';
   const [limits, setLimits] = useState(false);
-  const { data: limitData } = useLoad(api.limits);
+  const { data: limitData } = useLoad(api.limits, [], 'limits');
   const save = async (patch: Parameters<typeof api.updatePot>[1], msg: string) => {
     setBusy(true);
     try { await api.updatePot(pot.id, patch); refresh('data'); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
@@ -69,16 +69,16 @@ export function groupPots(pots: Pot[], accounts: Account[]): PotGroup[] {
 }
 
 export default function Pots() {
-  const pots = useLoad(api.pots);
-  const s = useLoad(api.summary);
-  const limits = useLoad(api.limits);
+  const pots = useLoad(api.pots, [], 'pots');
+  const s = useLoad(api.summary, [], 'summary');
+  const limits = useLoad(api.limits, [], 'limits');
   const [sheet, setSheet] = useState<null | 'new' | { new: number | null } | { move: number } | { edit: Pot }>(null);
-  const pendingTx = useLoad(() => api.transactions('pending', 1));   // only whether there is any
+  const pendingTx = useLoad(() => api.transactions('pending', 1), [], 'txns:pending:1');   // only whether there is any
   const visible = (pots.data ?? []).filter((p) => !p.archived && (p.kind !== 'pending' || (pendingTx.data?.length ?? 0) > 0));
   const user = visible.filter((p) => p.kind === 'user');
   const unalloc = visible.find((p) => p.kind === 'unallocated');
   const inPots = user.reduce((a, p) => a + toPaisa(p.balance), 0);
-  const accounts = useLoad(api.accounts);
+  const accounts = useLoad(api.accounts, [], 'accounts');
   const groups = useMemo(() => groupPots(visible, accounts.data ?? []), [visible, accounts.data]);
 
   const card = (p: Pot) => {

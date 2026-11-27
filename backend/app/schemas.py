@@ -701,6 +701,10 @@ class LoanSortOut(BaseModel):
     loan: RegisteredLoanOut
 
 
+class AdoptLoansIn(BaseModel):
+    transaction_ids: list[int] | None = None  # None: every loan-sorted transaction not on the list yet
+
+
 class AdoptLoansOut(BaseModel):
     loans_created: int
     repayments_linked: int
@@ -776,9 +780,27 @@ class DraftIO(BaseModel):
     warnings: list[str] = []
 
 
+class CardRow(BaseModel):
+    label: str
+    amount: str
+    value: float = 0
+    tag: str | None = None
+
+
+class Card(BaseModel):
+    """A stat card under an Ask Tally reply, built from the records (not the model's numbers)."""
+    kind: str            # stat | bars | list
+    title: str
+    value: str | None = None
+    note: str | None = None
+    rows: list[CardRow] = []
+    link: str | None = None
+
+
 class AssistantOut(BaseModel):
     drafts: list[DraftIO]
     reply: str | None = None
+    cards: list[Card] = []
     heard: str | None = None  # voice notes: what Tally heard, shown in the box so it can be corrected
 
 
@@ -810,6 +832,8 @@ class NotificationsOut(BaseModel):
 
 class ReadIn(BaseModel):
     ids: list[int] | None = Field(default=None, description="Omit to mark everything read")
+    seen: str | None = Field(default=None, max_length=200,
+                             description='A screen the user opened ("/loans"), or "*" for the list: its news is read')
 
 
 class KindSetting(BaseModel):

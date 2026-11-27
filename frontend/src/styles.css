@@ -157,7 +157,7 @@ main.content { padding: 20px 16px calc(var(--tabbar) + env(safe-area-inset-botto
    and follows your finger when you drag across the bar (see TabBar.tsx). */
 .tab-lens {
   position: absolute; z-index: 0; left: 4px; top: 6px; bottom: 6px; width: calc((100% - 8px) / 5);
-  pointer-events: none; transition: transform .42s var(--spring), opacity .2s, top .38s var(--spring), bottom .38s var(--spring);
+  pointer-events: none; transition: transform .3s var(--spring), opacity .2s, top .38s var(--spring), bottom .38s var(--spring);
 }
 .tab-lens::before {
   content: ''; position: absolute; inset: 0 5px; border-radius: 24px;
@@ -295,7 +295,7 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; 
 .input-wrap > svg { position: absolute; left: 14px; color: var(--muted); pointer-events: none; }
 .input-wrap > .input { padding-left: 42px; }
 .input-wrap > button { position: absolute; right: 8px; background: none; border: 0; cursor: pointer; color: var(--muted); padding: 6px; }
-select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236B675C' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 36px; }
+select.input, .input.select-btn { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236B675C' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 36px; }
 textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: vertical; font-family: var(--mono); font-size: 13px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--ink); cursor: pointer; }
 .check input { width: 18px; height: 18px; accent-color: var(--primary); margin-top: 1px; }
@@ -348,17 +348,17 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .table tbody tr.click:hover { background: var(--surface-hover); cursor: pointer; }
 
 /* sheet / modal */
-.overlay { position: fixed; inset: 0; background: rgba(18, 55, 42, .32); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade .22s ease-out; }
-.sheet { background: var(--bg); width: 100%; max-height: 92vh; overflow: auto; border-radius: 28px 28px 0 0; border-top: 1px solid var(--line); padding: 20px 18px calc(22px + env(safe-area-inset-bottom)); animation: up .42s var(--spring); }
+.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .38); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade .16s ease-out; }
+.sheet { background: var(--bg); width: 100%; max-height: 92vh; overflow: auto; border-radius: 28px 28px 0 0; border-top: 1px solid var(--line); padding: 20px 18px calc(22px + env(safe-area-inset-bottom)); animation: up .3s var(--spring); }
 .sheet-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
 .sheet-head h2 { margin: 0; flex: 1; font-size: 19px; }
 @media (min-width: 640px) {
   .overlay { align-items: center; }
-  .sheet { width: 460px; border-radius: 28px; border: 1px solid var(--line); padding: 24px; animation-name: pop; animation-duration: .3s; }
+  .sheet { width: 460px; border-radius: 28px; border: 1px solid var(--line); padding: 24px; animation-name: pop; animation-duration: .2s; }
 }
 @keyframes fade { from { opacity: 0; } }
 @keyframes up { from { transform: translateY(100%); } }
-@keyframes pop { from { transform: scale(.94); opacity: 0; } }
+@keyframes pop { from { transform: scale(.97); opacity: 0; } }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 20px); transform: translateX(-50%); z-index: 60;
@@ -396,11 +396,16 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 /* Guided tour (NFR-QUA-08): a dimmed page, one highlighted control, and a card explaining it. */
 .tour-block { position: fixed; inset: 0; z-index: 80; }
 .tour-block.dim { background: rgba(18, 30, 24, .55); }
-.tour-spot { position: fixed; z-index: 81; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(18, 30, 24, .55), 0 0 0 2px var(--cta); transition: top .18s, left .18s, width .18s, height .18s; }
+.tour-spot { position: fixed; z-index: 81; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(18, 30, 24, .55), 0 0 0 2px var(--cta); }
+/* It tracks its target every frame; only the move from one step to the next is eased. */
+.tour.gliding .tour-spot { transition: top .28s var(--spring), left .28s var(--spring), width .28s var(--spring), height .28s var(--spring); }
+.tour.gliding .tour-card { transition: top .28s var(--spring), left .28s var(--spring); }
+.tour-block { transition: background-color .2s; }
+.tour-card { animation: fade .2s ease-out; }
 .tour-card { position: fixed; z-index: 82; background: var(--surface); border-radius: 20px; padding: 16px 18px; border: 1px solid var(--line); box-shadow: none; max-height: calc(100vh - 24px); overflow: auto; }
 .tour-card h2 { margin: 2px 0 6px; font-size: 18px; }
 .tour-card p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
-@media (prefers-reduced-motion: reduce) { .tour-spot { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tour.gliding .tour-spot, .tour.gliding .tour-card, .tour-block { transition: none; } .tour-card { animation: none; } }
 
 /* Quick cash entry (REQ-LED-13): one large button per pot. */
 .quick-pots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
@@ -466,6 +471,12 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .composer:focus-within { border-color: var(--primary); }
 .composer textarea { border: 0; outline: none; resize: none; background: none; font: inherit; font-size: 15px; padding: 8px 0;
   max-height: 120px; min-height: 22px; color: var(--ink); field-sizing: content; }
+.composer-field { display: flex; flex-direction: column; min-width: 0; }
+.composer-field textarea { width: 100%; }
+.composer-count { color: var(--muted); padding: 0 0 6px; }
+.composer-count.full { color: var(--danger); }
+.bubble-retry { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--ink); font-weight: 600; }
+.rich em { font-style: italic; }
 .composer-btn { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: none; color: var(--muted);
   display: grid; place-items: center; cursor: pointer; }
 .composer-btn.send { background: var(--cta); color: var(--on-cta); }
@@ -581,7 +592,7 @@ main.content { position: relative; }
 @media (min-width: 640px) {
   .tx-filters { display: flex; flex-wrap: wrap; }
   .tx-filters .tx-search { flex: 1 1 220px; }
-  .tx-filters select.input { width: auto; }
+  .tx-filters select.input, .tx-filters .select-btn { width: auto; }
 }
 
 /* Home: spending already taken off Free to spend but not sorted into a pot yet. */
@@ -601,8 +612,8 @@ button.item, a.item, a.card, button.card, .note {
   transition: transform .2s var(--spring), background-color .2s; touch-action: manipulation;
 }
 button.item:active, a.item:active, a.card:active, button.card:active, .note:active { transform: scale(.985); }
-.route { animation: page-in .34s var(--spring) backwards; }
-@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+/* Changing page is instant, like iOS tabs. A fade here made every glass surface (tab bar, top
+   strip, round buttons) re-blur the page under it on each frame, which stuttered on iPhone. */
 
 @media (prefers-reduced-motion: reduce) {
   .route, .sheet, .overlay { animation: none; }
@@ -810,7 +821,7 @@ b, strong { font-weight: 650; }
 .input:focus { box-shadow: 0 0 0 2px var(--ink); border: 0; }
 .input.money { border: 0; height: 68px; font-size: 32px; font-weight: 600; letter-spacing: -.04em; background: var(--tile); }
 label.field { font-weight: 500; }
-select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238C8C88' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238C8C88' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 .chip { border: 0 !important; background: var(--tile) !important; color: var(--ink) !important; border-radius: 999px !important; font-weight: 600; }
 .chip.on, .chip[aria-pressed="true"] { background: var(--ink) !important; color: var(--bg) !important; }
 
@@ -910,7 +921,7 @@ select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 .bc-line b { color: inherit; font-family: var(--num); }
 .bc-dim { color: var(--brand-muted); }
 .bc-split { height: 8px; border-radius: 4px; gap: 3px; background: rgba(255, 255, 255, .08); }
-.bc-split span { border-radius: 4px; transform-origin: left; animation: bar-grow .9s var(--spring) backwards; }
+.bc-split span { border-radius: 4px; transform-origin: left; animation: bar-grow .5s var(--spring) backwards; }
 .bc-split span:nth-child(2) { animation-delay: .06s; } .bc-split span:nth-child(3) { animation-delay: .12s; } .bc-split span:nth-child(4) { animation-delay: .18s; } .bc-split span:nth-child(5) { animation-delay: .24s; }
 @keyframes bar-grow { from { transform: scaleX(0); } }
 .bc-foot { font-size: 12.5px; color: var(--brand-muted); }
@@ -971,12 +982,14 @@ select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 .week-row { border: 0; background: var(--surface); border-radius: 20px; padding: 0 18px; box-shadow: var(--shadow); }
 
 /* staggered rise for lists and Home blocks */
-.home-col > *, .plain-list > *, .list > *, .person { animation: rise .5s var(--spring) backwards; }
+.home-col > *, .plain-list > *, .list > *, .person { animation: rise .3s var(--spring) backwards; }
 .home-col > :nth-child(2) { animation-delay: .04s; } .home-col > :nth-child(3) { animation-delay: .08s; } .home-col > :nth-child(4) { animation-delay: .12s; }
 .home-col > :nth-child(5) { animation-delay: .16s; } .home-col > :nth-child(6) { animation-delay: .2s; }
 .plain-list > :nth-child(2), .list > :nth-child(2) { animation-delay: .05s; } .plain-list > :nth-child(3), .list > :nth-child(3) { animation-delay: .1s; }
 .plain-list > :nth-child(4), .list > :nth-child(4) { animation-delay: .15s; } .list > :nth-child(n+5) { animation-delay: .2s; }
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+/* Rows inside a card only fade: the page itself already slides in, and rows sliding inside a moving card judder. */
+.list > * { animation-name: fade; }
 
 /* ---------- Review ---------- */
 .ro-hero { background: var(--surface); border-radius: 28px; padding: 24px 18px; box-shadow: var(--shadow); }
@@ -1066,3 +1079,271 @@ select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 .tour-skip:hover { color: var(--ink); }
 .tour-block.dim { background: rgba(0, 0, 0, .5); }
 .tour-spot { box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5), 0 0 0 2px var(--cta); border-radius: 22px; }
+
+/* iPhone zooms the whole page in when you tap a field with text under 16px, and stays zoomed,
+   which pushes the tab bar off the bottom and right edges. Fields on touch screens are 16px or more. */
+@media (pointer: coarse) {
+  input, select, textarea, .input, textarea.input, .chip-input .input { font-size: 16px; }
+  .input.money { font-size: 26px; }
+}
+
+/* Home on a phone is one column; the two wrappers vanish. On wide screens Home is one grid
+   with three rows that line up across both columns:
+     balance      | payday  week
+     actions      | payday  loans
+     to do        | pots
+   The bento on the right is exactly as tall as the balance card plus the actions, so both
+   columns start and end together. With nothing to do, pots take the full width. */
+.home-main, .home-side { display: contents; }
+.home-main > *, .home-side > * { animation: rise .3s var(--spring) backwards; }
+.home-side > * { animation-delay: .06s; }
+.todo-head { display: none; }
+@media (min-width: 1100px) {
+  .home .home-col { max-width: 1080px; display: grid; gap: 16px; align-items: start;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    grid-template-areas: "bal bento" "act bento" "todo pots"; }
+  .home .home-col.no-todo { grid-template-areas: "bal bento" "act bento" "pots pots"; }
+  .home .home-head { max-width: 1080px; }
+  .home-col > *, .home-main > *, .home-side > * { margin: 0; min-width: 0; }
+  .home .balance-card { grid-area: bal; align-self: stretch; justify-content: space-between; }
+  .home .home-actions { grid-area: act; align-self: stretch; }
+  .home .home-actions button { min-height: 0; height: 100%; }
+  .home .home-todo { grid-area: todo; margin-top: 10px; }
+  .home .home-pots { grid-area: pots; margin-top: 10px; }
+  .home .bento { grid-area: bento; align-self: stretch; gap: 16px; grid-template-rows: 1fr 1fr; }
+  .home .bento > .tile { min-height: 0; justify-content: space-between; }
+  .home .bento > .tile.span2 { justify-content: space-between; align-items: stretch; }
+  .home .bento .dial { max-width: 168px; margin: auto; }
+
+  /* To do sits in one card, like the pots list, under the same kind of heading. */
+  .todo-head { display: flex; }
+  .home-todo .todo-list { gap: 0 !important; background: var(--surface); border-radius: 22px; padding: 4px 16px; box-shadow: var(--shadow); }
+  .home-todo .todo-list > .nudge { background: none; box-shadow: none; border: 0; border-radius: 0; padding-inline: 0; min-height: 56px; }
+  .home-todo .todo-list > * + * { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+  .home-todo .todo-list > .eyebrow-caps { margin: 0 !important; padding: 14px 0 6px; }
+  .home-pots .plain-row { min-height: 56px; }
+
+  /* Pots across the full width: three to a row instead of one long list. */
+  .home-col.no-todo .home-pots .plain-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; }
+  .home-col.no-todo .home-pots .plain-list > * + * { border-top: 0; }
+}
+@media (min-width: 960px) { .page.home { max-width: 1080px; } }
+/* Where Home's top row reaches the bell in the corner, keep its buttons clear of it. */
+@media (min-width: 960px) and (max-width: 1540px) { .home .home-head .head-actions { margin-right: 60px; } }
+
+/* ---------- Tally's own dropdown (components/Select.tsx) ---------- */
+.input.select-btn { display: flex; align-items: center; text-align: left; cursor: pointer; min-width: 0; }
+.input.select-btn:disabled { opacity: .5; cursor: default; }
+.select-btn.placeholder .select-val { color: var(--muted); }
+.select-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-req { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.select-pop { position: fixed; z-index: 200; overflow-y: auto; overscroll-behavior: contain; padding: 6px;
+  background: var(--surface); border-radius: 18px; box-shadow: 0 0 0 1px var(--line), 0 14px 40px rgba(0, 0, 0, .14);
+  animation: select-in .14s ease-out; transform-origin: top center; }
+[data-theme="dark"] .select-pop { background: #151515; box-shadow: 0 0 0 1px #262626, 0 14px 40px rgba(0, 0, 0, .6); }
+@keyframes select-in { from { opacity: 0; transform: scale(.98) translateY(-4px); } }
+.select-opt { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: 12px;
+  font-size: 15px; font-weight: 500; color: var(--ink); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.select-opt.hi { background: var(--tile); }
+.select-opt[aria-selected="true"] { font-weight: 650; }
+.select-opt[aria-disabled] { color: var(--muted); cursor: default; background: none; }
+.select-check { color: var(--cta); flex: none; }
+@media (prefers-reduced-motion: reduce) { .select-pop { animation: none; } }
+
+/* ---------- scrollbars ----------
+   No grey Windows gutter: a thin, rounded thumb in the app's own greys that sits on a clear
+   track. Phones already show overlay scrollbars, so this only changes desktops. */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 16%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink) 30%, transparent); }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+/* Sheets and chats scroll inside themselves: no bar at all until you need it. */
+.sheet, .chat, .chat-thread, .select-pop { scrollbar-width: none; }
+.sheet::-webkit-scrollbar, .chat::-webkit-scrollbar, .chat-thread::-webkit-scrollbar, .select-pop::-webkit-scrollbar { display: none; }
+
+/* ---------- calm after the first screen ----------
+   Entrance motion (cards rising, bars growing, the payday dial ticking in) plays once, on the
+   first screen after opening the app. After that (Layout adds .settled) pages just appear with
+   the short fade, so switching tabs quickly stays clean instead of replaying everything. */
+.settled .home-col > *, .settled .home-main > *, .settled .home-side > *, .settled .plain-list > *, .settled .list > *, .settled .person,
+.settled .bc-split span, .settled .dots-bar i, .settled .dial .tick, .settled .loan-bar span { animation: none; }
+
+/* ---------- waiting, and the connection (components/Loading.tsx) ---------- */
+.marks line { stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 26; stroke-dashoffset: 26;
+  animation: mark-draw 1.8s cubic-bezier(.4, 0, .2, 1) infinite; }
+.marks .slash { stroke: var(--cta); stroke-dasharray: 30; stroke-dashoffset: 30; animation-name: slash-draw; animation-delay: 480ms; }
+@keyframes mark-draw { 0% { stroke-dashoffset: 26; opacity: 1; } 30%, 78% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes slash-draw { 0% { stroke-dashoffset: 30; opacity: 1; } 22%, 70% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.loader { display: grid; place-items: center; align-content: center; gap: 14px; min-height: 42vh; opacity: 0; transition: opacity .3s ease; }
+.loader.full { min-height: 100vh; min-height: 100dvh; background: var(--bg); }
+.loader.on { opacity: 1; }
+.loading-line { margin: 4px 0 0; min-height: 20px; text-align: center; font-size: 13px; font-weight: 500; color: var(--muted); }
+.loading-line span { display: inline-block; animation: line-in .45s ease both; }
+@keyframes line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.net { position: fixed; z-index: 60; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); transform: translate(-50%, -8px);
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  color: var(--ink); background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity .22s ease, transform .22s ease; }
+.net.on { opacity: 1; transform: translate(-50%, 0); }
+.net svg { flex: none; color: var(--muted); }
+.net-offline svg, .net-reconnecting svg { color: var(--cta); }
+.net-back svg { color: var(--pos); }
+.net .spin { animation: net-spin 1.1s linear infinite; }
+@keyframes net-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .marks line, .marks .slash { animation: none; stroke-dashoffset: 0; }
+  .loading-line span { animation: none; }
+  .net, .loader { transition: none; }
+  .net .spin { animation: none; }
+}
+
+/* ---------- Home quick actions: three big round buttons, no tiles, no words ----------
+   The names live in aria-label and the hover tooltip. */
+.home .home-actions { display: flex; justify-content: space-evenly; align-items: center; gap: 12px; padding: 6px 0; }
+.home .home-actions button { all: unset; box-sizing: border-box; display: grid; place-items: center; cursor: pointer; border-radius: 50%;
+  padding: 0; min-height: 0; height: auto; background: none; box-shadow: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.home .home-actions .ha-icon { width: 72px; height: 72px; border-radius: 50%; }
+.home .home-actions button:focus-visible .ha-icon { outline: 2px solid var(--cta); outline-offset: 4px; }
+@media (min-width: 1100px) {
+  .home .home-actions { justify-content: space-around; align-self: center; }
+  .home .home-actions button { height: auto; }
+}
+
+/* ---------- dark mode: separate things on true black ----------
+   Every card gets a hairline edge and sits on a slightly lifted surface, so cards, tiles and
+   buttons read as separate pieces instead of one dark mass. The page itself stays #000. */
+[data-theme="dark"] {
+  --surface: #151515;
+  --edge: rgba(255, 255, 255, .085);
+  --shadow: 0 0 0 1px var(--edge);
+}
+[data-theme="dark"] .balance-card { box-shadow: 0 0 0 1px rgba(255, 255, 255, .11); }
+[data-theme="dark"] .tile.dark { background: #1E1E1E; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); }
+[data-theme="dark"] .home .home-actions .ha-icon:not(.cta) { box-shadow: var(--lg-rim), 0 0 0 1px rgba(255, 255, 255, .12); }
+/* a little more air between sections on phones */
+.home .home-col { gap: 18px !important; }
+.home .bento { gap: 12px; }
+/* On a phone "money comes …" gets its own line, without a dot left dangling at its start. */
+@media (max-width: 480px) { .bc-line .bc-dim { flex-basis: 100%; } .bc-sep { display: none; } }
+/* Home on a phone: the bell sits on the header's line, level with the search button and the
+   same 16px from the edge as the page, with the same 10px gap between them. */
+@media (max-width: 959.98px) {
+  .bell { top: 20px; right: 16px; }
+  .home-head, .page-head { padding-right: 56px; }
+}
+@media (min-width: 640px) and (max-width: 959.98px) { .bell { top: 24px; right: 24px; } }
+
+/* ---------- Loans: "To review" reads as a notification inbox ----------
+   Its own tinted card with a bell, set apart from the totals below; each item is one compact
+   row (dot, words, then the buttons on the right), split by hairlines. */
+.review-box { margin-bottom: 18px; border-radius: 22px; padding: 6px 16px 4px;
+  background: color-mix(in srgb, var(--cta) 7%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cta) 22%, transparent); }
+[data-theme="dark"] .review-box { background: color-mix(in srgb, var(--cta) 9%, #0E0E0E); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cta) 30%, transparent); }
+.review-head { display: flex; align-items: center; gap: 10px; padding: 10px 0 8px; font-size: 15px; }
+.review-bell { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--cta); color: #fff; }
+.review-count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; display: grid; place-items: center;
+  background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 700; }
+.review-list > * + * { border-top: 1px solid color-mix(in srgb, var(--cta) 16%, var(--line)); }
+.review-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 8px; padding: 10px 0; }
+.review-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cta); flex: none; align-self: flex-start; margin-top: 7px; }
+.review-text { flex: 1 1 200px; min-width: 0; }
+.review-title { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.review-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.review-more { font-size: 13px; padding: 4px 0 0; display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; }
+.review-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.review-actions .btn.sm { height: 32px; padding: 0 14px; font-size: 13px; }
+.review-actions .input { height: 36px; }
+.review-err { flex-basis: 100%; }
+
+/* ---------- Loans, simplified ----------
+   One summary card (two figures split by a hairline) instead of two heavy tiles; people as
+   separate cards straight on the page (no card inside a card); each loan one short row with
+   a delete button beside it. */
+.loan-sum { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); border-radius: 22px; box-shadow: var(--shadow); }
+.loan-sum > div { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; min-width: 0; }
+.loan-sum > div + div { border-left: 1px solid var(--line); }
+.loan-sum-label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.loan-sum-amt { font-size: 24px; font-weight: 600; letter-spacing: -.04em; }
+.loan-sum-amt small { font-size: 11px; }
+.people { display: flex; flex-direction: column; gap: 10px; }
+.people .person + .person { margin-top: 0; }
+.person-sub { font-size: 12.5px; }
+.loan-list { gap: 6px; }
+.loan-item { display: flex; align-items: center; gap: 6px; }
+.loan-item .loan-row { flex: 1; min-width: 0; padding: 10px 12px; gap: 8px; border-radius: 14px; }
+.loan-what { font-size: 14px; }
+.loan-meta { font-size: 12px; }
+.loan-meta .due-chip { margin-left: 6px; }
+.loan-left .num { font-size: 15px; }
+.loan-left.muted { font-size: 13px; font-weight: 600; align-self: center; }
+.loan-bar { height: 4px; }
+.loan-del { all: unset; box-sizing: border-box; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  color: var(--muted); cursor: pointer; transition: color .15s, background-color .15s; }
+.loan-del:hover, .loan-del:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.person-acts { padding-top: 2px; }
+
+/* ---------- Separation pass: every piece reads as its own thing ----------
+   Dark: iOS-style grouped greys on the true-black page. Cards carry a soft top-to-bottom
+   gradient and a lit top edge, like light catching the rim, plus a hairline all round, so
+   neighbouring cards and the page never melt together. Light: white cards on the grey page
+   with a hairline and a soft drop. Inside a card, rows are split by hairlines. */
+:root {
+  --surface: #FFFFFF;
+  --surface-hover: #FAFAF8;
+  --card-fill: var(--surface);
+  --shadow: 0 0 0 1px rgba(17, 17, 17, .045), 0 1px 2px rgba(17, 17, 17, .04), 0 6px 18px -10px rgba(17, 17, 17, .12);
+  --hair: rgba(17, 17, 17, .07);
+}
+[data-theme="dark"] {
+  --surface: #1A1A1C;
+  --surface-hover: #222225;
+  --tile: #2A2A2D;
+  --line: #2C2C2F;
+  --card-fill: linear-gradient(180deg, #1E1E21 0%, #161618 100%);
+  --edge: rgba(255, 255, 255, .075);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 0 1px var(--edge);
+  --hair: rgba(255, 255, 255, .07);
+  --skeleton-a: #18181A;
+  --skeleton-b: #222225;
+}
+.card, [data-theme="dark"] .card { background: var(--card-fill); }
+a.card:hover, button.card:hover { background: var(--surface-hover); }
+.list > * + * { border-top: 1px solid var(--hair); }
+/* More air between cards and sections, and section titles that clearly start a new block. */
+.page > .stack, .split > .stack, .split > aside.stack { gap: 14px; }
+.page section + section > .section-head:first-child { margin-top: 10px; }
+/* Settings: the label list and the notification toggles read as rows, not loose text. */
+.label-admin li { border-bottom-color: var(--hair); }
+section[aria-label="Notifications"] label.row + label.row { border-top: 1px solid var(--hair); padding-top: 10px; }
+
+/* Loans: entries sorted as a loan before loans had details. Name on top, the two choices under it. */
+.old-loans-note { margin: 0 0 12px; }
+.old-loan { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; }
+.old-loan > .avatar { grid-row: span 2; align-self: start; }
+.old-loan-acts { grid-column: 2; display: flex; gap: 8px; }
+.old-loan-acts .btn { height: 34px; padding: 0 14px; font-size: 14px; }
+
+/* Ask Tally: formatted replies and live stat cards */
+.bubble.rich-bubble { white-space: normal; }
+.rich p { margin: 0; }
+.rich p + p, .rich p + ul, .rich ul + p { margin-top: 6px; }
+.rich ul { margin: 4px 0 0; padding-left: 18px; }
+.rich li + li { margin-top: 2px; }
+.rich b { font-weight: 650; }
+.ask-cards { align-self: stretch; display: grid; gap: 8px; max-width: 92%; }
+.ask-card { display: block; padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); color: inherit; text-decoration: none; transition: transform .15s ease; }
+a.ask-card:active { transform: scale(.98); }
+.ask-card-head { display: flex; justify-content: space-between; align-items: center; }
+.ask-card-value { font-size: 22px; font-weight: 650; letter-spacing: -.01em; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.ask-card-rows { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.ask-card-rows .num { font-variant-numeric: tabular-nums; }
+.ask-card-rows .tag-in .num { color: var(--pos); }
+.ask-bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 4px; overflow: hidden; }
+.ask-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent, var(--cta)); transform-origin: left; animation: ask-bar .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes ask-bar { from { transform: scaleX(0); } }
+.draft-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .ask-bar i { animation: none; } a.ask-card:active { transform: none; } }

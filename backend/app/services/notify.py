@@ -15,11 +15,12 @@ import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import delete, event, select
+from sqlalchemy import delete, event, func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.models import Commitment, Loan, LoanDirection, Notification, PushSubscription, Transaction, TxnStatus, User
+from app.models import (Commitment, Loan, LoanDirection, Notification, PushSubscription, ReviewItem, Transaction,
+                        TxnStatus, User)
 
 log = logging.getLogger(__name__)
 PKT = timezone(timedelta(hours=5))
@@ -63,6 +64,74 @@ def notify(db: Session, user_id: int, kind: str, title: str, body: str | None = 
     db.flush()
     _queue(db, _Out(user_id, kind, n.title, n.body, n.link, n.id))
     return n
+
+
+# ---------------------------------------------------------------- clearing itself
+def actionable(kind: str, link: str | None) -> bool:
+    """A notification that asks the user to do something: it stays unread until that thing is done.
+    Everything else is news, read once the user has seen it (opened the list or the screen it points to)."""
+    return kind == "due" or (link or "").split("?")[0] == "/review"
+
+
+def settle(db: Session, user_id: int) -> int:
+    """Mark read every unread notification whose job is already done, however it got done: the payment
+    was sorted (here, by a rule, on another device), the alert's review item was resolved, the bill was
+    paid, the loan was paid back. So nobody has to come back and "mark as read" (REQ-NOT-02).
+    One query per kind over the unread rows only. Returns how many were cleared."""
+    rows = db.execute(select(Notification.id, Notification.key, Notification.kind, Notification.link).where(
+        Notification.user_id == user_id, Notification.read_at.is_(None))).all()
+    txns, items, bills, loans_, legacy_review = {}, {}, {}, {}, []
+    for nid, key, kind, link in rows:
+        if not actionable(kind, link):
+            continue
+        parts = key.split(":")
+        try:
+            if parts[0] == "txn":
+                txns[int(parts[1])] = nid
+            elif parts[0] == "review" and len(parts) == 3 and parts[1] == "item":
+                items[int(parts[2])] = nid
+            elif parts[0] == "review":
+                legacy_review.append(nid)
+            elif parts[0] == "bill":
+                bills[int(parts[1])] = (nid, parts[2])
+            elif parts[0] == "loan":
+                loans_[int(parts[1])] = nid
+        except (IndexError, ValueError):
+            continue
+    done: list[int] = []
+    if txns:
+        still = set(db.scalars(select(Transaction.id).where(Transaction.id.in_(txns),
+                                                            Transaction.status == TxnStatus.pending)))
+        done += [nid for tid, nid in txns.items() if tid not in still]
+    if items:
+        still = set(db.scalars(select(ReviewItem.id).where(ReviewItem.id.in_(items), ReviewItem.resolved.is_(False))))
+        done += [nid for rid, nid in items.items() if rid not in still]
+    if legacy_review and not db.scalar(select(func.count()).select_from(ReviewItem).where(
+            ReviewItem.user_id == user_id, ReviewItem.resolved.is_(False))):
+        done += legacy_review   # older alerts didn't record which item they were: clear once nothing is left
+    if bills:
+        open_ = {c.id: c for c in db.scalars(select(Commitment).where(Commitment.id.in_(bills)))}
+        for cid, (nid, due) in bills.items():
+            c = open_.get(cid)
+            if c is None or c.done or c.due_date.isoformat() != due:
+                done.append(nid)
+    if loans_:
+        alive = {loan.id: loan for loan in db.scalars(select(Loan).where(Loan.id.in_(loans_)))}
+        for lid, nid in loans_.items():
+            loan = alive.get(lid)
+            if loan is None or loan.principal - sum(p.amount for p in loan.payments) <= 0:
+                done.append(nid)
+    if done:
+        db.execute(update(Notification).where(Notification.id.in_(done)).values(read_at=datetime.now(timezone.utc)))
+        db.commit()
+    return len(done)
+
+
+def unread_count(db: Session, user_id: int) -> int:
+    """The bell and the app icon number: unread notifications, after clearing the ones already done."""
+    settle(db, user_id)
+    return db.scalar(select(func.count()).select_from(Notification).where(
+        Notification.user_id == user_id, Notification.read_at.is_(None))) or 0
 
 
 # ---------------------------------------------------------------- push, after commit
@@ -118,8 +187,11 @@ def deliver(bind, pending: list[_Out], settings: Settings | None = None) -> int:
             user = s.get(User, out.user_id)
             if user is None or out.kind in (user.push_off or "").split(","):
                 continue
+            # The number for the app icon, so it changes the moment the push lands, not when the app is next opened.
+            badge = s.scalar(select(func.count()).select_from(Notification).where(
+                Notification.user_id == out.user_id, Notification.read_at.is_(None))) or 0
             payload = json.dumps({"title": out.title, "body": out.body or "", "url": out.link or "/notifications",
-                                  "tag": f"tally-{out.kind}", "id": out.id}).encode()
+                                  "tag": f"tally-{out.kind}", "id": out.id, "badge": badge}).encode()
             for sub in s.scalars(select(PushSubscription).where(PushSubscription.user_id == out.user_id)):
                 code = send(sub, payload, settings)
                 if code in (404, 410):      # the browser unsubscribed or the app was removed
@@ -164,8 +236,9 @@ def after_alert(db: Session, user_id: int, result) -> None:
         if out:
             check_limits(db, user_id)
     elif result.outcome.value == "review":
-        notify(db, user_id, "review", "A bank alert needs a look", result.detail, "/review",
-               key=f"review:{datetime.now(timezone.utc).isoformat()}")
+        key = (f"review:item:{result.review_id}" if getattr(result, "review_id", None)
+               else f"review:{datetime.now(timezone.utc).isoformat()}")
+        notify(db, user_id, "review", "A bank alert needs a look", result.detail, "/review", key=key)
 
 
 def check_limits(db: Session, user_id: int) -> None:

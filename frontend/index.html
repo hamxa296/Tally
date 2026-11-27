@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#EDEDEA" />
     <meta name="description" content="Tally: know where every rupee goes." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -13,6 +13,19 @@
     <meta name="apple-mobile-web-app-title" content="Tally" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Tally</title>
+    <style>
+      html, body { margin: 0; background: #EDEDEA; }
+      html[data-theme="dark"], html[data-theme="dark"] body { background: #000; }
+      .boot { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; align-content: center; gap: 12px;
+        font: 500 13px system-ui, -apple-system, sans-serif; color: #8C8C88; animation: boot-in .4s ease .25s both; }
+      .boot p { margin: 0; }
+      .boot line { stroke: #111; } .boot .s { stroke: #FF5A1F; }
+      html[data-theme="dark"] .boot line { stroke: #F3F3F0; } html[data-theme="dark"] .boot .s { stroke: #FF5A1F; }
+      .boot g { animation: boot-pulse 1.6s ease-in-out infinite; }
+      @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes boot-pulse { 50% { opacity: .45; } }
+      @media (prefers-reduced-motion: reduce) { .boot, .boot g { animation: none; } }
+    </style>
     <script>
       // Before first paint: pick the theme (saved, else the phone's) so dark mode starts pure black,
       // and only dark mode draws under the status bar (OLED pixels off; light mode keeps dark text on beige).
@@ -30,7 +43,13 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Drawn before any script has loaded, and replaced by the app: never a blank screen, even on a slow line. -->
+    <div id="root"><div class="boot" aria-busy="true">
+      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><g stroke-width="2.6" stroke-linecap="round">
+        <line x1="7" y1="8" x2="7" y2="28"/><line x1="13" y1="8" x2="13" y2="28"/><line x1="19" y1="8" x2="19" y2="28"/><line x1="25" y1="8" x2="25" y2="28"/>
+        <line class="s" x1="4" y1="24" x2="30" y2="11"/></g></svg>
+      <p>Opening Tally…</p>
+    </div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

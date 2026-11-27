@@ -1,3 +1,4 @@
+import { Select } from '../components/Select';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronRight, Eye, EyeOff, Gauge, Mic, Plus, Search } from 'lucide-react';
@@ -38,9 +39,9 @@ export function IncomeDaySheet({ day, on, onClose, onSave }: { day: number | nul
         </div>
         {mode === 'month' ? (
           <label className="field">Day of the month
-            <select className="input" value={d} onChange={(e) => setD(+e.target.value)}>
+            <Select className="input" value={d} onChange={(e) => setD(+e.target.value)}>
               {Array.from({ length: 31 }, (_, k) => k + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            </Select>
           </label>
         ) : (
           <label className="field">Next money comes on
@@ -83,7 +84,7 @@ function PaydayDial({ days }: { days: number | null }) {
       <svg viewBox="0 0 100 100">
         {Array.from({ length: N }, (_, i) => {
           const a = (i / N) * Math.PI * 2, r1 = 40, r2 = 48;
-          return <line key={i} className={`tick${i < gone ? ' on' : ''}${i === gone && days != null ? ' now' : ''}`} style={{ animationDelay: `${i * 14}ms` }}
+          return <line key={i} className={`tick${i < gone ? ' on' : ''}${i === gone && days != null ? ' now' : ''}`} style={{ animationDelay: `${i * 6}ms` }}
             x1={50 + r1 * Math.cos(a)} y1={50 + r1 * Math.sin(a)} x2={50 + r2 * Math.cos(a)} y2={50 + r2 * Math.sin(a)} />;
         })}
       </svg>
@@ -138,6 +139,7 @@ export default function Home() {
   const next = user ? nextIncomeFor(user) : null;
   const [hide, setHide] = useState(() => { try { return localStorage.getItem('tally.hide') === '1'; } catch { return false; } });
   const toggleHide = () => setHide((v) => { try { localStorage.setItem('tally.hide', v ? '0' : '1'); } catch { /* private mode */ } return !v; });
+  const hasTodo = toReview > 0 || alerts.length > 0 || dueSoon.length > 0 || setupLeft > 0;
   const topPots = [...userPots].sort((a, b) => toPaisa(b.balance) - toPaisa(a.balance)).slice(0, 3);
 
   return (
@@ -159,7 +161,8 @@ export default function Home() {
       <ErrorNote error={s.error} />
       <MovesBanner />
       {!loaded ? <Skeleton h={190} n={2} /> : (
-        <div className="home-col stack" style={{ gap: 14 }}>
+        <div className={`home-col stack${hasTodo ? '' : ' no-todo'}`} style={{ gap: 14 }}>
+          <div className="home-main">
           <section className="balance-card" data-tour="home-balance">
             <div className="stack" style={{ gap: 4 }}>
               <div className="bc-top">
@@ -175,7 +178,7 @@ export default function Home() {
                 if (!next) return <button className="bc-line" aria-label="Set when your money arrives" onClick={() => setSheet('income')}>Set your payday to see a daily amount <ChevronRight size={14} /></button>;
                 return (
                   <button className="bc-line" aria-label="Daily amount" onClick={() => setSheet('income')}>
-                    <b className="bc-chip">{pkr(perDay(toPaisa(s.data!.available), next.days))}</b> a day for {next.days} day{next.days === 1 ? '' : 's'} <span className="bc-dim">· money comes {shortDate(next.date)}</span>
+                    <b className="bc-chip">{pkr(perDay(toPaisa(s.data!.available), next.days))}</b> a day for {next.days} day{next.days === 1 ? '' : 's'} <span className="bc-dim"><span className="bc-sep">· </span>money comes {shortDate(next.date)}</span>
                   </button>
                 );
               })()}
@@ -197,13 +200,15 @@ export default function Home() {
           </section>
 
           <div className={`home-actions${ai.data?.available ? '' : ' two'}`} data-tour="home-quick">
-            <button onClick={() => setSheet('cash')} aria-label="Add cash spending"><span className="ha-icon cta"><Plus size={22} strokeWidth={2.4} /></span>Add spending</button>
-            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally"><span className="ha-icon"><Mic size={20} /></span>Ask Tally</button>}
-            <button onClick={() => setSheet('move')}><span className="ha-icon"><ArrowLeftRight size={20} /></span>Move money</button>
+            <button onClick={() => setSheet('cash')} aria-label="Add cash spending" title="Add spending"><span className="ha-icon cta"><Plus size={28} strokeWidth={2.4} /></span></button>
+            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally" title="Ask Tally"><span className="ha-icon"><Mic size={26} /></span></button>}
+            <button onClick={() => setSheet('move')} aria-label="Move money" title="Move money"><span className="ha-icon"><ArrowLeftRight size={26} /></span></button>
           </div>
 
-          {(toReview > 0 || alerts.length > 0 || dueSoon.length > 0 || setupLeft > 0) && (
-            <div className="stack" style={{ gap: 10 }}>
+          {hasTodo && (
+            <section className="home-todo">
+              <div className="section-head todo-head"><span className="section-title">To do</span></div>
+            <div className="stack todo-list" style={{ gap: 10 }}>
               {toReview > 0 && (
                 <Link to="/review" className="nudge">
                   <span className="nudge-dot" />
@@ -239,8 +244,11 @@ export default function Home() {
                   : <button key={x.label} className="nudge" onClick={x.act}>{inner}</button>;
               })}
             </div>
+            </section>
           )}
+          </div>
 
+          <div className="home-side">
           <div className="bento">
             <button className="tile span2" onClick={() => setSheet('income')} aria-label={next ? `${next.days} days to payday` : 'Set your payday'}>
               <span className="tile-label">Payday</span>
@@ -258,7 +266,7 @@ export default function Home() {
                   <Money value={h.week.spent} className="tile-amt" />
                   <span className="tile-sub ellipsis">{top ? <>mostly {top.name}</> : spent > 0 ? 'spent so far' : 'nothing spent yet'}</span>
                   {change !== null && spent > 0 && <span className={`trend ${change > 0 ? 'up' : 'down'}`}>{change > 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{Math.abs(change)}% vs last week</span>}
-                  <span className="dots-bar" aria-hidden>{Array.from({ length: 14 }, (_, i) => <i key={i} className={i < fill ? 'on' : ''} style={{ animationDelay: `${i * 18}ms` }} />)}</span>
+                  <span className="dots-bar" aria-hidden>{Array.from({ length: 14 }, (_, i) => <i key={i} className={i < fill ? 'on' : ''} style={{ animationDelay: `${i * 10}ms` }} />)}</span>
                 </Link>
               );
             })()}
@@ -271,7 +279,7 @@ export default function Home() {
             )}
           </div>
 
-          <section data-tour="home-pots">
+          <section className="home-pots" data-tour="home-pots">
             <div className="section-head">
               <span className="section-title">Pots</span>
               <Link to="/pots" className="link-btn">See all</Link>
@@ -292,6 +300,7 @@ export default function Home() {
               )}
             </div>
           </section>
+          </div>
         </div>
       )}
 

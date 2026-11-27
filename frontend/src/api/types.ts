@@ -62,6 +62,12 @@ export interface PairPreview { owner_name: string; own: boolean; suggested_perso
 export interface AlertLogRow { received_at: string; sender: string; outcome: string; transaction_id: number | null }
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 
+/** A stat card under an Ask Tally reply, drawn from the records (not the model's numbers). */
+export interface AskCard {
+  kind: 'stat' | 'bars' | 'list'; title: string; value: string | null; note: string | null; link: string | null;
+  rows: { label: string; amount: string; value: number; tag: string | null }[];
+}
+
 export interface Draft {
   kind: 'spend' | 'income' | 'loan' | 'repayment' | 'move' | 'transfer' | 'sort';
   amount: string | null; account_id: number | null; to_account_id: number | null; pot_id: number | null; to_pot_id: number | null;

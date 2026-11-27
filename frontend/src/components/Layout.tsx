@@ -1,12 +1,15 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2, CircleUser } from 'lucide-react';
 import { api } from '../api/client';
 import { useHome } from '../lib/home';
+import { refresh } from '../lib/data';
+import { ConnectionStatus } from './Loading';
 import { useSession } from '../lib/session';
 import { Avatar, Skeleton } from './ui';
 import Tour from './Tour';
 import TabBar, { type Tab } from './TabBar';
+import { GlassFilter } from './LiquidGlass';
 
 const SIDE = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -29,28 +32,43 @@ const TABS: Tab[] = [
   { to: '/more', label: 'You', icon: CircleUser, also: ['/accounts', '/transactions', '/rules', '/summaries', '/plan', '/afford', '/settings'] },
 ];
 
-/** Unread notifications for the bell (REQ-NOT-02): checked every minute and whenever the app comes back. */
+/** The bell's number and the app icon's: unread notifications (REQ-NOT-02). Shown at once from the last
+ * visit, then checked on every page, every minute, when the app comes back, after any change to the money
+ * (a sorted payment clears its own notification on the server) and when a push arrives. Opening a screen
+ * reads the news that pointed to it; to-dos stay until they're done. */
 function useUnread(initial: number | undefined) {
   const [n, setN] = useState(initial ?? 0);
   useEffect(() => { if (initial !== undefined) setN(initial); }, [initial]);
   const loc = useLocation();
   const nav = useNavigate();
+  const nRef = useRef(n);
+  nRef.current = n;
   useEffect(() => {
     let alive = true;
-    const load = () => api.unread().then((r) => { if (alive) setN(r.unread); }).catch(() => undefined);
+    const take = (r: { unread: number } | undefined) => { if (alive && r) setN(r.unread); };
+    const load = () => api.unread().then(take).catch(() => undefined);
     // Opened from a push notification: that one is read now.
     const id = Number(new URLSearchParams(loc.search).get('n'));
     if (id) {
-      void api.markRead([id]).finally(load);
+      setN((x) => Math.max(0, x - 1));   // the icon drops straight away, before the server answers
+      void api.markRead([id]).then(take, load);
       const q = new URLSearchParams(loc.search);
       q.delete('n');
       nav({ pathname: loc.pathname, search: q.toString() ? `?${q}` : '' }, { replace: true });
-    } else void load(); // fresh count on every page, so the bell never shows a stale cached number
+    } else if (nRef.current > 0 && loc.pathname !== '/notifications') {
+      void api.markSeen(loc.pathname).then(take, load);   // also answers with the fresh count
+    } else void load();
     const t = window.setInterval(load, 60_000);
     const vis = () => { if (document.visibilityState === 'visible') void load(); };
+    // A push came in while the app was open: new money, so reload what's on screen and the count.
+    const msg = (e: MessageEvent) => { if (e.data?.type === 'tally:push') { refresh('data'); void load(); } };
     document.addEventListener('visibilitychange', vis);
     window.addEventListener('tally:notifications', load);
-    return () => { alive = false; window.clearInterval(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('tally:notifications', load); };
+    navigator.serviceWorker?.addEventListener('message', msg);
+    return () => {
+      alive = false; window.clearInterval(t); document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('tally:notifications', load); navigator.serviceWorker?.removeEventListener('message', msg);
+    };
   }, [loc.pathname, loc.search, nav]);
   useEffect(() => {
     // The number on the installed app's icon, where the phone supports it.
@@ -111,6 +129,12 @@ export default function Layout() {
   const here = useLocation();
   const compact = useCompactBar(here.pathname);
   const scrolled = useScrolled();
+  // Entrance motion plays on the first screen only; from the first page change on, pages just fade in (styles.css, .settled).
+  const first = useRef(here.pathname);
+  useEffect(() => { if (here.pathname !== first.current) document.documentElement.classList.add('settled'); }, [here.pathname]);
+  // A new page opens at the top, before it paints. Without this it inherited the last page's
+  // scroll, so content jumped and the tab bar sprang back from compact mid-switch.
+  useLayoutEffect(() => { if (here.pathname !== first.current) window.scrollTo(0, 0); }, [here.pathname]);
 
   return (
     <div className="app">
@@ -143,8 +167,10 @@ export default function Layout() {
         </div>
       </main>
       <div className={`top-glass${scrolled ? ' on' : ''}`} aria-hidden />
+      <ConnectionStatus />
       <TabBar tabs={TABS} compact={compact} count={count} />
       <Tour />
+      <GlassFilter />
     </div>
   );
 }

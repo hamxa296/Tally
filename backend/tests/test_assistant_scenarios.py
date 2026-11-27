@@ -114,3 +114,64 @@ def test_small_talk_and_nonsense_get_a_reply_not_an_error(ws):
     assert p.drafts == [] and p.reply.startswith("Hi!")
     empty = assistant.parse(db, Settings(), uid, "asdf", call=lambda m: {"choices": [{"message": {"content": ""}}]})
     assert empty.reply.startswith("I didn't catch")
+
+
+def test_whole_bill_as_spend_plus_loans_is_not_charged_twice(ws):
+    """The real model once drafted spend 1500 + two loans of 375 for a 1500 bill."""
+    client, h, a, n, savings, everyday = ws
+    before = _balances(client, h)["Meezan"]
+    p = assistant.parse(_db(client), Settings(), _uid(client, h),
+                        "paid 1500 at cheezious from meezan for 4 of us, usman and bilal will pay me back, zain was my treat",
+                        call=js("",
+        {"type": "spend", "amount": 1500, "account": "Meezan", "payee": "Cheezious", "pot": "Everyday"},
+        {"type": "loan", "direction": "lent", "person": "Usman", "amount": 375, "account": "Meezan"},
+        {"type": "loan", "direction": "lent", "person": "Bilal", "amount": 375, "account": "Meezan"}))
+    assert [d.amount for d in p.drafts] == ["750.00", "375.00", "375.00"]
+    assert all(d.pot_id == everyday["id"] and not d.missing for d in p.drafts)
+    assert _apply(client, h, p.drafts, "op-scenario-twice")["failed"] == []
+    assert float(_balances(client, h)["Meezan"]) == float(before) - 1500
+
+
+def test_review_dictation_treat_share_goes_to_the_users_spend(ws):
+    client, h, a, n, savings, everyday = ws
+    t = client.post("/transactions", json={"account_id": a["id"], "amount": "1500", "direction": "debit",
+                                           "occurred_at": "2026-11-21T06:00:00Z", "counterparty": "Cheezious"},
+                    headers=h).json()["transaction"]
+    for spend in ({"share": 0.25}, {"amount": 1500}):   # forgot the treat / gave the whole bill
+        p = describe.plan(_db(client), Settings(), _uid(client, h), t["id"], "four of us, usman and bilal owe me, zain my treat",
+                          default_pot_id=everyday["id"],
+                          call=lambda m: {"choices": [{"message": {"content": json.dumps({"reply": "", "parts": [
+                              {"type": "spend", **spend},
+                              {"type": "lent", "share": 0.25, "person": "Usman"},
+                              {"type": "lent", "share": 0.25, "person": "Bilal"}]})}}]})
+        assert p.missing == [] and [x.amount for x in p.parts] == ["750.00", "375.00", "375.00"], spend
+
+
+def test_paying_from_another_account_than_the_pot_is_kept_in_reminds_to_move_cash(ws):
+    """'120 nayapay se, mess se': Everyday is kept in Meezan, so Meezan owes NayaPay 120."""
+    client, h, a, n, savings, everyday = ws
+    p = assistant.parse(_db(client), Settings(), _uid(client, h), "chai 120 from nayapay, everyday", call=js("",
+        {"type": "spend", "amount": 120, "account": "NayaPay", "payee": "Chai", "pot": "Everyday"}))
+    assert p.drafts[0].warnings == ["Everyday is kept in Meezan, so move PKR 120 from Meezan to NayaPay to match. "
+                                    "Tally will add it to your to-dos."]
+    assert _apply(client, h, p.drafts, "op-cash-follows")["failed"] == []
+    moves = client.get("/moves", headers=h).json()
+    assert [(m["from_account_id"], m["to_account_id"], m["amount"]) for m in moves] == [(a["id"], n["id"], "120.00")]
+    same = assistant.parse(_db(client), Settings(), _uid(client, h), "x", call=js("",
+        {"type": "spend", "amount": 120, "account": "Meezan", "pot": "Everyday"}))
+    assert same.drafts[0].warnings == []
+
+
+def test_stat_cards_come_from_the_records_not_the_model(ws):
+    client, h, a, n, savings, everyday = ws
+    body = json.dumps({"reply": "You're doing fine.", "actions": [], "show": ["month", "pots", "bogus", "pots", "loans"]})
+    p = assistant.parse(_db(client), Settings(), _uid(client, h), "how am i doing",
+                        call=lambda m: {"choices": [{"message": {"content": body}}]})
+    assert [c["title"] for c in p.cards][:1] and [c["kind"] for c in p.cards] == ["bars", "bars", "list"]
+    pots = p.cards[1]
+    assert pots["link"] == "/pots" and {r["label"]: r["amount"] for r in pots["rows"]}["Savings"] == "PKR 20,000"
+    assert p.cards[2]["note"] == "Nobody owes anybody."
+    r = client.post("/assistant/parse", json={"text": "how am i doing"}, headers=h)
+    assert r.status_code in (200, 503)   # no key in tests: the route is still shaped right
+    none = assistant.parse(_db(client), Settings(), _uid(client, h), "hi", call=js("Hi!"))
+    assert none.cards == []

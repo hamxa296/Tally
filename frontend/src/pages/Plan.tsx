@@ -1,3 +1,4 @@
+import { Select } from '../components/Select';
 import { useState } from 'react';
 import { CalendarClock, Check, Gauge, Plus, Repeat as RepeatIcon, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
@@ -104,17 +105,17 @@ function CommitmentSheet({ pots, c, onClose }: { pots: Pot[]; c?: Commitment; on
         <label className="field">Amount (PKR)<input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" /></label>
         <label className="field">Due date<input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         <label className="field">Repeats
-          <select className="input" value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat | '')}>
+          <Select className="input" value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat | '')}>
             <option value="">Just once</option>
             <option value="month">Every month</option>
             <option value="year">Every year</option>
-          </select>
+          </Select>
         </label>
         <label className="field">Paid from
-          <select className="input" value={pot} onChange={(e) => setPot(e.target.value)}>
+          <Select className="input" value={pot} onChange={(e) => setPot(e.target.value)}>
             <option value="">No pot</option>
             {choices.map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
-          </select>
+          </Select>
         </label>
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy || !name.trim()} onClick={save}>{c ? 'Save' : 'Add bill'}</button>
@@ -152,10 +153,10 @@ function SpottedRow({ b }: { b: SpottedBill }) {
 
 export default function Plan() {
   const toast = useToast();
-  const limits = useLoad(api.limits);
-  const bills = useLoad(() => api.commitments());
-  const pots = useLoad(api.pots);
-  const spotted = useLoad(api.spottedBills);
+  const limits = useLoad(api.limits, [], 'limits');
+  const bills = useLoad(() => api.commitments(), [], 'commitments');
+  const pots = useLoad(api.pots, [], 'pots');
+  const spotted = useLoad(api.spottedBills, [], 'spotted');
   const labels = useLabels();
   const [sheet, setSheet] = useState<null | { limit: Pot | null; label?: Label | null } | { bill?: Commitment }>(null);
   const overall = (limits.data ?? []).filter((l) => l.pot_id === null && !l.label_id);
@@ -234,11 +235,11 @@ export default function Plan() {
               {freeLabels.length > 0 && (
                 <label className="row small" style={{ padding: '12px 0', gap: 8 }}>
                   <span className="grow muted">Limit a label</span>
-                  <select className="input" style={{ width: 'auto' }} aria-label="Limit a label" value=""
+                  <Select className="input" style={{ width: 'auto' }} aria-label="Limit a label" value=""
                     onChange={(e) => { const x = freeLabels.find((l) => l.id === +e.target.value); if (x) setSheet({ limit: null, label: x }); }}>
                     <option value="">Choose…</option>
                     {freeLabels.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </select>
+                  </Select>
                 </label>
               )}
             </div>

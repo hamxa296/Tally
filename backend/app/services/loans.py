@@ -373,12 +373,13 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
     return _view(db, loan)
 
 
-def adopt_sorted_loans(db: Session, user_id: int) -> tuple[int, int, int]:
+def adopt_sorted_loans(db: Session, user_id: int, only: set[int] | None = None) -> tuple[int, int, int]:
     """Turn loan transactions sorted before REQ-LON-09 into registered loans, oldest first.
 
     Money out sorted as a loan becomes a loan you gave. Money in sorted as "loan repaid" is added as a
     repayment to that person's oldest open loan it fits; if none fits it is left for the user to
-    re-sort with details. Run only when the user asks. Returns (loans created, repayments, left).
+    re-sort with details. Run only when the user asks. `only` limits it to those transactions (one
+    person's row). Returns (loans created, repayments, left).
     """
     from app.services.suggest import _same_person
     rows = [t for t in db.scalars(select(Transaction).where(
@@ -392,7 +393,7 @@ def adopt_sorted_loans(db: Session, user_id: int) -> tuple[int, int, int]:
     created = repaid = left = 0
     with atomic(db):
         for t in rows:
-            if t.id in linked:
+            if t.id in linked or (only is not None and t.id not in only):
                 continue
             amount = t.amount - (t.fee or 0)
             if t.direction == Direction.debit:

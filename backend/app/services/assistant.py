@@ -18,6 +18,7 @@ import re
 import urllib.error
 import uuid
 import urllib.parse
+from decimal import Decimal
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -80,6 +81,7 @@ class Parsed:
     drafts: list[Draft]
     reply: str | None = None
     model: str | None = None
+    cards: list[dict] = field(default_factory=list)   # stats Tally shows under the reply (see _cards)
 
 
 @dataclass
@@ -90,6 +92,7 @@ class _Ctx:
     pending: list[Transaction]
     unallocated_id: int | None
     labels: list = field(default_factory=list)
+    asked: str = ""                                   # the user's own words, to tell their names from the model's
 
 
 def _context(db: Session, user_id: int) -> _Ctx:
@@ -129,15 +132,32 @@ def _match(name: str | None, options: list[tuple[int, str]]) -> int | None:
     return None
 
 
+def _said(ctx: _Ctx, name: str | None) -> bool:
+    """Did the user name this themselves (rather than the model guessing it)?"""
+    n = _norm(name or "")
+    words = f" {_norm(ctx.asked)} "
+    return bool(n) and (f" {n} " in words or any(len(w) >= 3 and f" {w} " in words for w in n.split()))
+
+
 def _account(ctx: _Ctx, name: str | None) -> int | None:
-    if not name and len(ctx.accounts) == 1:
-        return ctx.accounts[0].id  # one account: no need to ask
     opts = [(a.id, a.name) for a in ctx.accounts] + [(a.id, a.institution or "") for a in ctx.accounts if a.institution]
-    return _match(name, opts)
+    found = _match(name, opts)
+    if found is None and len(ctx.accounts) == 1 and not (name and _said(ctx, name)):
+        return ctx.accounts[0].id  # one account and the user named no other: no need to ask
+    return found
 
 
 def _pot(ctx: _Ctx, name: str | None) -> int | None:
     return _match(name, [(p.id, p.name) for p in ctx.pots])
+
+
+def _unknown(ctx: _Ctx, d: "Draft", what: str, name: str | None, found: int | None) -> None:
+    """The user named an account or pot Tally doesn't have: say so instead of silently dropping it."""
+    if found is not None or not name or not _said(ctx, name):
+        return
+    have = [a.name for a in ctx.accounts] if what == "account" else [p.name for p in ctx.pots]
+    pick = f" You have {', '.join(have[:4])}." if have else f" You have no {what}s yet."
+    d.warnings.append(f"There's no {what} called {name.strip()[:40]} in Tally, so it's left out.{pick}")
 
 
 def _label(ctx: _Ctx, name: str | None) -> int | None:
@@ -153,25 +173,72 @@ def _person(ctx: _Ctx, name: str | None) -> str | None:
 
 
 def _amount(v) -> str | None:
+    """A positive rupee amount, at least PKR 1 once rounded to paisa (0.0001 is not a payment)."""
     try:
-        x = float(v)
+        x = round(float(v), 2)
     except (TypeError, ValueError):
         return None
-    return f"{x:.2f}" if 0 < x < 1e10 else None
+    return f"{x:.2f}" if 1 <= x < 1e10 else None
 
 
 def _date(v) -> str | None:
+    return _dated(v)[0]
+
+
+def _dated(v) -> tuple[str | None, str | None]:
+    """(YYYY-MM-DD or None for today, a warning when the date given can't be used)."""
     if not v:
-        return None
+        return None, None
     try:
         d = datetime.strptime(str(v)[:10], "%Y-%m-%d").date()
     except ValueError:
-        return None
+        return None, "Couldn't read that date, so it's dated today."
     today = datetime.now(PKT).date()
-    return d.isoformat() if datetime(2000, 1, 1).date() <= d <= today else None
+    if d > today:
+        return None, ("Tally records money once it has moved, so this is dated today. "
+                      "For a payment coming up, add it as a bill in Plan instead.")
+    if d < date(2000, 1, 1):
+        return None, f"{d.year} is too far back for Tally, so this is dated today."
+    return d.isoformat(), None
+
+
+def _negative(ctx: _Ctx, d: "Draft") -> None:
+    """The user wrote a minus amount ("-500") and the model turned it positive: point it out."""
+    if not d.amount:
+        return
+    whole = d.amount.removesuffix(".00")
+    if re.search(rf"(?<![\w.])[-−]\s*(?:rs\.?\s*|pkr\s*)?{re.escape(whole)}(?![\d.])", ctx.asked, re.I):
+        d.warnings.append(f"You wrote -{whole}. Amounts are always positive here, so check this is money "
+                          "going out. If it was money back, remove this and record it as income.")
 
 
 def _draft(ctx: _Ctx, name: str, a: dict) -> Draft | str | None:
+    d = _draft_core(ctx, name, a)
+    if not isinstance(d, Draft):
+        return d
+    if name != "sort_pending":
+        _, warn = _dated(a.get("date"))
+        if warn:
+            d.warnings.append(warn)
+        _negative(ctx, d)
+        if a.get("amount") not in (None, "") and d.amount is None:
+            d.warnings.append("That amount is too small to record (the smallest is PKR 1). Enter the real amount.")
+    acct = {"record_spending": "account", "record_income": "account", "record_loan": "account",
+            "record_repayment": "account", "transfer_between_accounts": "from_account"}.get(name)
+    if acct:
+        _unknown(ctx, d, "account", a.get(acct), d.account_id)
+    if name == "transfer_between_accounts":
+        _unknown(ctx, d, "account", a.get("to_account"), d.to_account_id)
+    pot = {"record_spending": "pot", "record_income": "pot", "record_loan": "pot", "record_repayment": "pot",
+           "move_between_pots": "from_pot", "sort_pending": "pot"}.get(name)
+    if pot:
+        _unknown(ctx, d, "pot", a.get(pot), _pot(ctx, a.get(pot)) if a.get(pot) else None)
+    if name == "move_between_pots":
+        _unknown(ctx, d, "pot", a.get("to_pot"), d.to_pot_id)
+    return d
+
+
+def _draft_core(ctx: _Ctx, name: str, a: dict) -> Draft | str | None:
     amt = _amount(a.get("amount"))
     if name == "record_spending":
         d = Draft("spend", amt, account_id=_account(ctx, a.get("account")), pot_id=_pot(ctx, a.get("pot")),
@@ -222,7 +289,9 @@ def _draft(ctx: _Ctx, name: str, a: dict) -> Draft | str | None:
 
 
 def _money(paisa: int) -> str:
-    return f"PKR {paisa / 100:,.0f}" if paisa % 100 == 0 else f"PKR {paisa / 100:,.2f}"
+    """PKR 1,250 / -PKR 5,695 (the minus goes in front, as everywhere else in the app)."""
+    sign, v = ("-", -paisa) if paisa < 0 else ("", paisa)
+    return f"{sign}PKR {v / 100:,.0f}" if v % 100 == 0 else f"{sign}PKR {v / 100:,.2f}"
 
 
 MONTH = re.compile(r"^(\d{4})-(\d{2})$")
@@ -265,8 +334,22 @@ def _since(period: str) -> tuple[datetime, str]:
 
 
 def _free(db: Session, user_id: int, ctx: _Ctx, b) -> int:
+    """Free to spend, worked out exactly like Home's number: money in unprotected pots (and not in a pot
+    yet), less what's been paid out but not sorted into a pot yet."""
     open_pots = {p.id for p in ctx.pots if not p.protected} | ({ctx.unallocated_id} if ctx.unallocated_id else set())
-    return sum(v for k, v in b.pots.items() if k in open_pots)
+    return sum(v for k, v in b.pots.items() if k in open_pots) - ledger.unsorted_spending(db, user_id)
+
+
+def _days_left_in_month(today: date) -> int:
+    """Days left in the month, today included (27 to 30 November is 4 days)."""
+    nxt = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return (nxt - today).days
+
+
+def _per_day(free: int, days: int, until: str) -> str:
+    if free <= 0:
+        return f"nothing a day: you're {_money(-free)} over" if free < 0 else "nothing left to spread"
+    return f"about {_money(free // days)} a day for {days} days{until}"
 
 
 def _afford(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str:
@@ -418,10 +501,12 @@ def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
         user = db.get(User, user_id)
         from app.services import budget
         nxt = budget.next_income(user) if user else None
+        today = datetime.now(PKT).date()
         if nxt:
-            days = max((nxt - datetime.now(PKT).date()).days, 1)
-            return f"{_money(free)} free to spend: about {_money(free // days)} a day for {days} days."
-        return f"{_money(free)} free to spend."
+            days = max((nxt - today).days, 1)
+            return f"{_money(free)} free to spend: {_per_day(free, days, '')}."
+        days = _days_left_in_month(today)
+        return f"{_money(free)} free to spend: {_per_day(free, days, ' to the end of the month')} (no payday set)."
     if q == "pot":
         pid = _pot(ctx, a.get("pot"))
         if pid is not None:
@@ -445,6 +530,12 @@ def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
         line = f"You spent {_money(spent)}{what}{where} {when}."
         if lid is None and pid is None and came:
             line += f" {_money(came)} came in."
+        if lid is not None:   # "PKR 0 on Food" while most spending has no label yet is misleading on its own
+            nolabel = sum(t.amount for t in reports._rows(db, user_id, start, end)
+                          if reports._is_spend(t) and t.label_id is None and (pid is None or t.pot_id == pid))
+            if nolabel:
+                line += (f" But {_money(nolabel)} of spending {when} has no label yet, so some of it may be this too. "
+                         "Label or sort those payments to be sure.")
         return line
     if q == "breakdown":
         return _breakdown(db, user_id, a.get("period"))
@@ -517,7 +608,13 @@ You can do two things:
    usually go) briefly.
 
 Answer with ONE JSON object and nothing else:
-{"reply": "<your message to the user>", "actions": [ ... ]}
+{"reply": "<your message to the user>", "actions": [ ... ], "show": [ ... ]}
+
+"show" (optional) puts live cards under your reply, drawn by the app from the real records:
+"free" (free to spend and per day), "month" (this month's spending by label vs last month), "pots",
+"accounts", "loans" (who owes whom). Add the one or two that fit when the user asks about stats,
+balances, how they're doing, or loans; leave it out for recording money and small talk. With a card,
+keep "reply" to the takeaway rather than repeating every number on the card.
 
 Action types (use the user's own names for accounts, pots, labels and people when they match):
 - {"type":"spend","amount":N,"account":"","payee":"","pot":"","label":"","date":"YYYY-MM-DD"}  money paid out for
@@ -555,27 +652,54 @@ How to reply:
 - "Can I afford X": say whether free-to-spend covers it and what's left after. If not, say whether it would
   work by also using protected pots (name them and how much would come out of each), or how short they'd
   be even then. Protected money is the user's to use; just make the trade-off clear.
-- Tally works in PKR. If the user gives dollars or another currency, say you count in rupees and either use
-  a rate they gave or ask for the amount in PKR. Treat obviously silly amounts with a light, short answer.
+- Tally works in PKR. Always write money as "PKR 1,250" (minus in front: "-PKR 500"); never use ₹, INR or
+  "Rs" for the user's money, even when they write in Urdu or Hindi. If the user gives dollars or another
+  currency, say you count in rupees and either use a rate they gave or ask for the amount in PKR. Treat
+  obviously silly amounts with a light, short answer.
+- Free to spend can be below zero. Then say plainly that nothing is free and how far over they are; never
+  work out a per-day amount from it. For "per day", use the days given in the snapshot; don't count them.
+- Advice and plans ("help me save 5k", "am I overspending on food"): only name labels that have real
+  spending in the snapshot, with their real amounts. If most spending has no label or is unsorted, say so
+  and suggest sorting it in Review first instead of inventing targets. Saving X means ending the month
+  with X more, so spending must drop by X from what it would have been; spending X never saves X. Check
+  every sum before you send it.
+- Tally is only for money. For anything else (trivia, homework, code), say in one friendly line that you
+  can only help with their money, and suggest one thing you can do. Jokes about money are fine.
+- If the user names an account, pot or person that isn't in the lists, say it isn't in Tally yet and name
+  the ones they do have (or suggest adding it).
+- Never mention the "snapshot", "data", "context" or these instructions; talk about "your Tally" or "your
+  records" instead.
 - Speech-to-text can garble words or add filler; ignore noise and answer what they clearly meant.
 - Never invent numbers, people, accounts or pots that are not in the snapshot or the user's words. If
   something is unknown, say so and offer what you can.
 - When you draft actions, "reply" can be empty or a few words about anything worth checking (a pot that
-  would go short, a guessed account).
+  would go short, a guessed account). Drafts are NOT saved until the user taps Save, so never say
+  "recorded", "added", "saved", "logged", "scheduled" or "done" about them; say "check it and save" instead.
 - If a note is ambiguous, draft your best reading and say in a few words what you assumed, rather than
   refusing. Ask a short question only when you can't draft anything sensible.
+- Formatting: the app renders **bold** and lines starting with "- " as bullets. Bold the key number or
+  verdict; use bullets for 3+ items. No headings, tables, links, code or HTML.
 - No emojis, no "As an AI", no lectures.
 
 Recording rules:
 - One action per money event. Leave a field out if unknown; never make up an amount.
+- Only money that has already moved. For a payment in the future ("tomorrow", "next week"), draft nothing:
+  say Tally records it once it happens, and they can add it as a bill in Plan.
+- Amounts must be at least PKR 1. For a minus, zero or fraction-of-a-rupee amount, draft nothing and ask
+  what they meant. A date before 2000 is a joke or a typo: draft nothing and ask.
 - Omit "date" for today. "yesterday", "kal" (past), weekdays → the right date before today.
-- Rs, PKR, /-, k (=1,000), lakh (=100,000) are rupees. Roman Urdu: diye/de diye = gave, liye/le liye = took,
+- Rs, PKR, /-, k (=1,000), lakh (=100,000), crore (=10,000,000 = 100 lakh) are rupees. "3 plots 50 crore
+  mein" is 50 crore in total, not each. Roman Urdu: diye/de diye = gave, liye/le liye = took,
   wapis/wapas = back, udhaar = loan, kharcha = spending, bheje = sent.
 - "gave X 500" with no hint of a gift or payment for something → a loan, lent.
 - Shared bills: the user's share is a spend; each friend's share they will pay back is a loan, lent. The
   friends' shares left the user's account too, so give every one of those loans the SAME "account" and
   "pot" as the spend. A share that was the user's treat (nobody pays it back) is part of the user's spend.
   The parts must add up to the whole bill.
+- A pot can be "kept in" one account. If the user pays from one account but takes it from a pot kept in
+  another (e.g. NayaPay, from Mess kept in Meezan), still draft it as said, and add a few words to
+  "reply" that the cash should follow: move that amount from the pot's account to the paying one.
+  Tally adds that move to their to-dos.
 - If the user corrects or adds to what was drafted earlier in the chat, return the COMPLETE updated list.
 
 Examples:
@@ -615,14 +739,24 @@ def _snapshot(db: Session, user_id: int, ctx: _Ctx) -> str:
     free = _free(db, user_id, ctx, b)
     user = db.get(User, user_id)
     nxt = budget.next_income(user) if user else None
+    unsorted = ledger.unsorted_spending(db, user_id)
+    left = _days_left_in_month(today)
+    head = (f"Free to spend (the same number Home shows: unprotected pots + not in a pot yet, minus "
+            f"{_pkr(unsorted)} paid out but not sorted yet): {_pkr(free)}" if unsorted else
+            f"Free to spend (the same number Home shows: unprotected pots + not in a pot yet): {_pkr(free)}")
+    if free < 0:
+        head += f". This is BELOW ZERO: the user has spent {_pkr(-free)} more than their free money; nothing is free to spend"
     if nxt:
         days = max((nxt - today).days, 1)
-        lines.append(f"Free to spend (unprotected pots + not in a pot yet): {_pkr(free)}; next income {nxt.isoformat()} "
-                     f"({days} days away), so about {_pkr(free // days)} a day.")
+        lines.append(f"{head}; next income {nxt.isoformat()} ({days} days away)"
+                     + (f", so about {_pkr(free // days)} a day." if free > 0 else "."))
     else:
-        lines.append(f"Free to spend (unprotected pots + not in a pot yet): {_pkr(free)}; next income date not set.")
+        lines.append(f"{head}; next income date not set. Days left in this month, today included: {left}"
+                     + (f", so about {_pkr(free // left)} a day to month end." if free > 0 else "."))
     if ctx.pots:
+        homes = {a.id: a.name for a in ctx.accounts}
         lines.append("Pots: " + "; ".join(f"{p.name} {_pkr(b.pots.get(p.id, 0))}{' (protected)' if p.protected else ''}"
+                                          f"{f' (kept in {homes[p.account_id]})' if p.account_id in homes else ''}"
                                           for p in ctx.pots) + ".")
     if ctx.unallocated_id and b.pots.get(ctx.unallocated_id):
         lines.append(f"Not in any pot yet: {_pkr(b.pots.get(ctx.unallocated_id, 0))}.")
@@ -708,7 +842,8 @@ real numbers, 1 to 4 short sentences (a short list is fine for lists of payments
 observation only if it helps. Answer in English unless the user's latest message is written mostly in
 Roman Urdu. Transfers between their own accounts, pot moves and loans are not spending: list them apart
 and never add them into spending totals. Use only these facts and the
-snapshot; never invent numbers. Plain text, no JSON, no emojis."""
+snapshot; never invent numbers. No JSON, no emojis. You may bold the key number with **...** and use
+lines starting with "- " for 3+ items; nothing else (no headings, tables or HTML)."""
 
 
 _conn: "http.client.HTTPSConnection | None" = None  # reused while the server stays warm: skips a TLS handshake
@@ -773,7 +908,13 @@ def _complete(settings: Settings, messages: list[dict], json_mode: bool = True) 
             return resp, model
         except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError, KeyError) as exc:  # 429/5xx/timeouts: try backup
             last = exc
-            log.warning("assistant: %s failed: %s", model, type(exc).__name__)
+            detail = ""
+            if isinstance(exc, urllib.error.HTTPError):
+                try:
+                    detail = f" {exc.code} {json.loads(exc.read() or b'{}').get('error', {}).get('message', '')[:200]}"
+                except (ValueError, OSError, AttributeError):
+                    detail = f" {exc.code}"
+            log.warning("assistant: %s failed: %s%s", model, type(exc).__name__, detail)
     raise AssistantUnavailable("Ask Tally is busy right now. Try again in a minute, or use the forms.") from last
 
 
@@ -856,11 +997,67 @@ def _actions(msg: dict) -> tuple[list[tuple[str, dict]], str]:
     return out, reply.strip() if isinstance(reply, str) else ""
 
 
+_URDU = set("""hai hain hua hui huay huye kitna kitni kitne mein mai pe ko se ka ke kya kyun kyon nahi nahin diye diya
+liye liya kharcha kharchay kharch mahine mahina bhai yaar banado banao banadein kardo karo kar tha thi mera meri mere
+mujhe hum tum aap ap wapis wapas udhaar udhar bheje bheja abhi aaj paise paisay rupay rupaye wala wali gaya gayi raha
+rahi chahiye hoga sab kuch iss uss maine mainay khareede khareeda khareedi liyay diyay hogaya hogya bata batao kaise
+kese kahan kidhar konsa kaun lekin agar toh to bohat bahut zyada kam""".split())
+
+
+def _roman_urdu(text: str) -> bool:
+    """Is the user's message mostly Roman Urdu? (English with a name or "kal" in it is still English.)"""
+    words = re.findall(r"[a-z]+", text.lower())
+    hits = sum(w in _URDU for w in words)
+    return hits >= 2 and hits >= 0.3 * len(words)
+
+
+def _language(text: str) -> str:
+    return ("Language for this answer: Roman Urdu, because the user's latest message is in Roman Urdu. Keep money as PKR."
+            if _roman_urdu(text) else "Language for this answer: English.")
+
+
+_DRAFT_CLAIMS = re.compile(r"\b(recorded|added (?:to|it)|saved|logged|scheduled|is done|noted down)\b", re.I)
+
+
+def _clean(reply: str | None, drafting: bool) -> str | None:
+    """Last checks on what the model wrote: rupees as PKR, no talk of a "snapshot", and no claim that a
+    draft is already recorded (nothing is until the user taps Save; the app then says so itself)."""
+    if not reply:
+        return reply
+    reply = re.sub(r"(?:₹|\bINR\b)\s?", "PKR ", reply)
+    reply = re.sub(r"\bPKR\s+-\s?(?=\d)", "-PKR ", reply)
+    reply = re.sub(r"\b(?:in )?(?:your |the )?(?:current )?snapshot\b", "in your Tally", reply, flags=re.I)
+    if drafting and _DRAFT_CLAIMS.search(reply):
+        return None
+    return reply
+
+
+def _repayments_without_loans(db: Session, user_id: int, drafts: list[Draft]) -> None:
+    """A repayment with nobody owing that way can't be saved: say so on the draft before Save fails."""
+    reps = [d for d in drafts if d.kind == "repayment" and d.person and d.direction]
+    if not reps:
+        return
+    try:
+        views = [v for v in loans.list_registered(db, user_id) if v.outstanding > 0]
+    except Exception:  # noqa: BLE001 - a warning is never worth failing the answer
+        return
+    for d in reps:
+        want = LoanDirection.lent if d.direction == "they_paid_me" else LoanDirection.borrowed
+        owed = sum(v.outstanding for v in views if v.loan.direction == want and _norm(v.loan.person) == _norm(d.person))
+        if not owed:
+            who = f"{d.person} doesn't owe you anything" if want == LoanDirection.lent else f"You don't owe {d.person} anything"
+            d.warnings.append(f"{who} in Tally, so this can't be saved as a repayment. "
+                              "Add the loan first, or record it as income or spending.")
+        elif d.amount and to_paisa(d.amount) > owed:
+            d.warnings.append(f"That's more than the {_money(owed)} still open with {d.person}.")
+
+
 def _history(history: list[dict] | None) -> list[dict]:
-    """Earlier turns of this chat (the client keeps them; nothing is stored on the server)."""
+    """Earlier turns of this chat (the client keeps them; nothing is stored on the server). The last six
+    turns, each cut short, keep the request small so it stays under the provider's per-minute limit."""
     out = []
-    for h in (history or [])[-8:]:
-        role, content = h.get("role"), str(h.get("content") or "").strip()[:1000]
+    for h in (history or [])[-6:]:
+        role, content = h.get("role"), str(h.get("content") or "").strip()[:600]
         if role in ("user", "assistant") and content:
             out.append({"role": role, "content": content})
     return out
@@ -875,7 +1072,9 @@ def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
     snap = _snapshot(db, user_id, ctx)
     system = _prompt(ctx, snap)
     asked = text.strip()[:500]
-    messages = [{"role": "system", "content": system}, *_history(history), {"role": "user", "content": asked}]
+    ctx.asked = asked
+    messages = [{"role": "system", "content": system + "\n" + _language(asked)}, *_history(history),
+                {"role": "user", "content": asked}]
     resp, model = (call(messages), "test") if call else _complete(settings, messages)
     msg = (resp.get("choices") or [{}])[0].get("message") or {}
     acts, said = _actions(msg)
@@ -893,17 +1092,142 @@ def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
         d = _draft(ctx, name, args)
         if isinstance(d, Draft):
             drafts.append(d)
+    _shared_bill(drafts, asked)
+    _cash_follows(ctx, drafts)
+    _repayments_without_loans(db, user_id, drafts)
+    show = _show(msg)
     said = said if said and not said.startswith("{") else ""
     answers = list(dict.fromkeys(answers))   # the same question asked twice is answered once
     if answers:
         reply = _compose(settings, snap, history, asked, answers, call) or " ".join(answers)
     elif said:
-        reply = said[:1200]
+        reply = _clean(said[:1200], bool(drafts))
     elif drafts:
         reply = None
     else:
         reply = "I didn't catch anything to record or answer there. Try “chai 120 from NayaPay” or ask “how am I doing this month?”."
-    return Parsed(drafts, reply, model)
+    return Parsed(drafts, reply, model, _cards(db, user_id, ctx, show) if show else [])
+
+
+def _show(msg: dict) -> list[str]:
+    """The card names the model asked for, in order, known ones only."""
+    body = (msg.get("content") or "").strip()
+    if body.startswith("```"):
+        body = body.strip("`").removeprefix("json").strip()
+    try:
+        data = json.loads(body) if body.startswith("{") else {}
+    except ValueError:
+        return []
+    raw = data.get("show") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return []
+    return list(dict.fromkeys(x for x in raw if isinstance(x, str) and x in CARDS))[:3]
+
+
+def _cash_follows(ctx: _Ctx, drafts: list[Draft]) -> None:
+    """Paying from one account out of a pot kept in another: the cash has to follow (REQ-LED-15). Say so on
+    the draft; confirming adds the move to the user's to-dos, the same reminder Review makes."""
+    homes = {a.id: a.name for a in ctx.accounts}
+    pots = {p.id: p for p in ctx.pots}
+    for d in drafts:
+        pot = pots.get(d.pot_id) if d.pot_id is not None else None
+        if pot is None or pot.account_id not in homes or d.account_id is None or d.account_id == pot.account_id:
+            continue
+        if d.kind in ("spend", "income") or (d.kind == "loan" and d.direction in ("lent", "borrowed")):
+            out = d.kind == "spend" or (d.kind == "loan" and d.direction == "lent")
+            amt = _money(to_paisa(d.amount)) if d.amount else "the amount"
+            src, dst = (pot.account_id, d.account_id) if out else (d.account_id, pot.account_id)
+            todo = " Tally will add it to your to-dos." if d.kind in ("spend", "income") else ""
+            d.warnings.append(f"{pot.name} is kept in {homes[pot.account_id]}, so move {amt} from {homes[src]} to "
+                              f"{homes[dst]} to match.{todo}")
+
+
+CARDS = ("free", "month", "pots", "accounts", "loans")
+
+
+def _cards(db: Session, user_id: int, ctx: _Ctx, names: list[str]) -> list[dict]:
+    """Small stat cards from the real records (never from the model's numbers): PKR strings for display
+    and a number for bar lengths."""
+    from collections import defaultdict
+    from app.models import User
+    from app.services import budget, reports
+    b = ledger.balances(db, user_id)
+    today = datetime.now(PKT).date()
+    rup = lambda paisa: round(paisa / 100, 2)   # noqa: E731
+    out: list[dict] = []
+    for name in names:
+        try:
+            if name == "free":
+                free = _free(db, user_id, ctx, b)
+                user = db.get(User, user_id)
+                nxt = budget.next_income(user) if user else None
+                if nxt:
+                    note = _per_day(free, max((nxt - today).days, 1), "")
+                else:
+                    note = _per_day(free, _days_left_in_month(today), " to month end")
+                out.append({"kind": "stat", "title": "Free to spend", "value": _money(free), "note": note, "link": "/afford"})
+            elif name == "month":
+                m0, _ = reports.bounds("month", today)
+                rows = reports._rows(db, user_id, m0, today + timedelta(days=1))
+                label_names = {x.id: x.name for x in ctx.labels}
+                by: dict[int | None, int] = defaultdict(int)
+                for t in rows:
+                    if reports._is_spend(t):
+                        by[t.label_id] += t.amount
+                lm0, _ = reports.bounds("month", m0 - timedelta(days=1))
+                same_day = min(today.day, (m0 - lm0).days)
+                lm_part, _ = reports.totals(db, user_id, lm0, lm0 + timedelta(days=same_day))
+                items = sorted(by.items(), key=lambda kv: -kv[1])
+                top = [{"label": label_names.get(k, "No label"), "amount": _money(v), "value": rup(v)} for k, v in items[:6]]
+                if len(items) > 6:
+                    rest = sum(v for _, v in items[6:])
+                    top.append({"label": "Everything else", "amount": _money(rest), "value": rup(rest)})
+                out.append({"kind": "bars", "title": f"Spent in {m0.strftime('%B')}", "value": _money(sum(by.values())),
+                            "note": f"{_money(lm_part)} by this day last month", "rows": top, "link": "/summaries"})
+            elif name == "pots":
+                rows = [{"label": p.name, "amount": _money(b.pots.get(p.id, 0)), "value": rup(max(b.pots.get(p.id, 0), 0)),
+                         "tag": "protected" if p.protected else None}
+                        for p in sorted(ctx.pots, key=lambda p: -b.pots.get(p.id, 0))[:8]]
+                out.append({"kind": "bars", "title": "Pots", "rows": rows, "link": "/pots"})
+            elif name == "accounts":
+                rows = [{"label": a.name, "amount": _money(b.accounts.get(a.id, 0)), "value": rup(max(b.accounts.get(a.id, 0), 0))}
+                        for a in ctx.accounts]
+                out.append({"kind": "list", "title": "Accounts", "rows": rows, "link": "/accounts",
+                            "value": _money(sum(b.accounts.get(a.id, 0) for a in ctx.accounts))})
+            elif name == "loans":
+                per: dict[str, int] = {}
+                for v in loans.list_registered(db, user_id):
+                    if v.outstanding > 0:
+                        per[v.loan.person] = per.get(v.loan.person, 0) + (v.outstanding if v.loan.direction == LoanDirection.lent else -v.outstanding)
+                rows = [{"label": f"{n} owes you" if x > 0 else f"You owe {n}", "amount": _money(abs(x)), "value": rup(abs(x)),
+                         "tag": "in" if x > 0 else "out"} for n, x in sorted(per.items(), key=lambda kv: -abs(kv[1])) if x]
+                out.append({"kind": "list", "title": "Open loans", "rows": rows[:8], "link": "/loans",
+                            "note": None if rows else "Nobody owes anybody."})
+        except Exception:  # noqa: BLE001 - a card is never worth failing the answer
+            log.exception("assistant: card %s failed", name)
+    return out
+
+
+def _shared_bill(drafts: list[Draft], asked: str) -> None:
+    """A bill paid for friends: the model sometimes records the WHOLE bill as spending and the friends' shares as
+    loans on top, charging the account twice. When the spend equals a number the user said and the loans fit
+    inside it, the spend becomes the bill minus the loans. Loans from the same bill also take its account/pot."""
+    spends = [d for d in drafts if d.kind == "spend" and d.amount]
+    lent = [d for d in drafts if d.kind == "loan" and d.direction == "lent" and d.amount]
+    if len(spends) != 1 or not lent:
+        return
+    s = spends[0]
+    for d in lent:
+        if d.account_id in (None, s.account_id):
+            d.account_id = d.account_id or s.account_id
+            if d.pot_id is None and s.pot_id is not None:
+                d.pot_id = s.pot_id
+            d.missing = [m for m in d.missing if getattr(d, m, None) in (None, "")]
+    same = [d for d in lent if d.account_id == s.account_id]
+    said = {Decimal(x.replace(",", "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", asked)}
+    bill, shares = Decimal(s.amount), sum(Decimal(d.amount) for d in same)
+    if same and bill in said and (bill + shares) not in said and 0 < shares < bill:
+        s.amount = f"{bill - shares:.2f}"
 
 
 def _compose(settings: Settings, snapshot: str, history: list[dict] | None, asked: str, facts: list[str],
@@ -912,7 +1236,8 @@ def _compose(settings: Settings, snapshot: str, history: list[dict] | None, aske
     messages = [{"role": "system", "content": _COMPOSE + "\n\nSnapshot:\n" + snapshot},
                 *_history(history),
                 {"role": "user", "content": asked},
-                {"role": "system", "content": "Facts Tally looked up for this question:\n" + "\n".join(facts)}]
+                {"role": "system", "content": "Facts Tally looked up for this question:\n" + "\n".join(facts)
+                 + "\n" + _language(asked)}]
     try:
         resp = call(messages) if call else _complete(settings, messages, json_mode=False)[0]
     except AssistantUnavailable:
@@ -922,7 +1247,7 @@ def _compose(settings: Settings, snapshot: str, history: list[dict] | None, aske
     text = (((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
     if not text or text.startswith("{"):
         return None
-    return text[:1200]
+    return _clean(text[:1200], False)
 
 
 # ------------------------------------------------------------------ confirming drafts

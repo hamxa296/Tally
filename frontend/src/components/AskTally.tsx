@@ -1,16 +1,60 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Check, Mic, Square, X } from 'lucide-react';
+import { Select } from './Select';
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowRightLeft, ArrowUp, Check, Mic, RotateCw, Square, X } from 'lucide-react';
 import { api } from '../api/client';
-import type { Account, ChatTurn, Draft, Label, Pot } from '../api/types';
+import type { Account, AskCard, ChatTurn, Draft, Label, Pot } from '../api/types';
+import { AskCards, RichText } from './AskRich';
 import { LabelPicker, useLabels } from './Labels';
 import { refresh } from '../lib/data';
 import { pkr } from '../lib/money';
 import { InfoTip, Sheet, useToast } from './ui';
 
-const SUGGESTIONS = ['chai 120 from NayaPay, Mess', 'How did I spend my money last month?', 'Show my last 10 transactions', 'Who owes me money?'];
 const MAX_SECONDS = 30;
+const MAX_CHARS = 500;
+
+/** Starter ideas that use the user's own account and pot names, so the first try just works. */
+function suggestions(accounts: Account[], pots: Pot[]): string[] {
+  const acct = accounts.find((a) => !a.archived)?.name;
+  const pot = pots.find((p) => p.kind === 'user' && !p.archived)?.name;
+  const record = acct ? `chai 120 from ${acct}${pot ? `, ${pot}` : ''}` : 'chai 120';
+  return [record, 'How did I spend my money last month?', 'Show my last 10 transactions', 'Who owes me money?'];
+}
 
 /** Record a short voice note with the browser's MediaRecorder (webm/opus on Android and desktop, mp4 on iPhone). */
+/* One microphone stream shared by every voice button. iPhone (WebKit) asks for the mic again whenever a
+ * new stream is opened after the last one was stopped, so instead of closing it after each note we keep it
+ * (tracks paused) for a few minutes and reuse it. It is released when idle or when the app goes to the
+ * background, so the mic isn't held open for long. */
+const MIC_IDLE_MS = 5 * 60_000;
+let micStream: MediaStream | null = null;
+let micIdle: number | undefined;
+
+function releaseMic() {
+  window.clearTimeout(micIdle);
+  micStream?.getTracks().forEach((t) => t.stop());
+  micStream = null;
+}
+
+async function takeMic(): Promise<MediaStream> {
+  window.clearTimeout(micIdle);
+  if (micStream && micStream.getAudioTracks().some((t) => t.readyState === 'live')) {
+    micStream.getAudioTracks().forEach((t) => { t.enabled = true; });
+    return micStream;
+  }
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  return micStream;
+}
+
+function parkMic() {
+  micStream?.getAudioTracks().forEach((t) => { t.enabled = false; });
+  window.clearTimeout(micIdle);
+  micIdle = window.setTimeout(releaseMic, MIC_IDLE_MS);
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseMic(); });
+}
+
 export function useRecorder(onDone: (b: Blob) => void) {
   const rec = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -27,7 +71,7 @@ export function useRecorder(onDone: (b: Blob) => void) {
     setError(null);
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      stream = await takeMic();
     } catch {
       setError('Tally needs your microphone for voice notes. Allow it in your browser settings.');
       return;
@@ -37,7 +81,7 @@ export function useRecorder(onDone: (b: Blob) => void) {
     const chunks: BlobPart[] = [];
     r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     r.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
+      parkMic();
       setSecs(null);
       const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm').split(';')[0] });
       if (blob.size > 0) onDone(blob);
@@ -97,18 +141,18 @@ function DraftFields({ d, accounts, pots, set, only }: {
   const lbl = (k: string, fallback: string) => (only ? FIELD_LABEL[k] ?? fallback : fallback);
   const acct = (k: 'account_id' | 'to_account_id', label: string) => show(k) && (
     <label className="field" key={k}>{lbl(k, label)}
-      <select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
+      <Select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
         <option value="">Choose…</option>
         {accounts.filter((a) => !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select>
+      </Select>
     </label>
   );
   const pot = (k: 'pot_id' | 'to_pot_id', label: string, optional = false) => show(k) && (
     <label className="field" key={k}>{lbl(k, label)}
-      <select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
+      <Select className="input" value={d[k] ?? ''} onChange={(e) => set(k, e.target.value ? Number(e.target.value) : null)}>
         <option value="">{optional ? 'Not in a pot' : 'Choose…'}</option>
         {userPots.map((p) => <option key={p.id} value={p.id}>{p.name} · {pkr(p.balance)}</option>)}
-      </select>
+      </Select>
     </label>
   );
   return (
@@ -125,12 +169,12 @@ function DraftFields({ d, accounts, pots, set, only }: {
       )}
       {(d.kind === 'loan' || d.kind === 'repayment') && show('direction') && (
         <label className="field">{lbl('direction', 'Which way')}
-          <select className="input" value={d.direction ?? ''} onChange={(e) => set('direction', e.target.value)}>
+          <Select className="input" value={d.direction ?? ''} onChange={(e) => set('direction', e.target.value)}>
             <option value="">Choose…</option>
             {d.kind === 'loan'
               ? <><option value="lent">I lent it (they owe me)</option><option value="borrowed">I borrowed it (I owe them)</option></>
               : <><option value="they_paid_me">They paid me back</option><option value="i_paid_them">I paid them back</option></>}
-          </select>
+          </Select>
         </label>
       )}
       {(d.kind === 'spend' || d.kind === 'income') && !only && (
@@ -171,6 +215,7 @@ function DraftRow({ d, accounts, pots, labels, onChange, onRemove }: {
         <button type="button" className="link-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? 'Done' : 'Edit'}</button>
         <button type="button" className="icon-btn sm" onClick={onRemove} aria-label="Remove this change"><X size={15} /></button>
       </div>
+      {d.warnings?.map((w) => <div key={w} className="draft-warn tiny"><ArrowRightLeft size={13} aria-hidden /> {w}</div>)}
       {open
         ? <DraftFields d={d} accounts={accounts} pots={pots} set={set} />
         : needs && <DraftFields d={d} accounts={accounts} pots={pots} set={set} only={d.missing} />}
@@ -178,7 +223,8 @@ function DraftRow({ d, accounts, pots, labels, onChange, onRemove }: {
   );
 }
 
-type Msg = { role: 'user' | 'tally'; text: string; tone?: 'error' | 'done' };
+type Msg = { id: number; role: 'user' | 'tally'; text: string; tone?: 'error' | 'done'; cards?: AskCard[]; retry?: string };
+let msgSeq = 0;
 
 /** Ask Tally (REQ-AI-01..10): a short chat. Say what happened or ask about your money; check the drafts, save. */
 export function AskTallySheet({ accounts, pots, onClose, voice = false }: { accounts: Account[]; pots: Pot[]; onClose: () => void; voice?: boolean }) {
@@ -188,6 +234,8 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [history, setHistory] = useState<ChatTurn[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
+  // The drafts sit under the reply that made them, not pinned under every later message.
+  const [draftAt, setDraftAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const op = useRef(opId());
   const end = useRef<HTMLDivElement>(null);
@@ -196,28 +244,27 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
   useEffect(() => { void api.assistantStatus().catch(() => undefined); }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, drafts, busy]);
 
-  const say = (m: Msg) => setMsgs((ms) => [...ms, m]);
+  const say = (m: Omit<Msg, 'id'>) => { const id = ++msgSeq; setMsgs((ms) => [...ms, { ...m, id }]); return id; };
 
-  function took(asked: string, r: { drafts: Draft[]; reply: string | null }) {
-    if (r.drafts.length) { setDrafts(r.drafts); op.current = opId(); }
+  function took(asked: string, r: { drafts: Draft[]; reply: string | null; cards?: AskCard[] }) {
     const reply = r.reply ?? (r.drafts.length === 1 ? 'Here it is. Check it and save.' : r.drafts.length ? `${r.drafts.length} changes. Check them and save.` : '');
-    if (reply) say({ role: 'tally', text: reply });
+    const id = reply || r.cards?.length ? say({ role: 'tally', text: reply, cards: r.cards?.length ? r.cards : undefined }) : msgSeq;
+    if (r.drafts.length) { setDrafts(r.drafts); setDraftAt(id); op.current = opId(); }
     // What the model sees next time: what it was asked and what it proposed, in words.
     const drafted = r.drafts.map((d) => { const x = describe(d, accounts, pots, labels.data); return `${x.title}${x.detail ? ` (${x.detail})` : ''}`; });
     setHistory((h) => [...h, { role: 'user' as const, content: asked },
       { role: 'assistant' as const, content: [r.reply, drafted.length ? `Drafted: ${drafted.join('; ')}` : ''].filter(Boolean).join(' ') || '(nothing)' }].slice(-8));
   }
 
-  async function send(raw: string) {
-    const q = raw.trim();
+  async function send(raw: string, again = false) {
+    const q = raw.trim().slice(0, MAX_CHARS);
     if (q.length < 2 || busy) return;
-    setText('');
-    say({ role: 'user', text: q });
+    if (!again) { setText(''); say({ role: 'user', text: q }); }
     setBusy(true);
     try {
       took(q, await api.askTally(q, history));
     } catch (err) {
-      say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error' });
+      say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error', retry: q });
     } finally {
       setBusy(false);
       input.current?.focus();
@@ -269,6 +316,25 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
   }
 
   const blocked = drafts.some((d) => d.missing.length > 0);
+  const near = text.length >= MAX_CHARS - 100;
+  const draftBlock = drafts.length > 0 && (
+    <div className="drafts" aria-label="Changes to check">
+      <ul>
+        {drafts.map((d, i) => (
+          <DraftRow key={`${op.current}-${i}`} d={d} accounts={accounts} pots={pots} labels={labels.data ?? []}
+            onChange={(nd) => setDrafts((ds) => ds.map((x, j) => (j === i ? nd : x)))}
+            onRemove={() => setDrafts((ds) => ds.filter((_, j) => j !== i))} />
+        ))}
+      </ul>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn sm" type="button" disabled={busy} onClick={() => setDrafts([])}>Discard</button>
+        <button className="btn primary sm grow" type="button" disabled={busy || blocked} onClick={() => void save()}>
+          {blocked ? 'Answer the questions above' : drafts.length === 1 ? 'Save' : `Save ${drafts.length}`}
+        </button>
+      </div>
+    </div>
+  );
+  const placed = draftAt !== null && msgs.some((m) => m.id === draftAt);
   const empty = msgs.length === 0 && !busy && !mic.recording;
   return (
     <Sheet title="Ask Tally" onClose={onClose}>
@@ -278,33 +344,29 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
             <div className="chat-empty">
               <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what you spent, or ask about your money.<InfoTip>What you type or say, and the names of your accounts, pots and people, go to Groq’s AI. Balances and emails never do, and voice notes aren’t kept. Nothing is saved until you tap Save.</InfoTip></p>
               <ul className="suggest">
-                {SUGGESTIONS.map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
+                {suggestions(accounts, pots).map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
               </ul>
             </div>
           )}
           {msgs.map((m, i) => (
-            <div key={i} className={`bubble ${m.role}${m.tone ? ` ${m.tone}` : ''}`} role={m.tone === 'error' ? 'alert' : undefined}>
-              {m.tone === 'done' && <Check size={14} />}{m.text}
-            </div>
+            <Fragment key={m.id}>
+              {m.text && (
+                <div className={`bubble ${m.role}${m.tone ? ` ${m.tone}` : ''}${m.role === 'tally' && !m.tone ? ' rich-bubble' : ''}`} role={m.tone === 'error' ? 'alert' : undefined}>
+                  {m.tone === 'done' && <Check size={14} />}{m.role === 'tally' && !m.tone ? <RichText text={m.text} /> : m.text}
+                  {m.retry && i === msgs.length - 1 && (
+                    <button type="button" className="link-btn bubble-retry" disabled={busy}
+                      onClick={() => { const q = m.retry!; setMsgs((ms) => ms.filter((x) => x.id !== m.id)); void send(q, true); }}>
+                      <RotateCw size={13} aria-hidden /> Try again
+                    </button>
+                  )}
+                </div>
+              )}
+              {m.cards && <AskCards cards={m.cards} onOpen={onClose} />}
+              {m.id === draftAt && draftBlock}
+            </Fragment>
           ))}
+          {!placed && draftBlock}
           {busy && <div className="bubble tally typing" role="status" aria-label="Thinking"><i /><i /><i /></div>}
-          {drafts.length > 0 && (
-            <div className="drafts" aria-label="Changes to check">
-              <ul>
-                {drafts.map((d, i) => (
-                  <DraftRow key={`${op.current}-${i}`} d={d} accounts={accounts} pots={pots} labels={labels.data ?? []}
-                    onChange={(nd) => setDrafts((ds) => ds.map((x, j) => (j === i ? nd : x)))}
-                    onRemove={() => setDrafts((ds) => ds.filter((_, j) => j !== i))} />
-                ))}
-              </ul>
-              <div className="row" style={{ gap: 8 }}>
-                <button className="btn sm" type="button" disabled={busy} onClick={() => setDrafts([])}>Discard</button>
-                <button className="btn primary sm grow" type="button" disabled={busy || blocked} onClick={() => void save()}>
-                  {blocked ? 'Answer the questions above' : drafts.length === 1 ? 'Save' : `Save ${drafts.length}`}
-                </button>
-              </div>
-            </div>
-          )}
           {mic.error && <div className="bubble tally error" role="alert">{mic.error}</div>}
           <div ref={end} />
         </div>
@@ -313,10 +375,18 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
           {mic.recording ? (
             <div className="grow listening" role="status"><span className="rec-dot" />Listening… {mic.secs}s</div>
           ) : (
-            <textarea ref={input} className="grow" rows={1} autoFocus={!voice} maxLength={500} value={text}
-              placeholder={drafts.length ? 'Change something, or ask…' : 'Message Tally'}
-              aria-label="Tell Tally what happened" onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
+            <div className="grow composer-field">
+              <textarea ref={input} rows={1} autoFocus={!voice} maxLength={MAX_CHARS} value={text}
+                placeholder={drafts.length ? 'Change something, or ask…' : 'Message Tally'}
+                aria-label="Tell Tally what happened" aria-describedby={near ? 'ask-count' : undefined}
+                onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
+              {near && (
+                <span id="ask-count" className={`composer-count tiny${text.length >= MAX_CHARS ? ' full' : ''}`} aria-live="polite">
+                  {text.length >= MAX_CHARS ? `That's the limit (${MAX_CHARS} characters). Keep it short.` : `${text.length}/${MAX_CHARS}`}
+                </span>
+              )}
+            </div>
           )}
           {mic.supported && (
             <button type="button" className={`composer-btn${mic.recording ? ' rec' : ''}`} disabled={busy && !mic.recording}

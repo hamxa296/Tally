@@ -35,13 +35,16 @@ class IngestResult:
     detail: str | None = None
     transaction_id: int | None = None
     paired_with: int | None = None
+    review_id: int | None = None   # the review item this alert became, so its notification clears once it's resolved
 
 
 def _review(db: Session, user_id: int, reason: ReviewReason, detail: str, raw: str | None) -> IngestResult:
+    item = ReviewItem(user_id=user_id, reason=reason, detail=redact(detail)[:500],
+                      raw_text=redact(raw or "")[:10000] or None)
     with ledger.atomic(db):
-        db.add(ReviewItem(user_id=user_id, reason=reason, detail=redact(detail)[:500],
-                          raw_text=redact(raw or "")[:10000] or None))
-    return IngestResult(Outcome.review, detail)
+        db.add(item)
+        db.flush()
+    return IngestResult(Outcome.review, detail, review_id=item.id)
 
 
 def match_account(db: Session, user_id: int, alert: ParsedAlert) -> Account | None:

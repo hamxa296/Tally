@@ -30,7 +30,7 @@ function DarkModeSection() {
 /** REQ-NOT-03/04: this device on or off, and which kinds reach the phone. */
 function NotifySection() {
   const toast = useToast();
-  const cfg = useLoad(api.notifySettings, [], undefined, { on: ['settings'] });
+  const cfg = useLoad(api.notifySettings, [], 'notify-settings', { on: ['settings'] });
   const [here, setHere] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -174,7 +174,7 @@ function DeleteSheet({ onClose }: { onClose: () => void }) {
 export default function Settings() {
   const { user, setUser, signOut } = useSession();
   const toast = useToast();
-  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
   const [name, setName] = useState(user?.full_name ?? '');
   const [del, setDel] = useState(false);
   const [income, setIncome] = useState(false);
@@ -196,7 +196,7 @@ export default function Settings() {
           <Link to="/settings/forwarding" className="card pad row">
             <span className="tile-icon"><Mail size={19} /></span>
             <span className="grow"><b>Email forwarding</b></span>
-            <span className={`pill ${fwdOn ? 'ok' : 'warn'}`}>{fwdOn ? 'Working' : fwd.data?.status === 'awaiting_confirmation' ? 'Confirm in Gmail' : 'Set up'}</span>
+            {fwd.data && <span className={`pill ${fwdOn ? 'ok' : 'warn'}`}>{fwdOn ? 'Working' : fwd.data?.status === 'awaiting_confirmation' ? 'Confirm in Gmail' : 'Set up'}</span>}
             <ChevronRight size={18} className="muted" />
           </Link>
 
@@ -285,8 +285,8 @@ export default function Settings() {
 export function More() {
   const { user, signOut } = useSession();
   const nav = useNavigate();
-  const fwd = useLoad(api.forwarding, [], undefined, { on: ['forwarding'] });
-  const rules = useLoad(api.rules);
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
+  const rules = useLoad(api.rules, [], 'rules');
   const Row = ({ to, icon: I, label, extra }: { to: string; icon: typeof Mail; label: string; extra?: ReactNode }) => (
     <Link to={to} className="item"><span className="tile-icon"><I size={18} /></span><span className="grow">{label}</span>{extra}<ChevronRight size={18} className="muted" /></Link>
   );
@@ -310,7 +310,7 @@ export function More() {
         </div>
         <div className="group-label" style={{ padding: '6px 4px 0' }}>Setup</div>
         <div className="card list">
-          <Row to="/settings/forwarding" icon={Mail} label="Email forwarding" extra={<span className={`pill ${fwd.data?.status === 'active' ? 'ok' : 'warn'}`}>{fwd.data?.status === 'active' ? 'On' : 'Off'}</span>} />
+          <Row to="/settings/forwarding" icon={Mail} label="Email forwarding" extra={fwd.data && <span className={`pill ${fwd.data.status === 'active' ? 'ok' : 'warn'}`}>{fwd.data.status === 'active' ? 'On' : 'Off'}</span>} />
           <Row to="/settings" icon={Cog} label="Settings and privacy" />
         </div>
         <div className="card list">

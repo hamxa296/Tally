@@ -13,7 +13,7 @@ import { LabelPicker } from './Labels';
 export function QuickCashSheet({ accounts, pots, onClose, onMore }: { accounts: Account[]; pots: Pot[]; onClose: () => void; onMore: () => void }) {
   const toast = useToast();
   const cash = accounts.find((a) => a.kind === 'cash' && !a.archived);
-  const recent = useLoad(() => api.transactions(undefined, 200));
+  const recent = useLoad(() => api.transactions(undefined, 200), [], 'txns:all:200');
   const [amount, setAmount] = useState('');
   const [what, setWhat] = useState('');
   const [label, setLabel] = useState<number | null>(null);

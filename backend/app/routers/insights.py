@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import get_db
 from app.deps import current_user
-from app.models import Forwarding, LoanDirection, Notification, Transaction, TxnStatus, User
+from app.models import Forwarding, LoanDirection, Transaction, TxnStatus, User
 from app.money import to_pkr
 from app.schemas import HomeOut, LabelIn, LabelOut, LabelPatch, ReportOut, SetLabelIn, TransactionOut
-from app.services import budget, exports, labels, ledger, loans, reports
+from app.services import budget, exports, labels, ledger, loans, notify, reports
 from app.services.ledger import InvalidOperation, NotFound
 
 router = APIRouter(tags=["labels and reviews"])
@@ -117,8 +117,7 @@ def home(user: User = Depends(current_user), db: Session = Depends(get_db), sett
         user=_user_out(user), summary=summary_out(db, user.id, b, pot_rows), accounts=accounts_out(db, user.id, b),
         pots=pots_out(db, user.id, b, pot_rows, loans.owed_by_pot(db, user.id, views)),
         labels=[_label(x) for x in labs], to_review=to_review(db, user.id),
-        unread=db.scalar(select(func.count()).select_from(Notification).where(
-            Notification.user_id == user.id, Notification.read_at.is_(None))) or 0,
+        unread=notify.unread_count(db, user.id),
         forwarding_status=fwd.value if fwd is not None else "not_set_up",
         limits=[limit_out(x) for x in budget.limit_statuses(db, user.id) if x.level != "ok"],
         bills=[commitment_out(c) for c in budget.upcoming(db, user.id, days=7)],

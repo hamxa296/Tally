@@ -83,7 +83,7 @@ export default function Summaries() {
   const [params, setParams] = useSearchParams();
   const period = (['day', 'week', 'month'].includes(params.get('period') ?? '') ? params.get('period') : 'week') as Period;
   const date = params.get('date') ?? today();
-  const r = useLoad(() => api.report(period, date), [period, date]);
+  const r = useLoad(() => api.report(period, date), [period, date], `report:${period}:${date}`);
   const go = (p: Period, d: string) => setParams({ period: p, date: d }, { replace: true });
   const data = r.data;
   const atEnd = !!data && data.end > today();   // the period holding today: no "next"

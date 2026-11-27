@@ -1,5 +1,6 @@
+import { Select } from '../components/Select';
 import { useMemo, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronUp, Plus, Share2, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Bell, Plus, Share2, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client';
 import type { LoanDirection, LoanPayment, Person, ReviewAction, Pot, RegisteredLoan, Transaction } from '../api/types';
@@ -7,7 +8,7 @@ import { refresh, useLoad } from '../lib/data';
 import { dayLabel } from '../lib/dates';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
-import { Avatar, ErrorNote, InfoTip, Money, Sheet, Skeleton, TallyMark, useToast } from '../components/ui';
+import { Avatar, ConfirmSheet, ErrorNote, InfoTip, Money, Sheet, Skeleton, TallyMark, useToast } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
 
 const fromPaisa = (p: number) => (p / 100).toFixed(2);
@@ -37,7 +38,7 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
   const [claim, setClaim] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
-  const people = useLoad(api.people).data ?? [];
+  const people = useLoad(api.people, [], 'people').data ?? [];
   const w = WORDS[direction];
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
 
@@ -98,10 +99,10 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
           <label className="field grow">Due (optional)<input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         </div>
         <label className="field">{w.pot} (optional)
-          <select className="input" value={pot} onChange={(e) => setPot(e.target.value ? +e.target.value : '')}>
+          <Select className="input" value={pot} onChange={(e) => setPot(e.target.value ? +e.target.value : '')}>
             <option value="">No pot</option>
             {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="field">Note (optional)<input className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For the trip, books…" /></label>
         <ErrorNote error={error} />
@@ -146,10 +147,12 @@ function SettleCard({ it }: { it: ReviewItem }) {
     catch (e) { setError(e); setBusy(false); }
   };
   return (
-    <div className="item stack" style={{ display: 'block' }} data-testid="review-item">
-      <div className="small"><b>{who} settled up · {parts.length} {parts.length === 1 ? 'loan' : 'loans'} cleared</b></div>
-      <div className="sub">{cash > 0 ? `${who} paid you ${pkr(fromPaisa(cash))}` : cash < 0 ? `You paid ${who} ${pkr(fromPaisa(-cash))}` : 'No money changed hands'}{parts.length > 1 ? '; the rest was balanced against each other' : ''}</div>
-      <button type="button" className="btn sm soft" style={{ marginTop: 6 }} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div className="review-row" data-testid="review-item">
+      <span className="review-dot" aria-hidden />
+      <div className="review-text">
+      <div className="review-title">{who} settled up · {parts.length} {parts.length === 1 ? 'loan' : 'loans'} cleared</div>
+      <div className="review-sub">{cash > 0 ? `${who} paid you ${pkr(fromPaisa(cash))}` : cash < 0 ? `You paid ${who} ${pkr(fromPaisa(-cash))}` : 'No money changed hands'}{parts.length > 1 ? '; the rest was balanced against each other' : ''}</div>
+      <button type="button" className="link-btn quiet review-more" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {open ? 'Hide loans' : 'Show loans'}
       </button>
       {open && (
@@ -159,11 +162,12 @@ function SettleCard({ it }: { it: ReviewItem }) {
           ))}
         </ul>
       )}
-      <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+      </div>
+      <div className="review-actions">
         <button className="btn sm primary" disabled={busy} onClick={() => go('confirm')}>That’s right</button>
         <button className="btn sm soft" disabled={busy} onClick={() => go('remove')}>Didn’t happen</button>
       </div>
-      <ErrorNote error={error} />
+      {error ? <div className="review-err"><ErrorNote error={error} /></div> : null}
     </div>
   );
 }
@@ -193,10 +197,13 @@ function ReviewCard({ it }: { it: ReviewItem }) {
     title = state === 'notice' || state === 'proposal' ? (l.review_note ?? '') : `${l.review_note ?? `${l.person} added this loan`} · ${l.direction === 'borrowed' ? 'you owe them' : 'they owe you'} ${pkr(l.amount)}`;
   }
   return (
-    <div className="item stack" style={{ display: 'block' }} data-testid="review-item">
-      <div className="small"><b>{title}</b>{pay?.note ? ` · ${pay.note}` : !pay && l.note ? ` · ${l.note}` : ''}</div>
-      {!pay && state !== 'confirm' && <div className="sub">{side} {pkr(l.amount)}</div>}
-      <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+    <div className="review-row" data-testid="review-item">
+      <span className="review-dot" aria-hidden />
+      <div className="review-text">
+        <div className="review-title">{title}{pay?.note ? ` · ${pay.note}` : !pay && l.note ? ` · ${l.note}` : ''}</div>
+        {!pay && state !== 'confirm' && <div className="review-sub">{side} {pkr(l.amount)}</div>}
+      </div>
+      <div className="review-actions">
         {state === 'confirm' && !fixing && <>
           <button className="btn sm primary" disabled={busy} onClick={() => go('confirm')}>That’s right</button>
           {l.linked && <button className="btn sm" disabled={busy} onClick={() => setFixing(true)}>Wrong amount</button>}
@@ -213,7 +220,7 @@ function ReviewCard({ it }: { it: ReviewItem }) {
         </>}
         {state === 'notice' && <button className="btn sm" disabled={busy} onClick={() => go('ok')}>OK</button>}
       </div>
-      <ErrorNote error={error} />
+      {error ? <div className="review-err"><ErrorNote error={error} /></div> : null}
     </div>
   );
 }
@@ -221,12 +228,13 @@ function ReviewCard({ it }: { it: ReviewItem }) {
 function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[]; onClose: () => void }) {
   const toast = useToast();
   const w = WORDS[loan.direction];
-  const txns = useLoad(() => api.transactions(undefined, 200));
+  const txns = useLoad(() => api.transactions(undefined, 200), [], 'txns:all:200');
   const [amount, setAmount] = useState(loan.outstanding);
   const [day, setDay] = useState(todayISO());
   const [txn, setTxn] = useState<number | ''>('');
   const [label, setLabel] = useState('');
   const [edit, setEdit] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const linked = new Set(loan.payments.map((p) => p.transaction_id));
@@ -249,6 +257,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
   }
 
   if (edit) return <LoanForm loan={loan} pots={pots} onClose={onClose} />;
+  if (confirmDelete) return <DeleteLoanSheet loan={loan} onClose={() => setConfirmDelete(false)} onDone={onClose} />;
   return (
     <Sheet title={`${loan.direction === 'borrowed' ? 'From' : 'To'} ${loan.person}`} onClose={onClose}>
       <div className="stack">
@@ -271,10 +280,10 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
           <form className="stack card pad" onSubmit={pay}>
             <b>{w.repay}</b>
             <label className="field">Match a transaction (optional)
-              <select className="input" value={txn} onChange={(e) => { const v = e.target.value ? +e.target.value : ''; setTxn(v); const t = matching.find((x) => x.id === v); if (t) setAmount(fromPaisa(Math.min(toPaisa(t.amount), toPaisa(loan.outstanding)))); }}>
+              <Select className="input" value={txn} onChange={(e) => { const v = e.target.value ? +e.target.value : ''; setTxn(v); const t = matching.find((x) => x.id === v); if (t) setAmount(fromPaisa(Math.min(toPaisa(t.amount), toPaisa(loan.outstanding)))); }}>
                 <option value="">Type it in instead</option>
                 {matching.map((t) => <option key={t.id} value={t.id}>{dayLabel(t.occurred_at)} · {t.counterparty ?? 'Transaction'} · {pkr(t.amount)}</option>)}
-              </select>
+              </Select>
             </label>
             <div className="row wrap" style={{ gap: 12 }}>
               <label className="field grow">Amount<input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
@@ -287,40 +296,45 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
         )}
         <div className="row" style={{ gap: 8 }}>
           <button className="btn grow" onClick={() => setEdit(true)}>Edit</button>
-          <button className="btn danger" onClick={async () => {
-            if (!window.confirm(`Delete the loan with ${loan.person}? Its repayments are deleted too.`)) return;
-            await api.deleteLoan(loan.id); refresh('data'); toast('Loan deleted'); onClose();
-          }}><Trash2 size={15} /> Delete</button>
+          <button className="btn danger" onClick={() => setConfirmDelete(true)}><Trash2 size={15} /> Delete</button>
         </div>
       </div>
     </Sheet>
   );
 }
 
-function LoanRow({ l, pots, onOpen }: { l: RegisteredLoan; pots: Pot[]; onOpen: () => void }) {
+/** Asks before a loan goes, in the app's own sheet. Repayments recorded against it go with it. */
+function DeleteLoanSheet({ loan, onClose, onDone }: { loan: RegisteredLoan; onClose: () => void; onDone?: () => void }) {
+  const toast = useToast();
+  return (
+    <ConfirmSheet title={`Delete this loan?`} action="Delete loan" onClose={onClose}
+      body={<>{loan.direction === 'borrowed' ? 'You borrowed' : 'You lent'} {pkr(loan.amount)} {loan.direction === 'borrowed' ? 'from' : 'to'} {loan.person}{loan.payments.length ? `, with ${loan.payments.length} repayment${loan.payments.length === 1 ? '' : 's'}` : ''}. It comes off your loans for good.</>}
+      onConfirm={async () => { await api.deleteLoan(loan.id); refresh('data'); toast('Loan deleted'); (onDone ?? onClose)(); }} />
+  );
+}
+
+function LoanRow({ l, pots, onOpen, onDelete }: { l: RegisteredLoan; pots: Pot[]; onOpen: () => void; onDelete: () => void }) {
   const paid = toPaisa(l.amount) ? Math.round((toPaisa(l.paid) / toPaisa(l.amount)) * 100) : 0;
   const pot = pots.find((p) => p.id === l.pot_id);
   const due = l.due_at ? dueLabel(isoDay(l.due_at)) : null;
   const what = l.direction === 'borrowed' ? 'You borrowed' : l.kind === 'claim' ? 'You paid for them' : 'You lent';
   const late = !!due && due.includes('overdue');
-  const meta = [pot?.name, l.note, dayLabel(l.started_at)].filter(Boolean).join(' · ');
+  // One quiet line under the amount: how much is back once something is, otherwise what it was for and when.
+  const meta = toPaisa(l.paid) > 0 && !l.settled ? `${pkr(l.paid)} of ${pkr(l.amount)} back` : [l.note, pot?.name, dayLabel(l.started_at)].filter(Boolean).join(' · ');
   return (
-    <button className="loan-row" onClick={onOpen}>
-      <span className="loan-top">
-        <span className="grow" style={{ minWidth: 0 }}>
-          <span className="loan-what">{what} {pkr(l.amount)}{l.kind === 'claim' && <span className="pill" style={{ marginLeft: 6 }}>To claim back</span>}</span>
-          <span className="loan-meta ellipsis">{pot && <span className="swatch" style={{ background: potColor(pot, pots) }} />}{meta}</span>
+    <div className="loan-item">
+      <button className="loan-row" onClick={onOpen}>
+        <span className="loan-top">
+          <span className="grow" style={{ minWidth: 0 }}>
+            <span className="loan-what">{what} {pkr(l.amount)}</span>
+            <span className="loan-meta ellipsis">{pot && <span className="swatch" style={{ background: potColor(pot, pots) }} />}{meta}{!l.settled && due && <span className={`due-chip${late ? ' late' : ''}`}>{due}</span>}</span>
+          </span>
+          {l.settled ? <span className="loan-left muted">Settled</span> : <span className="loan-left"><span className="num">{pkr(l.outstanding).replace('PKR ', '')}</span><span className="tiny muted">left</span></span>}
         </span>
-        {l.settled ? <span className="pill ok">Settled</span> : <span className="loan-left"><span className="num">{pkr(l.outstanding)}</span><span className="tiny muted">left</span></span>}
-      </span>
-      {!l.settled && <span className="loan-bar"><span style={{ width: `${paid}%` }} /></span>}
-      <span className="loan-foot">
-        <span>{l.settled ? WORDS[l.direction].settled : `${pkr(l.paid)} of ${pkr(l.amount)} back`}</span>
-        {!l.settled && due && <span className={`due-chip${late ? ' late' : ''}`}>{due}</span>}
-      </span>
-      {l.review === 'waiting' && <span className="loan-note">You said {pkr(l.proposed_amount ?? '0')}, waiting for {l.person}</span>}
-      {l.payments.some((p) => p.review === 'waiting') && <span className="loan-note">A repayment is waiting for {l.person}</span>}
-    </button>
+        {!l.settled && paid > 0 && <span className="loan-bar"><span style={{ width: `${paid}%` }} /></span>}
+      </button>
+      <button type="button" className="loan-del" aria-label={`Delete loan of ${pkr(l.amount)}`} onClick={onDelete}><Trash2 size={16} /></button>
+    </div>
   );
 }
 
@@ -364,10 +378,10 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
           <div className="card pad stack">
             <b>Same person as someone else?</b>
             <span className="small muted">Moves {me.name}’s loans to them<InfoTip>Moves all of {me.name}’s loans onto the person you pick, then removes this entry.</InfoTip></span>
-            <select className="input" aria-label="Merge into" value={into} onChange={(e) => setInto(e.target.value ? Number(e.target.value) : '')}>
+            <Select className="input" aria-label="Merge into" value={into} onChange={(e) => setInto(e.target.value ? Number(e.target.value) : '')}>
               <option value="">Choose a person</option>
               {others.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
+            </Select>
             <button className="btn block" disabled={busy || into === ''} onClick={() => act(() => api.mergePerson(me.id, into as number), 'Merged')}>Merge</button>
           </div>
         )}
@@ -381,6 +395,7 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
 /** REQ-P2P-01: pair once with this person's own Tally. */
 function LinkBox({ me }: { me: Person }) {
   const toast = useToast();
+  const [unlink, setUnlink] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<unknown>();
   const url = token ? `${window.location.origin}/pair/${token}` : '';
@@ -389,10 +404,9 @@ function LinkBox({ me }: { me: Person }) {
       <div className="card pad stack">
         <b>Linked with {me.name}’s Tally</b>
         <span className="small muted">Linked<InfoTip>Loans and repayments with {me.name} show up on both sides for the other to confirm.</InfoTip></span>
-        <button className="btn soft" onClick={async () => {
-          if (!window.confirm(`Unlink from ${me.name}? You each keep your own copy.`)) return;
-          try { await api.unpairPerson(me.id); refresh('data'); toast('Unlinked'); } catch (e) { setError(e); }
-        }}>Unlink</button>
+        <button className="btn soft" onClick={() => setUnlink(true)}>Unlink</button>
+        {unlink && <ConfirmSheet title={`Unlink from ${me.name}?`} body="You each keep your own copy of your loans." action="Unlink" onClose={() => setUnlink(false)}
+          onConfirm={async () => { await api.unpairPerson(me.id); refresh('data'); toast('Unlinked'); setUnlink(false); }} />}
         <ErrorNote error={error} />
       </div>
     );
@@ -433,7 +447,7 @@ function ShareOwed({ g }: { g: Group }) {
   return <button type="button" className="btn sm" onClick={send}><Share2 size={15} /> Ask {g.name.split(' ')[0]} to pay</button>;
 }
 
-function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots: Pot[]; open: boolean; toggle: () => void; onOpen: (l: RegisteredLoan) => void; onEdit: () => void }) {
+function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Group; pots: Pot[]; open: boolean; toggle: () => void; onOpen: (l: RegisteredLoan) => void; onEdit: () => void; onDelete: (l: RegisteredLoan) => void }) {
   const both = g.owe > 0 && g.owed > 0;
   const headline = !g.open ? 'All settled' : g.net > 0 ? `Owes you ${pkr(fromPaisa(g.net))}` : g.net < 0 ? `You owe ${pkr(fromPaisa(-g.net))}` : 'Even';
   const latest = g.loans[0];
@@ -455,26 +469,68 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit }: { g: Group; pots:
         </span>
       </button>
       {open && <div className="person-body">
-        <div className="loan-list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} />)}</div>
+        <div className="loan-list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} onDelete={() => onDelete(l)} />)}</div>
         <div className="row wrap person-acts" style={{ gap: 8 }}>
           {g.net > 0 && !g.linked && <ShareOwed g={g} />}
-          <button type="button" className="btn sm" onClick={onEdit}>{g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}</button>
+          <button type="button" className="btn sm" onClick={onEdit} aria-label={g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}>{g.linked ? 'Linked · manage' : 'Rename or link'}</button>
         </div>
       </div>}
     </div>
   );
 }
 
-export default function Loans() {
+type OldRow = Awaited<ReturnType<typeof api.loansFromTransactions>>[number];
+
+/** Payments sorted as "loan" before loans had details. Each row is either a real loan (add it to
+ * the list) or something sorted as a loan by mistake, like petrol (send it back to Review to sort again). */
+function OldLoans({ rows }: { rows: OldRow[] }) {
   const toast = useToast();
-  const loans = useLoad(api.loans);
-  const pots = useLoad(api.pots);
-  const legacy = useLoad(api.loansFromTransactions);
-  const [sheet, setSheet] = useState<null | 'new' | { open: RegisteredLoan }>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (key: string, f: () => Promise<string>) => {
+    setBusy(key);
+    try { toast(await f()); refresh('data'); } catch (e) { toast(e instanceof Error ? e.message : 'That didn’t work'); } finally { setBusy(null); }
+  };
+  const added = (r: { loans_created: number; repayments_linked: number; left_unlinked: number }) =>
+    `${r.loans_created} loan${r.loans_created === 1 ? '' : 's'} added${r.repayments_linked ? `, ${r.repayments_linked} repayment${r.repayments_linked === 1 ? '' : 's'} matched` : ''}${r.left_unlinked ? `; ${r.left_unlinked} went to Review` : ''}`;
+  return (
+    <section className="old-loans" aria-label="Sorted as loans before">
+      <div className="section-head">
+        <span className="section-title grow">Sorted as loans before</span>
+        {rows.length > 1 && <button className="btn sm ghost" disabled={!!busy} onClick={() => run('all', async () => added(await api.adoptLoans()))}>Add all</button>}
+      </div>
+      <p className="small muted old-loans-note">These were sorted as a loan before loans had names and dates. Add the real ones to your list. If one isn’t a loan, like petrol, send it back to Review and sort it again.</p>
+      <div className="card list">
+        {rows.map((l) => {
+          const key = l.name + l.counterparty_id;
+          return (
+            <div key={key} className="item old-loan">
+              <Avatar name={l.name} />
+              <span className="grow"><b>{l.name}</b>
+                <div className="sub">{toPaisa(l.outstanding) > 0 ? `${pkr(l.outstanding)} still out` : 'Settled'}{toPaisa(l.repaid) > 0 ? ` · lent ${pkr(l.lent)}, repaid ${pkr(l.repaid)}` : ''}</div>
+              </span>
+              <div className="old-loan-acts">
+                <button className="btn sm ghost" disabled={!!busy} aria-label={`${l.name} is not a loan`}
+                  onClick={() => run(key, async () => { for (const id of l.transaction_ids) await api.unassign(id); return `${l.name} is back in Review`; })}>Not a loan</button>
+                <button className="btn sm primary" disabled={!!busy} aria-label={`Add ${l.name} to loans`}
+                  onClick={() => run(key, async () => added(await api.adoptLoans(l.transaction_ids)))}>Add</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export default function Loans() {
+  const loans = useLoad(api.loans, [], 'loans');
+  const pots = useLoad(api.pots, [], 'pots');
+  const legacy = useLoad(api.loansFromTransactions, [], 'loans-legacy');
+  const [sheet, setSheet] = useState<null | 'new' | { open: RegisteredLoan } | { del: RegisteredLoan }>(null);
   const all = loans.data?.loans ?? [];
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Group | null>(null);
-  const people = useLoad(api.people);
+  const people = useLoad(api.people, [], 'people');
   const toReview = reviewItems(all);
   const toAnswer = toReview.filter((it) => it.settled || (it.pay ? it.pay.review : it.loan.review) !== 'waiting').length;
   const linked = useMemo(() => new Set((people.data ?? []).filter((x) => x.linked).map((x) => `p${x.id}`)), [people.data]);
@@ -487,17 +543,21 @@ export default function Loans() {
         <button className="fab-sm" aria-label="New loan" onClick={() => setSheet('new')}><Plus size={22} strokeWidth={2.2} /></button>
       </header>
       {toReview.length > 0 && (
-        <section className="card" aria-label="To review">
-          <div className="item"><b>To review{toAnswer ? ` · ${toAnswer}` : ''}</b></div>
-          <div className="list">{toReview.map((it) => it.settled ? <SettleCard key={it.key} it={it} /> : <ReviewCard key={it.key} it={it} />)}</div>
+        <section className="review-box" aria-label="To review">
+          <div className="review-head">
+            <span className="review-bell" aria-hidden><Bell size={16} /></span>
+            <b className="grow">To review</b>
+            {toAnswer > 0 && <span className="review-count">{toAnswer}</span>}
+          </div>
+          <div className="review-list">{toReview.map((it) => it.settled ? <SettleCard key={it.key} it={it} /> : <ReviewCard key={it.key} it={it} />)}</div>
         </section>
       )}
       <ErrorNote error={loans.error} />
       {!loans.data || !pots.data ? <Skeleton h={120} n={2} /> : (
         <div className="stack">
-          <div className="totals2">
-            <div><span className="small muted">You owe</span><Money value={loans.data.i_owe} className="t2-amt" /></div>
-            <div><span className="small muted">Owed to you</span><Money value={loans.data.owed_to_me} className="t2-amt pos" /></div>
+          <div className="loan-sum">
+            <div><span className="loan-sum-label">Owed to you</span><Money value={loans.data.owed_to_me} className="loan-sum-amt pos" /></div>
+            <div><span className="loan-sum-label">You owe</span><Money value={loans.data.i_owe} className="loan-sum-amt" /></div>
           </div>
 
           {(['open', 'settled'] as const).map((which) => {
@@ -505,13 +565,13 @@ export default function Loans() {
             if (which === 'settled' && !gs.length) return null;
             return (
               <section key={which}>
-                <div className="eyebrow-caps" style={{ paddingBottom: 4 }}>{which === 'open' ? 'People' : 'Settled'}</div>
+                <div className="section-head"><span className="section-title">{which === 'open' ? 'People' : 'Settled'}</span></div>
                 {gs.length ? (
-                  <div className="plain-list">
+                  <div className="people">
                     {gs.map((g) => (
                       <PersonCard key={g.key} g={g} pots={pots.data!} open={opened.has(g.key)}
                         toggle={() => setOpened((o) => { const n = new Set(o); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}
-                        onOpen={(l) => setSheet({ open: l })} onEdit={() => setEditing(g)} />
+                        onOpen={(l) => setSheet({ open: l })} onEdit={() => setEditing(g)} onDelete={(l) => setSheet({ del: l })} />
                     ))}
                   </div>
                 ) : (
@@ -524,30 +584,13 @@ export default function Loans() {
             );
           })}
 
-          {(legacy.data?.length ?? 0) > 0 && (
-            <section>
-              <h2 className="row"><span className="grow">Not on your loans list yet</span>
-                <button className="btn sm primary" onClick={async () => {
-                  const r = await api.adoptLoans(); refresh('data');
-                  toast(`${r.loans_created} loan${r.loans_created === 1 ? '' : 's'} added, ${r.repayments_linked} repayment${r.repayments_linked === 1 ? '' : 's'} matched${r.left_unlinked ? `; ${r.left_unlinked} need sorting again in Transactions` : ''}`);
-                }}>Add them to loans</button></h2>
-              <div className="card list">
-                {legacy.data!.map((l) => (
-                  <div key={l.name + l.counterparty_id} className="item">
-                    <Avatar name={l.name} />
-                    <span className="grow"><b>{l.name}</b><div className="sub">Lent {pkr(l.lent)} · repaid {pkr(l.repaid)}</div></span>
-                    {toPaisa(l.outstanding) > 0 ? <span className="amt">{pkr(l.outstanding)}</span> : <span className="pill ok">Settled</span>}
-                  </div>
-                ))}
-              </div>
-              <p className="tiny muted">From before loans had details<InfoTip>Money you sent becomes a loan you gave; money back is matched to that person’s loan. Anything that fits no loan can be re-sorted from Transactions.</InfoTip></p>
-            </section>
-          )}
+          {(legacy.data?.length ?? 0) > 0 && <OldLoans rows={legacy.data!} />}
         </div>
       )}
       {editing && people.data && <PersonSheet g={editing} people={people.data} onClose={() => setEditing(null)} />}
       {sheet === 'new' && pots.data && <LoanForm pots={pots.data} onClose={() => setSheet(null)} />}
-      {sheet && typeof sheet === 'object' && pots.data && <LoanSheet loan={sheet.open} pots={pots.data} onClose={() => setSheet(null)} />}
+      {sheet && typeof sheet === 'object' && 'open' in sheet && pots.data && <LoanSheet loan={sheet.open} pots={pots.data} onClose={() => setSheet(null)} />}
+      {sheet && typeof sheet === 'object' && 'del' in sheet && <DeleteLoanSheet loan={sheet.del} onClose={() => setSheet(null)} />}
     </div>
   );
 }

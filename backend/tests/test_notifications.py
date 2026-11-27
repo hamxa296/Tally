@@ -78,7 +78,8 @@ def test_a_bank_alert_is_listed_and_pushed_once(client, pushes):
     n = out["items"][0]
     assert (n["kind"], n["title"], n["link"]) == ("money", "Spent PKR 1,500 · OTHER PERSON", "/review")
     assert n["body"] == "Tap to choose which pot it came from."
-    assert sent == [(SUB["endpoint"], {"title": n["title"], "body": n["body"], "url": "/review", "tag": "tally-money", "id": n["id"]})]
+    assert sent == [(SUB["endpoint"], {"title": n["title"], "body": n["body"], "url": "/review", "tag": "tally-money", "id": n["id"],
+                                            "badge": 1})]
     _askari(client, h)  # the same alert again: a duplicate, no second notification
     assert _list(client, h)["unread"] == 1 and len(sent) == 1
 
@@ -280,3 +281,54 @@ def test_real_web_push_is_encrypted_for_the_device():
     assert got["headers"]["content-encoding"] == "aes128gcm" and got["headers"]["authorization"].startswith("vapid t=")
     plain = http_ece.decrypt(got["body"], private_key=browser, auth_secret=auth, version="aes128gcm")
     assert json.loads(plain) == {"title": "Spent PKR 350", "url": "/review"}
+
+
+def test_a_to_do_clears_itself_once_it_is_done(client, pushes):
+    """Sorting the payment is enough: nobody has to come back and mark the notification read."""
+    h = signup(client)
+    r = _askari(client, h)
+    assert _list(client, h)["unread"] == 1
+    pots = client.get("/pots", headers=h).json()
+    res = client.post(f"/transactions/{r['transaction_id']}/assign", json={"intent": "purchase", "pot_id": pots[1]["id"]},
+                      headers=h)
+    assert res.status_code == 200, (res.json(), pots)
+    assert client.get("/notifications/unread", headers=h).json() == {"unread": 0}
+    assert client.get("/home", headers=h).json()["unread"] == 0
+    assert _list(client, h)["items"][0]["read_at"] is not None
+
+
+def test_bills_and_review_items_clear_when_done(client, pushes):
+    h = signup(client)
+    uid, db = _uid(client, h), _db(client)
+    today = datetime.now(timezone(timedelta(hours=5))).date()
+    bill = client.post("/commitments", json={"name": "Mess", "amount": "500", "due_date": today.isoformat()}, headers=h).json()
+    notify.tick(db)
+    from app.models import ReviewItem, ReviewReason
+    item = ReviewItem(user_id=uid, reason=ReviewReason.unknown_format, detail="?")
+    db.add(item)
+    db.flush()
+    notify.notify(db, uid, "review", "A bank alert needs a look", None, "/review", key=f"review:item:{item.id}")
+    db.commit()
+    assert client.get("/notifications/unread", headers=h).json() == {"unread": 2}
+    client.patch(f"/commitments/{bill['id']}", json={"done": True}, headers=h)
+    assert client.get("/notifications/unread", headers=h).json() == {"unread": 1}
+    item.resolved = True
+    db.commit()
+    assert client.get("/notifications/unread", headers=h).json() == {"unread": 0}
+
+
+def test_news_is_read_once_its_screen_is_seen(client, pushes):
+    h = signup(client)
+    uid, db = _uid(client, h), _db(client)
+    notify.notify(db, uid, "friend", "Ali added a loan", None, "/loans", key="f1")
+    notify.notify(db, uid, "limit", "Food: 80%", None, "/plan", key="l1")
+    from app.models import ReviewItem, ReviewReason
+    item = ReviewItem(user_id=uid, reason=ReviewReason.unknown_format, detail="?")
+    db.add(item)
+    db.flush()
+    notify.notify(db, uid, "review", "Sort this", None, "/review", key=f"review:item:{item.id}")
+    db.commit()
+    assert client.post("/notifications/read", json={"seen": "/loans"}, headers=h).json() == {"unread": 2}
+    # the whole list seen: the news is read, the to-do stays until it's done
+    assert client.post("/notifications/read", json={"seen": "*"}, headers=h).json() == {"unread": 1}
+    assert client.post("/notifications/read", json={"seen": "/review"}, headers=h).json() == {"unread": 1}

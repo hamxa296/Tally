@@ -1,13 +1,25 @@
-import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft, PaymentPlan, PlanPart,
+import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, AskCard, ChatTurn, Draft, PaymentPlan, PlanPart,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, SpottedBill, Repeat, LoanKind, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
+import { track } from '../lib/net';
 
 // In production the API is served from this same origin under /api (a Vercel rewrite in vercel.json), so
 // requests skip the CORS preflight that a separate API domain needs before every authorised call.
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '')
   || (import.meta.env.PROD ? '/api' : 'http://127.0.0.1:8000');
 const TOKEN_KEY = 'tally.token';
+/** A read that hasn't answered by now is given up on, so a weak connection shows "Reconnecting" instead of
+ * spinning forever. Writes are left to finish: cutting one off could leave the user unsure if it happened. */
+const READ_TIMEOUT = 20_000;
+
+/** Is the server there? For the connection status's quiet retries (lib/net.ts). */
+export async function ping(): Promise<boolean> {
+  const ctl = new AbortController();
+  const t = window.setTimeout(() => ctl.abort(), 8000);
+  try { const r = await fetch(`${BASE}/health`, { cache: 'no-store', signal: ctl.signal }); return r.ok; }
+  catch { return false; } finally { window.clearTimeout(t); }
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string, public data?: unknown) {
@@ -46,13 +58,20 @@ async function request<T>(method: string, path: string, body?: unknown, contentT
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = contentType;
   let res: Response;
+  const end = track();
+  const ctl = method === 'GET' ? new AbortController() : null;
+  const timer = ctl ? window.setTimeout(() => ctl.abort(), READ_TIMEOUT) : 0;
   try {
     res = await fetch(BASE + path, {
-      method, headers,
+      method, headers, signal: ctl?.signal,
       body: body === undefined ? undefined : contentType === 'application/json' ? JSON.stringify(body) : (body as BodyInit),
     });
+    end(true);
   } catch {
+    end(false);
     throw new ApiError(0, 'Cannot reach Tally. Check your connection.');
+  } finally {
+    window.clearTimeout(timer);
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
@@ -141,9 +160,9 @@ export const api = {
 
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
   assistantStatus: () => request<{ available: boolean; allowed: boolean }>('GET', '/assistant/status'),
-  askTally: (text: string, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null }>('POST', '/assistant/parse', { text, history }),
+  askTally: (text: string, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; cards?: AskCard[] }>('POST', '/assistant/parse', { text, history }),
   // The body is the recording itself, so the chat so far rides in a header (base64url JSON).
-  askVoice: (audio: Blob, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; heard: string | null }>(
+  askVoice: (audio: Blob, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; cards?: AskCard[]; heard: string | null }>(
     'POST', '/assistant/voice', audio, audio.type || 'audio/webm',
     history.length ? { 'X-Ask-History': b64url(JSON.stringify(history)) } : undefined),
   // Review: describe one payment in your own words; Tally plans pot, label, split and loans for one-tap confirm.
@@ -159,7 +178,9 @@ export const api = {
   applyDrafts: (drafts: Draft[], operation_id: string) => request<{ done: string[]; failed: string[] }>('POST', '/assistant/apply', { drafts, operation_id }),
   notifications: () => request<{ unread: number; items: AppNotification[] }>('GET', '/notifications'),
   unread: () => request<{ unread: number }>('GET', '/notifications/unread'),
-  markRead: (ids?: number[]) => request<void>('POST', '/notifications/read', ids ? { ids } : {}),
+  markRead: (ids?: number[]) => request<{ unread: number } | undefined>('POST', '/notifications/read', ids ? { ids } : {}),
+  /** The news shown on this screen ("/loans", or "*" for the list) is read; to-dos stay until they're done. */
+  markSeen: (seen: string) => request<{ unread: number } | undefined>('POST', '/notifications/read', { seen }),
   notifySettings: () => request<NotifySettings>('GET', '/notifications/settings'),
   setPushOff: (push_off: string[]) => request<NotifySettings>('PATCH', '/notifications/settings', { push_off }),
   pushSubscribe: (sub: { endpoint: string; keys: { p256dh: string; auth: string }; device: string }) => request<{ ok: boolean }>('POST', '/notifications/subscribe', sub),
@@ -207,7 +228,8 @@ export const api = {
   deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
   sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null; kind?: LoanKind }) =>
     request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),
-  adoptLoans: () => request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt'),
+  adoptLoans: (transaction_ids?: number[]) =>
+    request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt', transaction_ids ? { transaction_ids } : undefined),
   people: () => request<Person[]>('GET', '/people'),
   renamePerson: (id: number, name: string) => request<Person>('PATCH', `/people/${id}`, { name }),
   mergePerson: (id: number, intoId: number) => request<Person>('POST', `/people/${id}/merge`, { into_id: intoId }),

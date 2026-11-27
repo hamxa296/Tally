@@ -104,23 +104,33 @@ export default function Tour() {
 
   // Go to the step's page, then keep the highlight on its target while the page loads, scrolls or resizes.
   useEffect(() => { if (step && pathname !== step.route) go(step.route); }, [step, pathname, go]);
+  // Follow the target every frame (the page fades in, scrolls and loads under the tour), so the
+  // highlight never lags behind or jumps in steps. Between steps the old highlight stays put
+  // until the new target is on screen, then glides there: no flash of the full dark overlay.
+  const [glide, setGlide] = useState(false);
   useEffect(() => {
     if (!step) return;
-    setBox(null);
-    let scrolled = false;
+    if (!step.target) setBox(null);
+    setGlide(true);
+    const off = setTimeout(() => setGlide(false), 320);
+    let scrolled = false, frame = 0;
+    const since = performance.now();
     const tick = () => {
-      if (!step.target || window.location.pathname !== step.route) return setBox(null);
-      const el = visible(step.target);
-      if (!el) return setBox(null);
-      if (!scrolled) { scrolled = true; el.scrollIntoView({ block: 'center', behavior: 'auto' }); }
+      frame = requestAnimationFrame(tick);
+      if (!step.target) return;
+      const el = window.location.pathname === step.route ? visible(step.target) : null;
+      // Give a new page a moment to show its target before falling back to a centred card.
+      if (!el) { if (performance.now() - since > 900) setBox(null); return; }
+      if (!scrolled) {
+        scrolled = true;
+        const r0 = el.getBoundingClientRect();
+        if (r0.top < 72 || r0.bottom > window.innerHeight - 96) el.scrollIntoView({ block: 'center', behavior: 'auto' });
+      }
       const r = el.getBoundingClientRect();
-      setBox((b) => (b && b.top === r.top && b.left === r.left && b.width === r.width && b.height === r.height ? b : r));
+      setBox((b) => (b && Math.abs(b.top - r.top) < .5 && Math.abs(b.left - r.left) < .5 && b.width === r.width && b.height === r.height ? b : r));
     };
     tick();
-    const t = setInterval(tick, 200);
-    window.addEventListener('resize', tick);
-    window.addEventListener('scroll', tick, true);
-    return () => { clearInterval(t); window.removeEventListener('resize', tick); window.removeEventListener('scroll', tick, true); };
+    return () => { cancelAnimationFrame(frame); clearTimeout(off); };
   }, [step]);
 
   useEffect(() => {
@@ -150,7 +160,7 @@ export default function Tour() {
   const last = i === TOUR.length - 1;
 
   return (
-    <div className="tour" role="dialog" aria-modal="true" aria-label={`Tour, step ${i + 1} of ${TOUR.length}: ${step.title}`}>
+    <div className={`tour${glide ? ' gliding' : ''}`} role="dialog" aria-modal="true" aria-label={`Tour, step ${i + 1} of ${TOUR.length}: ${step.title}`}>
       <div className={`tour-block${box ? '' : ' dim'}`} />
       {box && <div className="tour-spot" style={{ top: box.top - pad, left: box.left - pad, width: box.width + pad * 2, height: box.height + pad * 2 }} />}
       <div className="tour-card" ref={card} style={style}>
