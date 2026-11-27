@@ -112,7 +112,10 @@ def sd_ingest():
         ("Scheduler", "Tally API", "pollInbox(cronSecret)"),
         ("Tally API", "Tally Inbox", "fetchMessages()"),
         ("Tally Inbox", "Tally API", "emails : RawEmail[]", "r"),
-        ("Tally API", "Tally API", "verifySender(token, dkim) : bool"),
+        ("Tally API", "Tally API", "checkToken(token) : Forwarding"),
+        ("Tally API", "Tally API", "checkInbox(forwardedFor) : status"),
+        ("Tally API", "Tally API", "holdForApproval(inbox); notifyUser()"),
+        ("Tally API", "Tally API", "verifySender(sender, dkim) : bool"),
         ("Tally API", "Secret Detector", "screen(subject, body)"),
         ("Secret Detector", "Tally API", "verdict = SECRET", "r"),
         ("Tally API", "Tally API", "discardAndCount()"),
@@ -125,7 +128,8 @@ def sd_ingest():
         ("Tally API", "Tally Inbox", "deleteMessage(uid)", "a"),
         ("Tally API", "Scheduler", "summary : PollResult", "r"),
     ]
-    frags = [("alt", "secret suspected", 7, 9, 9, "clean")]
+    frags = [("alt", "new inbox / not yet approved", 7, 8, 8, "inbox approved"),
+             ("alt", "secret suspected", 10, 12, 12, "clean")]
     return sequence("SD-01 Ingest Alert Email", "SD-01 Ingest Alert Email (asynchronous)", parts, msgs, frags)
 
 

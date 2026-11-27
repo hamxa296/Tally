@@ -50,8 +50,8 @@ def ingest():
     W, A, L = 0, 1, 2
     s = d.start(main_x(W) - 11, 90)
     a1 = act(d, "Fetch forwarded<br>email (IMAP)", W, 130)
-    d1 = dec(d, "Address, sender<br>and DKIM valid?", W, 215)
-    drop = act(d, "Delete email,<br>store nothing", W, 280, side=True)
+    d1 = dec(d, "Token known, inbox<br>approved, sender<br>and DKIM valid?", W, 215)
+    drop = act(d, "Delete email, store nothing<br>(new inbox: ask user<br>to approve it)", W, 280, side=True, w=170)
     f1 = end(d, W, 360, side=True)
     a2 = act(d, "Pass message to<br>ingestion pipeline", W, 280)
     a3 = act(d, "Check 1 MB<br>size limit", A, 370)
