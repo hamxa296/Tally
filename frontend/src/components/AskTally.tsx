@@ -342,7 +342,7 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
         <div className="chat-thread" aria-live="polite">
           {empty && (
             <div className="chat-empty">
-              <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what you spent, or ask about your money.<InfoTip>What you type or say, and the names of your accounts, pots and people, go to Groq’s AI. Balances and emails never do, and voice notes aren’t kept. Nothing is saved until you tap Save.</InfoTip></p>
+              <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what you spent, or ask about your money.<InfoTip>What you type or say, the names of your accounts, pots and people, and your totals (balances, spending, loans) go to Groq’s AI so it can answer. Account numbers and emails never do, and voice notes aren’t kept. Nothing is saved until you tap Save.</InfoTip></p>
               <ul className="suggest">
                 {suggestions(accounts, pots).map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
               </ul>
