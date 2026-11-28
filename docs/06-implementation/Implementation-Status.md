@@ -1,7 +1,7 @@
 # Tally: Implementation Status
 
-As of 28 November 2026. Maps every SRS v3.0 feature (Section 4) to what is built and the automated tests that verify it.
-SRS v3.0 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
+As of 28 November 2026. Maps every SRS v3.1 feature (Section 4) to what is built and the automated tests that verify it.
+SRS v3.1 Appendix D carries the same status. SC-06 and SC-07 (Scope Change Log v1.3) came from the team's first live use.
 
 **Tests:**
 - 656 backend tests. CI runs them on SQLite and again on PostgreSQL 16.
