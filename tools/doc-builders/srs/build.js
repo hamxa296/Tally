@@ -120,6 +120,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '27 November 2026', 'Final version for submission. Added SC-27 (changes in the app from 23 to 27 November): NayaPay wallet-to-wallet transfers (Appendix F), notifications that clear themselves when done (REQ-NOT-01 and -02 revised), every screen opening from data saved on the device with a connection status (REQ-PWA-02), loans sorted earlier added from the Loans page and loans deleted (new REQ-LON-17 and -18), and Ask Tally stat cards, language, amount and date checks, shared bills and money-to-move reminders (new REQ-AI-15 to -17). Corrected after a full check against the code: what Ask Tally sends to the model now includes the user\'s totals (REQ-AI-05, -08 and -14), Review is one payment at a time (REQ-REV-02), feature 4.11 is delivered by the Review describe box and Ask Tally (REQ-CNV-01 to -03), sign-in limits (REQ-AUTH-06), duplicate IDs (REQ-SEC-01 reference, NFR-PRF-05), Appendix B.1 lists all 26 tables. Updated every UML diagram to the current model: class diagram split into B.2a and B.2b, Discarded state and transfers sent back to Review (B.9), the linked-inbox check in SD-01 and AD-01, new use cases UC-15 Manage Loans and UC-16 Ask Tally. Wireframes redrawn for the current screens, and the final user interface added as Figures 3.3 to 3.5 with an editable Figma file. Closed TBD-2 and TBD-5 (28 November 2026).', '3.0'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '28 November 2026', 'Added the diagrams the course asks for that were missing: an ER diagram (Figure B.14), the high-level architecture (B.15), a component diagram (B.16), a deployment diagram (B.17) and a second state diagram, for linked inboxes (B.18), each with an editable draw.io source and a public link (Appendix H). Brought Section 2.1 (six components, as built) and 2.2 (five banks and wallets, linked inboxes, Ask Tally, notifications) up to date, and corrected the linked-inbox relationship in Appendix B.1.', '3.1'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Cover page now follows the official IEEE SRS template; the team table moved to the page after the cover. No requirement changed.', '3.2'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Applied the week 9 and 10 course material on data flow and sequence diagrams. B.9: Level 2 DFDs for processes 2.0, 3.0, 4.0 and 6.0 (new Figures B.13a to B.13d), a process decomposition chart (B.13e) and the list of activities they were built from; the context process numbered 0.0; Level 1 brought up to date with the built system (processes 1.0 to 9.0, data stores D1 to D9, every data flow labelled): suggestions come from the naive Bayes classifier inside Tally, the language model provider serves only plain-language requests (9.0), and linked inboxes, rules and loans are shown. B.5: lifelines named [instance]:Class with Boundary, Control, Entity or Active Object roles, stick-figure actors, loop fragments in SD-01 and SD-02, and «create» messages in SD-01 and SD-03; in SD-01 the one-time code check is now shown inside the alert parser, where it runs. No requirement changed.', '3.3'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -492,7 +493,7 @@ C.push(
     ['Neutral', 'Own-transfer leg paired, or reversal linked to its original', 'Pending (either side sent back to Review: both sides return, unlinked); final (account deleted)'],
     ['Discarded', 'The user discards a payment in Review (duplicate, test, not a real payment); its money is reversed off the account, the record is kept so the alert is not added again', 'Pending (restored)'],
   ]),
-  p('Figures B.1 to B.11, B.16 to B.18 follow UML 2 notation as taught in the course; Figure B.14 uses Crow\'s Foot notation. Every figure in this appendix, including the data flow diagrams (B.12 and B.13) and the architecture diagram (B.15), has an editable draw.io source in the repository (tools/doc-builders/srs/diagrams/drawio/); open it at app.diagrams.net or in draw.io Desktop, and re-export the PNG after editing.'),
+  p('Figures B.1 to B.11, B.16 to B.18 follow UML 2 notation as taught in the course; Figure B.14 uses Crow\'s Foot notation. Every figure in this appendix, including the data flow diagrams (B.12, B.13, B.13a to B.13e) and the architecture diagram (B.15), has an editable draw.io source in the repository (tools/doc-builders/srs/diagrams/drawio/); open it at app.diagrams.net or in draw.io Desktop, and re-export the PNG after editing.'),
   h2('B.3 Use Case Diagram'),
   ...figure('uml/01-use-case-diagram.png', 'Figure B.1: Use case model. Descriptions of UC-01 to UC-16 are in Appendix G'),
   h2('B.4 Class Diagram'),
@@ -501,6 +502,7 @@ C.push(
   ...figure('uml/02b-class-diagram-planning.png', 'Figure B.2b: Class diagram, planning, loans, linked inboxes and notifications'),
   h2('B.5 Sequence Diagrams'),
   p('Every sequence diagram separates synchronous and asynchronous interaction (Sommerville, ch. 17). A synchronous call (solid line, filled arrowhead) makes the caller wait; its result comes back as a return message (dashed line, open arrowhead) labelled with the value returned, for example "alert : ParsedAlert". An asynchronous message (solid line, open arrowhead) is sent without waiting for an answer. Each diagram carries a legend, and its title says which kind of process it is.'),
+  p('Lifelines follow the course notation (week 9 and 10): a human actor is a stick figure, every other lifeline is named [instance]:Class, using the class names of Figures B.2a and B.2b and the backend services, with its role in brackets: Boundary (a screen or the inbox the system reads), Control (logic that coordinates the use case), Entity (a stored domain object) or Active Object (one that starts work on its own, such as the scheduler). An object made during the interaction is drawn where the «create» message reaches it (txn:Transaction in SD-01, entry:JournalEntry in SD-03). A loop fragment repeats its messages for each item named in its guard; alt chooses one branch; opt runs only when its guard holds.'),
   table([2600, 2700, 2400, W - 7700], [
     ['Process', 'Kind', 'Who waits', 'Shown in'],
     ['Review and assign a transaction', 'Synchronous', 'The user, for each step', 'SD-02'],
@@ -525,8 +527,27 @@ C.push(
   ...figure('uml/09-activity-ingest.png', 'Figure B.10: AD-01 Ingest Alert Email, with swimlanes (a new inbox is held for the user to approve)', 900),
   ...figure('uml/10-activity-pair-transfer.png', 'Figure B.11: AD-02 Pair Own Transfer, with swimlanes', 900),
   h2('B.9 Data Flow Diagrams'),
-  ...figure('dfd0.png', 'Figure B.12: Context DFD (Level 0)'),
-  ...figure('dfd1.png', 'Figure B.13: Level-1 DFD. Processes 1.0 to 8.0, data stores D1 to D6', 860),
+  p('The data flow diagrams are levelled as taught in the course (week 9 and 10). The context diagram (Level 0) shows Tally as the single process 0.0 with its external entities. The Level 1 diagram shows the major processes 1.0 to 9.0 and the data stores D1 to D9. The Level 2 diagrams break the processes that carry most of the system\'s data, 2.0, 3.0, 4.0 and 6.0, into x.1, x.2 and so on; processes 1.0, 5.0, 7.0, 8.0 and 9.0 are simple enough at Level 1. Numbers identify processes and do not show an order. A process is a circle labelled with a verb phrase, an external entity a rectangle, a data store an open box D1, D2 and so on, and every data flow is labelled with the noun for the data it carries. On a Level 2 diagram a process from another part of Level 1 is drawn as a dashed box. D10 Alert log appears only at Level 2, inside process 2.0.'),
+  p('The activities the diagrams were built from, grouped by functional area (step 1 of the course method):'),
+  table([2300, 5126, 1600], [
+    ['Functional area', 'Activities', 'Level 1 process'],
+    ['Accounts', 'Register; sign in; sign out', '1.0'],
+    ['Alert intake', 'Receive a forwarded email; find whose it is from the address token; hold a new inbox until the user approves it; check that the sender is a supported bank and its signature (DKIM) is valid', '2.0'],
+    ['Reading alerts', 'Pick the bank\'s alert format; throw away anything with a one-time code or password; read the amount, direction, time, reference, counterparty and fee; match the account; send unreadable or unmatched alerts to Review', '3.0'],
+    ['Recording money', 'Check for a duplicate or a side already added by hand; remember the counterparty; record the transaction; post the journal entry; link a reversal or the other side of an own transfer', '4.0'],
+    ['Sorting', 'Apply approved rules; suggest an intent and pot from the user\'s confirmed history', '5.0'],
+    ['Review', 'Show the next payment; assign it to a pot; record a loan or repayment; split a payment; reverse a correction; save a rule', '6.0'],
+    ['Planning', 'Preview whether a purchase is affordable; show spending summaries', '7.0'],
+    ['Checking', 'Compare the real balance with the recorded one and post an adjustment', '8.0'],
+    ['Asking', 'Turn a plain-language request into proposed changes for the user to approve', '9.0'],
+  ]),
+  ...figure('dfd0.png', 'Figure B.12: Context DFD (Level 0), process 0.0'),
+  ...figure('dfd1.png', 'Figure B.13: Level 1 DFD. Processes 1.0 to 9.0, data stores D1 to D9', 860),
+  ...figure('dfd2-2.png', 'Figure B.13a: Level 2 DFD of process 2.0 Verify forwarded email (processes 2.1 to 2.3)', 760),
+  ...figure('dfd2-3.png', 'Figure B.13b: Level 2 DFD of process 3.0 Parse and validate alert (processes 3.1 to 3.5)', 820),
+  ...figure('dfd2-4.png', 'Figure B.13c: Level 2 DFD of process 4.0 Post to ledger (processes 4.1 to 4.5)', 820),
+  ...figure('dfd2-6.png', 'Figure B.13d: Level 2 DFD of process 6.0 Review and correct (processes 6.1 to 6.5)', 760),
+  ...figure('uml/25-dfd-process-decomposition.png', 'Figure B.13e: Process decomposition, from the context level to Level 2', 860),
   h2('B.10 Entity-Relationship Diagram'),
   p('The main tables of the implemented database with their primary and foreign keys. A bar and circle mark one or zero; a crow\'s foot marks many. The remaining ten tables are listed in B.1.'),
   ...figure('uml/16-er-diagram.png', 'Figure B.14: ER diagram of the main tables (backend/app/models.py)', 900),
@@ -710,6 +731,7 @@ C.push(
     ['SD-04 Loan sync', 'https://viewer.diagrams.net/#G1Pn98gIe_5EB6U_89XyfbETx0PLMgKS4-'],
     ['DFD context and level 0', 'https://viewer.diagrams.net/#G1qt57STFGw28iUz0dgyBIgAPuFhxH3D8u'],
     ['DFD level 1', 'https://viewer.diagrams.net/#G1lVh9zwmQaWAbobzo7m5dkrMXNlZ-Jlbq'],
+    ['B.13a to B.13e Level 2 DFDs and process decomposition', 'Files 21 to 25 in https://github.com/hamxa296/Tally/tree/main/tools/doc-builders/srs/diagrams/drawio'],
     ['B.14 ER diagram', 'https://viewer.diagrams.net/#G14AZiV0EBuWOSG48p1op48i_omW4Nam-_'],
     ['B.15 High-level architecture', 'https://viewer.diagrams.net/#G1kxkG3cfV4U9susmg5U-k_4QSbm5fWZk0'],
     ['B.16 Component diagram', 'https://viewer.diagrams.net/#G1kDn1kG5rhesO_hIr4joUDdhXaAUWN2n_'],
@@ -720,7 +742,7 @@ C.push(
   table([2400, 3300, 3326], [
     ['Item', 'What it is', 'Where'],
     ['Source code', 'Backend, frontend and tests', 'https://github.com/hamxa296/Tally'],
-    ['Analysis and design models (Figures B.1 to B.18, with B.2a and B.2b)', 'UML and data flow diagrams as draw.io files, with the scripts that generate them', 'tools/doc-builders/srs/diagrams/drawio/ (open at app.diagrams.net or in draw.io Desktop)'],
+    ['Analysis and design models (Figures B.1 to B.18, with B.2a, B.2b and B.13a to B.13e)', 'UML and data flow diagrams as draw.io files, with the scripts that generate them', 'tools/doc-builders/srs/diagrams/drawio/ (open at app.diagrams.net or in draw.io Desktop)'],
     ['Figure images', 'PNG exports that this document embeds', 'tools/doc-builders/srs/diagrams/uml/'],
     ['Low-fidelity wireframes (Figures 3.1 and 3.2)', 'Six mobile screens as draw.io files (11 and 12)', 'tools/doc-builders/srs/diagrams/drawio/'],
     ['Final user interface (Figures 3.3 to 3.5)', 'Figma file "Tally Wireframes", page "Final UI" (editable frames, text and icon components, made-up data); the same eleven screens (nine phone, two desktop) as editable SVG files', 'https://www.figma.com/design/AjHrrbuxIHezjbj7fkpqSC/Tally-Wireframes and design/final-ui/svg/'],
@@ -756,5 +778,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v3.2.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v3.3.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
