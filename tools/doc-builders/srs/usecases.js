@@ -6,7 +6,7 @@
 const SCOPE = 'Tally web application (client, API and inbox poller)';
 const USER = 'Student User';
 const S_USER = (interest) => ['Student User', interest];
-const S_TEAM = ['Tally team (maintainers)', 'Wants every change journaled and testable, and no secrets in logs or storage.'];
+const S_TEAM = ['Tally team (maintainers)', 'Wants every change to be journaled and testable, with no secrets in logs or storage.'];
 
 module.exports.useCases = [
   {
@@ -201,18 +201,18 @@ module.exports.useCases = [
   {
     id: 'UC-08', name: 'Assign Transaction', level: 'User goal', actor: USER,
     reqs: 'REQ-LED-05, REQ-REV-02, REQ-REV-03, REQ-RUL-01, REQ-RUL-02, REQ-PRT-02', freq: 'Several times a day.',
-    stake: [S_USER('Wants each spend charged to the right pot with one tap.'), S_TEAM],
-    pre: 'A transaction is in Pending (UC-07).',
-    success: 'The amount has moved from Pending to the chosen pot in one journal entry; the transaction records its intent; the ledger invariant holds.',
+    stake: [S_USER('Wants each spend charged to the right pot in one tap.'), S_TEAM],
+    pre: 'A transaction is waiting in Pending (UC-07).',
+    success: 'The amount has moved from Pending to the chosen pot in a single journal entry, the transaction records its intent, and the ledger invariant still holds.',
     main: [
-      'Student User accepts the suggestion or picks another intent and pot.',
-      'System checks the pot and intent.',
-      'System posts one entry moving the amount from Pending to the pot.',
-      'System marks the transaction assigned and removes it from the inbox.',
+      'Student User accepts the suggestion, or picks a different intent and pot.',
+      'System checks the chosen pot and intent.',
+      'System posts one entry that moves the amount from Pending to the pot.',
+      'System marks the transaction as assigned and removes it from the inbox.',
     ],
     ext: [
-      '1a. If the user ticks Save as rule, then the system stores a rule for this counterparty and intent («extend» Save Categorisation Rule).',
-      '2a. If the intent is a loan, the counterparty is new, or the pot is protected, then the system asks for explicit confirmation before step 3.',
+      '1a. If the user ticks Save as rule, then the system saves a rule for this counterparty and intent («extend» Save Categorisation Rule).',
+      '2a. If the intent is a loan, the counterparty is new or the pot is protected, then the system asks the user to confirm explicitly before step 3.',
       '3a. If the same operation ID is sent twice, then the system returns the first result without posting again.',
     ],
     special: [
