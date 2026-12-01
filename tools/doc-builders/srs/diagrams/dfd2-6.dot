@@ -1,0 +1,16 @@
+digraph DFD2_6 { rankdir=TB; graph [fontname="Helvetica", fontsize=11, nodesep=0.45, ranksep=0.7, pad=0.2];
+  node [fontname="Helvetica", fontsize=9]; edge [fontname="Helvetica", fontsize=7.5, color="#444444"];
+  student [label="Student user", shape=box, style=filled, fillcolor="#D9E2F3"];
+  node [shape=circle, style=filled, fillcolor="#E2EFDA", width=1.1, fixedsize=true];
+  a [label="6.1\nPresent next\npayment"]; b [label="6.2\nAssign to\npot"]; c [label="6.3\nRecord loan\nor repayment"];
+  e [label="6.4\nSplit\npayment"]; f [label="6.5\nReverse a\ncorrection"];
+  node [shape=record, style=filled, fillcolor="#FFF2CC", width=1.6, fixedsize=false];
+  d3 [label="D3 | Journal and postings"]; d4 [label="D4 | Transactions"]; d6 [label="D6 | Review items"];
+  d8 [label="D8 | Rules"]; d9 [label="D9 | Loans"];
+  d6 -> a [label="review item\nand suggestion"]; a -> student [label="payment to review"];
+  student -> b [label="chosen pot"]; student -> c [label="loan details"]; student -> e [label="parts and pots"];
+  student -> f [label="reversal request"];
+  b -> d3 [label="assignment entry"]; b -> d4 [label="updated status"]; b -> d8 [label="new rule\n(if asked)"];
+  c -> d9 [label="loan or repayment"]; c -> d3 [label="loan entry"];
+  e -> d3 [label="split entries"]; d3 -> f [label="original entry"]; f -> d3 [label="reversing entry"];
+}

@@ -1,0 +1,14 @@
+digraph DFD2_3 { rankdir=TB; graph [fontname="Helvetica", fontsize=11, nodesep=0.45, ranksep=0.7, pad=0.2];
+  node [fontname="Helvetica", fontsize=9]; edge [fontname="Helvetica", fontsize=7.5, color="#444444"];
+  p2 [label="2.0 Verify\nforwarded email", shape=box, style="filled,dashed", fillcolor="#F2F2F2"]; p4 [label="4.0 Post to\nledger", shape=box, style="filled,dashed", fillcolor="#F2F2F2"];
+  node [shape=circle, style=filled, fillcolor="#E2EFDA", width=1.1, fixedsize=true];
+  a [label="3.1\nSelect bank\nparser"]; b [label="3.2\nScreen for\ncodes and\npasswords"]; c [label="3.3\nExtract alert\nfields"];
+  e [label="3.4\nMatch\naccount"]; f [label="3.5\nRaise review\nitem"];
+  node [shape=record, style=filled, fillcolor="#FFF2CC", width=1.6, fixedsize=false];
+  d1 [label="D1 | Users"]; d2 [label="D2 | Accounts and pots"]; d6 [label="D6 | Review items"];
+  p2 -> a [label="verified alert email"]; a -> b [label="email and parser"];
+  b -> d1 [label="discard count\n(email not kept)"]; b -> c [label="safe email"];
+  c -> e [label="parsed alert"]; c -> f [label="unreadable alert"];
+  d2 -> e [label="account list"]; e -> f [label="unmatched alert"]; e -> p4 [label="parsed alert\nwith account"];
+  f -> d6 [label="review item\n(redacted)"];
+}

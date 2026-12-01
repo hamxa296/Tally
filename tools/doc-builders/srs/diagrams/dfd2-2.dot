@@ -1,0 +1,12 @@
+digraph DFD2_2 { rankdir=TB; graph [fontname="Helvetica", fontsize=11, nodesep=0.45, ranksep=0.7, pad=0.2];
+  node [fontname="Helvetica", fontsize=9]; edge [fontname="Helvetica", fontsize=7.5, color="#444444"];
+  mail [label="User's mailbox", shape=box, style=filled, fillcolor="#FCE4D6"]; student [label="Student user", shape=box, style=filled, fillcolor="#D9E2F3"]; p3 [label="3.0 Parse and\nvalidate alert", shape=box, style="filled,dashed", fillcolor="#F2F2F2"];
+  node [shape=circle, style=filled, fillcolor="#E2EFDA", width=1.1, fixedsize=true];
+  a [label="2.1\nIdentify user\nfrom address\ntoken"]; b [label="2.2\nCheck source\ninbox"]; c [label="2.3\nVerify bank\nsender"];
+  node [shape=record, style=filled, fillcolor="#FFF2CC", width=1.6, fixedsize=false];
+  d7 [label="D7 | Linked inboxes"]; d10 [label="D10 | Alert log"];
+  mail -> a [label="forwarded email"]; d7 -> a [label="forwarding token"];
+  a -> b [label="email with owner"]; d7 -> b [label="inbox status"]; b -> d7 [label="new inbox\n(awaiting approval)"];
+  b -> student [label="inbox approval request"]; b -> c [label="email from\napproved inbox"];
+  c -> p3 [label="verified alert email"]; c -> d10 [label="rejected email\n(sender only)"]; b -> d10 [label="held email\n(sender only)"];
+}

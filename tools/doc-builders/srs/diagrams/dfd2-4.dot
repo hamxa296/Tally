@@ -1,0 +1,15 @@
+digraph DFD2_4 { rankdir=TB; graph [fontname="Helvetica", fontsize=11, nodesep=0.45, ranksep=0.7, pad=0.2];
+  node [fontname="Helvetica", fontsize=9]; edge [fontname="Helvetica", fontsize=7.5, color="#444444"];
+  p3 [label="3.0 Parse and\nvalidate alert", shape=box, style="filled,dashed", fillcolor="#F2F2F2"]; p5 [label="5.0 Apply rules\nand suggest", shape=box, style="filled,dashed", fillcolor="#F2F2F2"];
+  node [shape=circle, style=filled, fillcolor="#E2EFDA", width=1.1, fixedsize=true];
+  a [label="4.1\nCheck for\nduplicate"]; b [label="4.2\nResolve\ncounterparty"]; c [label="4.3\nRecord\ntransaction"];
+  e [label="4.4\nPost journal\nentry"]; f [label="4.5\nLink reversal\nor own\ntransfer"];
+  node [shape=record, style=filled, fillcolor="#FFF2CC", width=1.6, fixedsize=false];
+  d3 [label="D3 | Journal and postings"]; d4 [label="D4 | Transactions"]; d5 [label="D5 | Counterparties"]; d6 [label="D6 | Review items"];
+  p3 -> a [label="parsed alert with account"]; d4 -> a [label="existing transactions"];
+  a -> d6 [label="possible duplicate"]; a -> b [label="new alert"];
+  d5 -> b [label="known counterparty"]; b -> d5 [label="new counterparty"]; b -> c [label="alert with counterparty"];
+  c -> d4 [label="transaction record"]; c -> e [label="transaction"]; e -> d3 [label="journal entry\nand postings"];
+  c -> f [label="transaction"]; d4 -> f [label="matching other leg"]; f -> d4 [label="linked pair"];
+  f -> p5 [label="new transaction"];
+}

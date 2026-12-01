@@ -30,7 +30,8 @@ def convert(dot_path, name, out_path):
             style = f"ellipse;whiteSpace=wrap;html=1;fillColor={fill};strokeColor=#000000;fontSize=11;"
         else:
             lab = label.replace("\\n", "<br>")
-            style = f"rounded=0;whiteSpace=wrap;html=1;fillColor={fill};strokeColor=#000000;fontSize=11;"
+            dash = "dashed=1;" if "dashed" in o.get("style", "") else ""
+            style = f"{dash}rounded=0;whiteSpace=wrap;html=1;fillColor={fill};strokeColor=#000000;fontSize=11;"
         ids[o["_gvid"]] = d.vertex(lab, round(x), round(y), round(w), round(h), style)
     names = {o["_gvid"]: o["name"] for o in g["objects"] if "pos" in o}
     for e in g.get("edges", []):
@@ -50,3 +51,6 @@ if __name__ == "__main__":
     src, out = sys.argv[1], sys.argv[2]
     convert(f"{src}/dfd0.dot", "DFD Level 0 Context", f"{out}/14-dfd-context-level0.drawio")
     convert(f"{src}/dfd1.dot", "DFD Level 1", f"{out}/15-dfd-level1.drawio")
+    # Level 2 (SE week 9-10): processes 2.0, 3.0, 4.0 and 6.0 broken into x.1, x.2, ...
+    for n, slug in (("2", "verify-email"), ("3", "parse-alert"), ("4", "post-to-ledger"), ("6", "review-correct")):
+        convert(f"{src}/dfd2-{n}.dot", f"DFD Level 2 Process {n}.0", f"{out}/{19 + int(n) if n != '6' else 24}-dfd-level2-{slug}.drawio")
