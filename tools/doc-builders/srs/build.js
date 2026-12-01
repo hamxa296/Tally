@@ -60,17 +60,30 @@ const newNumRef = () => { const r = 'n' + numRefs.length; numRefs.push(r); retur
 const C = [];
 
 // ================= COVER =================
+// Follows the cover page of the official IEEE SRS template (docs/templates/IEEE-SRS-Template.doc):
+// a thick rule, then right-aligned Arial bold title, "for", project name and by-lines.
+const CF = 'Arial';
+const coverHead = (text, size, spacing) => new Paragraph({ alignment: AlignmentType.RIGHT, spacing,
+  children: [new TextRun({ text, bold: true, size, font: CF })] });
+const byLine = (lines, after = 480) => new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { before: 240, after },
+  children: lines.map((t, i) => new TextRun({ text: t, bold: true, size: 28, font: CF, break: i ? 1 : 0 })) });
 C.push(
-  new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Ghulam Ishaq Khan Institute of Engineering Sciences and Technology', bold: true, size: 28, font: FONT })] }),
-  p('Faculty of Computer Science and Engineering', { align: AlignmentType.CENTER }),
-  p('Software Engineering', { align: AlignmentType.CENTER }),
-  p('BS Artificial Intelligence, 5th Semester', { align: AlignmentType.CENTER }),
-  new Paragraph({ spacing: { before: 500, after: 80 }, alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Software Requirements Specification', bold: true, size: 44, font: FONT })] }),
-  p('for', { align: AlignmentType.CENTER }),
-  new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [new TextRun({ text: 'Tally', bold: true, size: 40, font: FONT })] }),
-  p('Version 3.1', { align: AlignmentType.CENTER }),
-  p('Group No: 3', { align: AlignmentType.CENTER }),
-  gap(),
+  new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { before: 240, after: 0 },
+    border: { top: { style: BorderStyle.SINGLE, size: 36, space: 1, color: '000000' } }, children: [] }),
+  coverHead('Software Requirements Specification', 64, { before: 240, after: 720 }),
+  coverHead('for', 40, { before: 0, after: 400 }),
+  coverHead('Tally', 64, { before: 240, after: 720 }),
+  byLine(['Version 3.2']),
+  byLine(['Prepared by', 'Hamza Arif (2024206)', 'Saad Hasan Ellahie (2024545)', 'Ibrahim Umar (2024413)', 'Nohail Faraz (2024519)']),
+  byLine(['Group 3, Software Engineering', 'Faculty of Computer Science and Engineering', 'Ghulam Ishaq Khan Institute of Engineering Sciences and Technology']),
+  byLine(['Submitted to Engr. Israr Ahmad']),
+  byLine(['1 December 2026'], 0),
+);
+
+// ================= TEAM (moved off the cover so the cover matches the template) =================
+C.push(
+  new Paragraph({ pageBreakBefore: true, spacing: { after: 160 }, children: [new TextRun({ text: 'Project Team', bold: true, size: 28, font: FONT })] }),
+  p('BS Artificial Intelligence, 5th Semester. Group No: 3.'),
   table([2200, 3600, W - 5800], [
     ['Registration No.', 'Student Name', 'Role in Team'],
     ['2024206', 'Hamza Arif', 'Backend and ledger lead'],
@@ -79,13 +92,11 @@ C.push(
     ['2024519', 'Nohail Faraz', 'QA and product lead'],
   ]),
   gap(),
-  p('Submitted to: Engr. Israr Ahmad'),
-  p('Date: 28 November 2026'),
 );
 
 // ================= REVISION HISTORY / TOC =================
 C.push(
-  new Paragraph({ pageBreakBefore: true, spacing: { after: 160 }, children: [new TextRun({ text: 'Revision History', bold: true, size: 28, font: FONT })] }),
+  new Paragraph({ spacing: { before: 240, after: 160 }, children: [new TextRun({ text: 'Revision History', bold: true, size: 28, font: FONT })] }),
   table([2300, 1700, 3826, 1200], [
     ['Name', 'Date', 'Reason For Changes', 'Version'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Initial SRS baseline derived from the Project Scope Document v1.0, the Feasibility Report v1.2 and the Scope Change Log v1.0 (SC-01 to SC-03).', '1.0'],
@@ -108,6 +119,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '26 November 2026', 'Added SC-23 to SC-26, raised by team members from live use of the deployed app (not from interviews). SC-23: several inboxes per user, with Outlook, iCloud and other inboxes approved in the app (new REQ-ING-16 to -18; REQ-ING-03 and -11 revised; ingestion address now tallyapp.inbox). SC-24: HBL and Easypaisa alerts (REQ-IMP-01 revised, new REQ-IMP-12 and -13, new sources DOC-04 and DOC-05, Appendix F). SC-25: correcting own transfers and removing transactions (REQ-CPY-10 revised, new REQ-CPY-11 to -14 and REQ-REV-13). SC-26: one payment at a time in Review with a describe box, Free to spend net of unsorted spending, finding a payment with Ask Tally, a new look with light and dark modes (new REQ-REV-14, REQ-AFF-07, REQ-AI-13, -14, NFR-QUA-10). Updated 3.1, 3.4, 4.3.1, 4.3.2, UC-05, Appendix C (TBD-3, new TBD-8), Appendix D and Appendix E.', '2.7'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '27 November 2026', 'Final version for submission. Added SC-27 (changes in the app from 23 to 27 November): NayaPay wallet-to-wallet transfers (Appendix F), notifications that clear themselves when done (REQ-NOT-01 and -02 revised), every screen opening from data saved on the device with a connection status (REQ-PWA-02), loans sorted earlier added from the Loans page and loans deleted (new REQ-LON-17 and -18), and Ask Tally stat cards, language, amount and date checks, shared bills and money-to-move reminders (new REQ-AI-15 to -17). Corrected after a full check against the code: what Ask Tally sends to the model now includes the user\'s totals (REQ-AI-05, -08 and -14), Review is one payment at a time (REQ-REV-02), feature 4.11 is delivered by the Review describe box and Ask Tally (REQ-CNV-01 to -03), sign-in limits (REQ-AUTH-06), duplicate IDs (REQ-SEC-01 reference, NFR-PRF-05), Appendix B.1 lists all 26 tables. Updated every UML diagram to the current model: class diagram split into B.2a and B.2b, Discarded state and transfers sent back to Review (B.9), the linked-inbox check in SD-01 and AD-01, new use cases UC-15 Manage Loans and UC-16 Ask Tally. Wireframes redrawn for the current screens, and the final user interface added as Figures 3.3 to 3.5 with an editable Figma file. Closed TBD-2 and TBD-5 (28 November 2026).', '3.0'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '28 November 2026', 'Added the diagrams the course asks for that were missing: an ER diagram (Figure B.14), the high-level architecture (B.15), a component diagram (B.16), a deployment diagram (B.17) and a second state diagram, for linked inboxes (B.18), each with an editable draw.io source and a public link (Appendix H). Brought Section 2.1 (six components, as built) and 2.2 (five banks and wallets, linked inboxes, Ask Tally, notifications) up to date, and corrected the linked-inbox relationship in Appendix B.1.', '3.1'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Cover page now follows the official IEEE SRS template; the team table moved to the page after the cover. No requirement changed.', '3.2'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -737,12 +749,12 @@ const doc = new Document({
     ],
   },
   sections: [{
-    properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
-    headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Software Requirements Specification | Tally', size: 18, color: '808080', font: FONT })] })] }) },
-    footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Tally | ', size: 18, color: '808080', font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: 18, color: '808080', font: FONT })] })] }) },
+    properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } }, titlePage: true },
+    headers: { first: new Header({ children: [new Paragraph({ children: [] })] }), default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Software Requirements Specification | Tally', size: 18, color: '808080', font: FONT })] })] }) },
+    footers: { first: new Footer({ children: [new Paragraph({ children: [] })] }), default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'Tally | ', size: 18, color: '808080', font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: 18, color: '808080', font: FONT })] })] }) },
     children: C,
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v3.1.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v3.2.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
