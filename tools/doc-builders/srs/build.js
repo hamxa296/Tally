@@ -2,7 +2,7 @@ const fs = require('fs');
 const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType,
   ShadingType, AlignmentType, HeadingLevel, Header, Footer, PageNumber,
-  LevelFormat, BorderStyle, PageBreak, ImageRun,
+  LevelFormat, BorderStyle, PageBreak, ImageRun, ExternalHyperlink,
 } = require('docx');
 const path = require('path');
 const { features } = require('./content');
@@ -25,8 +25,19 @@ function figure(file, caption, maxH = 820) {
 const FONT = 'Calibri';
 const W = 9026;
 
-const runs = (t, base = {}) => (Array.isArray(t) ? t : [t]).map(r =>
-  typeof r === 'string' ? new TextRun({ text: r, font: FONT, ...base }) : new TextRun({ font: FONT, ...base, ...r }));
+const URL_RE = /(https?:\/\/[^\s)'"<>]+)/g;
+// split a string so every URL becomes a real clickable hyperlink
+function linkify(text, base = {}) {
+  return String(text).split(URL_RE).filter(x => x !== '').flatMap(part => {
+    if (!/^https?:\/\//.test(part)) return [new TextRun({ text: part, font: FONT, ...base })];
+    const m = part.match(/[.,;:]+$/); const trail = m ? m[0] : ''; const url = trail ? part.slice(0, -trail.length) : part;
+    const out = [new ExternalHyperlink({ link: url, children: [new TextRun({ text: url, font: FONT, ...base, color: '0563C1', underline: {} })] })];
+    if (trail) out.push(new TextRun({ text: trail, font: FONT, ...base }));
+    return out;
+  });
+}
+const runs = (t, base = {}) => (Array.isArray(t) ? t : [t]).flatMap(r =>
+  typeof r === 'string' ? linkify(r, base) : (typeof r.text === 'string' && /https?:\/\//.test(r.text) && !r.color ? linkify(r.text, { ...base, ...r, text: undefined }) : [new TextRun({ font: FONT, ...base, ...r })]));
 const p = (t, o = {}) => new Paragraph({ spacing: { after: 120 }, alignment: o.align, children: runs(t, { bold: o.bold, italics: o.italics, size: o.size }) });
 const h1 = (t, brk = true) => new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: brk, children: [new TextRun(t)] });
 const h2 = (t) => new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(t)] });
@@ -48,7 +59,7 @@ function table(widths, rows, opts = {}) {
         width: { size: widths[j], type: WidthType.DXA }, borders,
         margins: { top: 50, bottom: 50, left: 90, right: 90 },
         shading: i < hdr ? { type: ShadingType.CLEAR, color: 'auto', fill: 'D9E2F3' } : undefined,
-        children: String(c).split('\n').map(line => new Paragraph({ children: [new TextRun({ text: line, bold: i < hdr, size: 19, font: FONT })] })),
+        children: String(c).split('\n').map(line => new Paragraph({ children: linkify(line, { bold: i < hdr, size: 19 }) })),
       })),
     })),
   });
@@ -73,7 +84,7 @@ C.push(
   coverHead('Software Requirements Specification', 64, { before: 240, after: 720 }),
   coverHead('for', 40, { before: 0, after: 400 }),
   coverHead('Tally', 64, { before: 240, after: 720 }),
-  byLine(['Version 3.5']),
+  byLine(['Version 3.6']),
   byLine(['Prepared by', 'Hamza Arif (2024206)', 'Saad Hasan Ellahie (2024545)', 'Ibrahim Umar (2024413)', 'Nohail Faraz (2024519)']),
   byLine(['Group 3, Software Engineering', 'Faculty of Computer Science and Engineering', 'Ghulam Ishaq Khan Institute of Engineering Sciences and Technology']),
   byLine(['Submitted to Engr. Israr Ahmad']),
@@ -123,6 +134,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Applied the week 9 and 10 course material on data flow and sequence diagrams. B.9: Level 2 DFDs for processes 2.0, 3.0, 4.0 and 6.0 (new Figures B.13a to B.13d), a process decomposition chart (B.13e) and the list of activities they were built from; the context process numbered 0.0; Level 1 brought up to date with the built system (processes 1.0 to 9.0, data stores D1 to D9, every data flow labelled): suggestions come from the naive Bayes classifier inside Tally, the language model provider serves only plain-language requests (9.0), and linked inboxes, rules and loans are shown. B.5: lifelines named [instance]:Class with Boundary, Control, Entity or Active Object roles, stick-figure actors, loop fragments in SD-01 and SD-02, and «create» messages in SD-01 and SD-03; in SD-01 the one-time code check is now shown inside the alert parser, where it runs. No requirement changed.', '3.3'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Rewrote passages for readability in Sections 1.1, 1.2, 1.4, 2.1, 2.4, 2.7, 3.1, 3.3, 4.2 to 4.7, B.5, 4.12, 4.14, 5.1, 5.3, 5.4, 6.1 to 6.3 and Appendix G (UC-08). Brought four statements up to date with the built system: 1.4 now names all five supported banks and wallets and the naive Bayes classifier (TBD-2), 1.4 no longer limits the recorded scope changes to SC-02 to SC-07, 2.4 lists the linked inboxes from Gmail, Outlook and iCloud (REQ-ING-16), and the B.5 table now gives the 5-minute polling interval used in 3.3 and docs/05-deployment. No requirement changed.', '3.4'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Appendix H.1: the draw.io links for SD-01 to SD-04 and the two DFDs now open the updated diagrams. No other change.', '3.5'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Web addresses in the references and Appendix H are now clickable links. Re-uploaded the SD-01 to SD-04 and DFD diagram files to Drive as proper draw.io files and updated their links in Appendix H.1. No requirement changed.', '3.6'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -720,9 +732,9 @@ C.push(
     ['B.1 Use case model', 'https://viewer.diagrams.net/#G1Y8NwQK5LASrtkrXHWjnmoWT5mSx-SP9c'],
     ['B.2a Class diagram, ledger', 'https://viewer.diagrams.net/#G1FyJG1fpNd1kh-lc0yxFl3QV024z8txJB'],
     ['B.2b Class diagram, planning', 'https://viewer.diagrams.net/#G1WkSpah_FEe-fU__UnU0oDdhBE-JqXd_5'],
-    ['SD-01 Ingest alert', 'https://viewer.diagrams.net/#G1jNmH69ym-MzhJ4NjkHY5zEqJFsnFor0n'],
-    ['SD-02 Review and assign', 'https://viewer.diagrams.net/#G10BkE-ycCzM-1bQkLzZnBXlmU_jeiHmc4'],
-    ['SD-03 Protected pot', 'https://viewer.diagrams.net/#G1o5AI6l9b3lUXBbo5sHwWOUVWukuGqRlx'],
+    ['SD-01 Ingest alert', 'https://viewer.diagrams.net/#G1aarde1HvDK2oipXcjEFtQSZeGQX9kM94'],
+    ['SD-02 Review and assign', 'https://viewer.diagrams.net/#G1PQ6KKYBkWlPUn_uOJz2Et7mmXn1hafJI'],
+    ['SD-03 Protected pot', 'https://viewer.diagrams.net/#G1i-Iw-3cULVKHDmAy1vlyY0v296ka9meY'],
     ['CD-01 Affordability', 'https://viewer.diagrams.net/#G1VQkWErDk8L37AyFuI-grSVBZ7o_NI6IP'],
     ['CD-02 Reconcile', 'https://viewer.diagrams.net/#G1ehlMn-MH2F-3SLaT-yqYVnTjz2TfVY5j'],
     ['Transaction states', 'https://viewer.diagrams.net/#G1OewX_vJqd8IzE-lH4oQVjY-4KemZ1IBc'],
@@ -730,9 +742,9 @@ C.push(
     ['AD-02 Pair transfer', 'https://viewer.diagrams.net/#G1PcxX7MdudeQMUxyJ_e4PjhsAK1__jUNy'],
     ['Wireframes WF-01 to WF-03', 'https://viewer.diagrams.net/#G1eU9E-fanydGGi2LLQuIfhGDU6_vdJN5B'],
     ['Wireframes WF-04 to WF-06', 'https://viewer.diagrams.net/#G1LamqBoI-SAvOp43Ts62jz7dbw6nxTtEm'],
-    ['SD-04 Loan sync', 'https://viewer.diagrams.net/#G1XHHit5kxq6HoXJHcRCYRKS5ADWJzSmyj'],
-    ['DFD context and level 0', 'https://viewer.diagrams.net/#G18t9Fe3WbjOdnapJAld6RqyEvWr7vKTmb'],
-    ['DFD level 1', 'https://viewer.diagrams.net/#G17hk2ekETkMsThM8u4pPAsDfRrb-QQFZ3'],
+    ['SD-04 Loan sync', 'https://viewer.diagrams.net/#G1OAbUvPKWQ73EO2BFPI2G1VZAH5_XakoQ'],
+    ['DFD context and level 0', 'https://viewer.diagrams.net/#G1XCqc58YsbLtHxBL4OQ2ZmomT25Hsi2yI'],
+    ['DFD level 1', 'https://viewer.diagrams.net/#G1eSY9iLenP-Z1apojk9sdbRlWssLudJgV'],
     ['B.13a to B.13e Level 2 DFDs and process decomposition', 'Files 21 to 25 in https://github.com/hamxa296/Tally/tree/main/tools/doc-builders/srs/diagrams/drawio'],
     ['B.14 ER diagram', 'https://viewer.diagrams.net/#G14AZiV0EBuWOSG48p1op48i_omW4Nam-_'],
     ['B.15 High-level architecture', 'https://viewer.diagrams.net/#G1kxkG3cfV4U9susmg5U-k_4QSbm5fWZk0'],
@@ -780,5 +792,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v3.5.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v3.6.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });
