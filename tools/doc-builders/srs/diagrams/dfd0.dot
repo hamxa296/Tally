@@ -2,14 +2,14 @@ digraph DFD0 {
   rankdir=LR; graph [fontname="Helvetica", fontsize=11, nodesep=0.6, ranksep=1.2, pad=0.2];
   node [fontname="Helvetica", fontsize=10]; edge [fontname="Helvetica", fontsize=8, color="#444444"];
   student [label="Student user", shape=box, style=filled, fillcolor="#D9E2F3"];
-  bank [label="Banks\n(Meezan, NayaPay, Askari)", shape=box, style=filled, fillcolor="#FCE4D6"];
+  bank [label="Banks and wallets\n(Meezan, NayaPay, Askari,\nHBL, Easypaisa)", shape=box, style=filled, fillcolor="#FCE4D6"];
   mail [label="User's mailbox\n(forwarding filter)", shape=box, style=filled, fillcolor="#FCE4D6"];
-  llm [label="Suggestion model", shape=box, style=filled, fillcolor="#FCE4D6"];
-  tally [label="0\nTally", shape=circle, style=filled, fillcolor="#E2EFDA", width=1.4];
+  llm [label="Language model\nprovider (Groq)", shape=box, style=filled, fillcolor="#FCE4D6"];
+  tally [label="0.0\nTally", shape=circle, style=filled, fillcolor="#E2EFDA", width=1.4];
   bank -> mail [label="alert emails"];
   mail -> tally [label="forwarded transaction alerts"];
-  student -> tally [label="credentials, accounts, pots,\nreview decisions, corrections"];
-  tally -> student [label="balances, review inbox,\npreviews, summaries"];
-  tally -> llm [label="minimised context\n(parsed fields only)"];
+  student -> tally [label="credentials, accounts, pots,\nreview decisions, real balances,\nplain-language requests"];
+  tally -> student [label="balances, payments to review,\npreviews, summaries, notifications"];
+  tally -> llm [label="minimised context\n(no email text, no account numbers)"];
   llm -> tally [label="typed proposal"];
 }
