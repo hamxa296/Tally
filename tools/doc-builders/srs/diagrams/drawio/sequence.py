@@ -4,13 +4,17 @@ activation bars, numbered messages ("3 : parse()"), optional alt/opt fragments.
 Message kinds (4th tuple item), drawn in standard UML notation and explained in a legend:
   's' (default) synchronous call: solid line, filled arrowhead; the caller waits for the return
   'a' asynchronous message: solid line, open arrowhead; the sender carries on without waiting
-  'r' return: dashed line, open arrowhead, labelled with the value that comes back"""
+  'r' return: dashed line, open arrowhead, labelled with the value that comes back
+  'c' «create»: the new object's head is drawn where the message arrives (SE week 9-10 notation)
+
+Lifelines follow the week 9-10 lecture: [instance]:Class with its role in brackets
+(Boundary, Control, Entity, Active Object), and human actors drawn as stick figures."""
 from dio import Diagram
 
 GAP, STEP, TOP, HEAD_W = 165, 38, 70, 128
 
 
-def sequence(name, title, parts, msgs, frags=(), widths=None, legend=True):
+def sequence(name, title, parts, msgs, frags=(), widths=None, legend=True, actors=()):
     """parts: participant names. msgs: (src, dst, label) or (p, p, label) for a self-call;
     a 4th item 'r' marks a reply. frags: (op, guard, first_msg, last_msg, else_at, else_guard)."""
     n = len(msgs)
@@ -19,8 +23,9 @@ def sequence(name, title, parts, msgs, frags=(), widths=None, legend=True):
     ends = {f[3] for f in frags}
     ys, y = [], TOP + 50
     for i, m in enumerate(msgs):
-        if i in starts:
-            y += 26
+        y += sum(26 + (f[6] if len(f) > 6 else 0) for f in frags if f[2] == i)
+        if len(m) > 3 and m[3] == "c":
+            y += 20
         if i in elses:
             y += 18
         ys.append(y)
@@ -32,15 +37,26 @@ def sequence(name, title, parts, msgs, frags=(), widths=None, legend=True):
     d = Diagram(name, width + 40, height + 40)
     d.frame(f"<b>interaction</b> {title}", 10, 10, width, height, tab_w=max(220, 8 * len(title) + 90))
     x = {}
+    created = {m[1]: ys[i] for i, m in enumerate(msgs) if len(m) > 3 and m[3] == "c"}
     for i, p in enumerate(parts):
         cx = 40 + HEAD_W // 2 + i * GAP
         x[p] = cx
-        d.lifeline(p, cx - HEAD_W // 2, TOP - 30, HEAD_W, height - TOP + 10)
+        label = p.replace(" (", "<br>(")
+        if p in actors:
+            d.vertex(p, cx - 15, TOP - 30, 30, height - TOP + 10,
+                     "shape=umlLifeline;participant=umlActor;perimeter=lifelinePerimeter;whiteSpace=nowrap;html=1;"
+                     "container=0;collapsible=0;recursiveResize=0;verticalAlign=top;spacingTop=40;outlineConnect=0;"
+                     "size=40;fontStyle=1;fillColor=#ffffff;strokeColor=#000000;")
+        else:
+            top = created[p] - 20 if p in created else TOP - 30
+            d.lifeline(label, cx - HEAD_W // 2, top, HEAD_W, height - top - 20)
 
     # activation intervals: a participant is active from receiving a message until its next send
     spans = {p: [] for p in parts}
     for i, m in enumerate(msgs):
         src, dst, y = m[0], m[1], ys[i]
+        if len(m) > 3 and m[3] == "c":
+            continue  # the new object's head sits on the message; no activation needed
         nxt = next((ys[j] for j in range(i + 1, n) if msgs[j][0] == dst), y + 14)
         end = y + 32 if src == dst else max(nxt, y + 14) + 8
         spans[dst].append((y - 6, end))
@@ -68,11 +84,14 @@ def sequence(name, title, parts, msgs, frags=(), widths=None, legend=True):
             d.activation(x[p], a, b)
 
     for f in frags:
-        op, guard, i1, i2, else_at, else_guard = f
+        op, guard, i1, i2, else_at, else_guard = f[:6]
+        pad = f[6] if len(f) > 6 else 0
         involved = {m[0] for m in msgs[i1:i2 + 1]} | {m[1] for m in msgs[i1:i2 + 1]}
         xs = [x[p] for p in involved]
-        fx1, fx2 = min(xs) - 70, max(xs) + 85
-        fy1, fy2 = ys[i1] - 44, ys[i2] + 24
+        fx1, fx2 = min(xs) - 70 - pad, max(xs) + 85 + pad
+        fy1, fy2 = ys[i1] - 44 - pad, ys[i2] + 24 + pad // 2
+        if any(m[0] == m[1] and x[m[0]] >= max(xs) for m in msgs[i1:i2 + 1]):
+            fx2 += 190  # keep self-call labels inside the frame
         d.vertex(op, fx1, fy1, fx2 - fx1, fy2 - fy1,
                  "shape=umlFrame;whiteSpace=wrap;html=1;width=44;height=20;fillColor=none;fontStyle=1;")
         d.text(f"[{guard}]", fx1 + 48, fy1 + 1, 220, 18, align="left", extra="fontStyle=2;")
@@ -85,7 +104,9 @@ def sequence(name, title, parts, msgs, frags=(), widths=None, legend=True):
         s, t, label = m[0], m[1], m[2]
         kind = m[3] if len(m) > 3 else "s"
         text = f"{i + 1} : {label}"
-        if s == t:
+        if kind == "c":
+            d.msg(x[s] + 5, x[t] - HEAD_W // 2, ys[i], f"{i + 1} : «create»", kind="a")
+        elif s == t:
             d.self_msg(x[s] + 5, ys[i], text)
         else:
             off = 5 if x[t] > x[s] else -5
@@ -105,106 +126,118 @@ def sequence(name, title, parts, msgs, frags=(), widths=None, legend=True):
 
 def sd_ingest():
     """Asynchronous process: nobody waits on a bank alert; the scheduler picks it up later."""
-    parts = ["Bank", "Mail Provider", "Tally Inbox", "Scheduler", "Tally API", "Secret Detector", "Alert Parser", "Ledger"]
+    B, MP, IN, SC = "Bank", ":MailProvider", ":TallyInbox (Boundary)", ":Scheduler (Active Object)"
+    MB, AP, LG, TX = ":Mailbox (Control)", ":AlertParser (Control)", ":Ledger (Control)", "txn:Transaction (Entity)"
+    parts = [B, MP, IN, SC, MB, AP, LG, TX]
     msgs = [
-        ("Bank", "Mail Provider", "sendAlertEmail(alert)", "a"),
-        ("Mail Provider", "Tally Inbox", "forward(alert)", "a"),
-        ("Scheduler", "Tally API", "pollInbox(cronSecret)"),
-        ("Tally API", "Tally Inbox", "fetchMessages()"),
-        ("Tally Inbox", "Tally API", "emails : RawEmail[]", "r"),
-        ("Tally API", "Tally API", "checkToken(token) : Forwarding"),
-        ("Tally API", "Tally API", "checkInbox(forwardedFor) : status"),
-        ("Tally API", "Tally API", "holdForApproval(inbox); notifyUser()"),
-        ("Tally API", "Tally API", "verifySender(sender, dkim) : bool"),
-        ("Tally API", "Secret Detector", "screen(subject, body)"),
-        ("Secret Detector", "Tally API", "verdict = SECRET", "r"),
-        ("Tally API", "Tally API", "discardAndCount()"),
-        ("Secret Detector", "Tally API", "verdict = CLEAN", "r"),
-        ("Tally API", "Alert Parser", "parse(sender, subject, body)"),
-        ("Alert Parser", "Tally API", "alert : ParsedAlert", "r"),
-        ("Tally API", "Ledger", "recordTransaction(alert)"),
-        ("Ledger", "Ledger", "pairOwnTransfer(txn) : Transaction"),
-        ("Ledger", "Tally API", "txn : Transaction", "r"),
-        ("Tally API", "Tally Inbox", "deleteMessage(uid)", "a"),
-        ("Tally API", "Scheduler", "summary : PollResult", "r"),
+        (B, MP, "sendAlertEmail(alert)", "a"),
+        (MP, IN, "forward(alert)", "a"),
+        (SC, MB, "poll(cronSecret)"),
+        (MB, IN, "fetchMessages()"),
+        (IN, MB, "emails : RawEmail[]", "r"),
+        (MB, MB, "checkToken(token) : Forwarding"),
+        (MB, MB, "checkInbox(forwardedFor) : status"),
+        (MB, MB, "holdForApproval(inbox); notifyUser()"),
+        (MB, MB, "verifySender(sender, dkim) : bool"),
+        (MB, AP, "parse(sender, subject, body)"),
+        (AP, MB, "Sensitive", "r"),
+        (MB, MB, "discardAndCount()"),
+        (AP, MB, "alert : ParsedAlert", "r"),
+        (MB, LG, "postAlert(alert)"),
+        (LG, LG, "matchAccount(alert) : Account"),
+        (LG, TX, "(account, amount, direction)", "c"),
+        (LG, LG, "pairOwnTransfer(txn)"),
+        (LG, MB, "txn : Transaction", "r"),
+        (MB, IN, "deleteMessage(uid)", "a"),
+        (MB, SC, "summary : PollResult", "r"),
     ]
-    frags = [("alt", "new inbox / not yet approved", 7, 8, 8, "inbox approved"),
-             ("alt", "secret suspected", 10, 12, 12, "clean")]
-    return sequence("SD-01 Ingest Alert Email", "SD-01 Ingest Alert Email (asynchronous)", parts, msgs, frags)
+    frags = [("loop", "for each fetched email", 5, 18, None, None, 26),
+             ("alt", "new inbox / not yet approved", 7, 8, 8, "inbox approved"),
+             ("alt", "one-time code or password found", 10, 12, 12, "clean alert")]
+    return sequence("SD-01 Ingest Alert Email", "SD-01 Ingest Alert Email (asynchronous)", parts, msgs, frags,
+                    actors=(B,))
 
 
 def sd_review():
     """Synchronous process: the user waits on every step."""
-    parts = ["Student User", "Web Client", "Tally API", "Suggestion Model", "Ledger"]
+    U, UI, RC = "Student", ":ReviewPage (Boundary)", ":ReviewController (Control)"
+    SG, LG = ":Suggester (Control)", ":Ledger (Control)"
+    parts = [U, UI, RC, SG, LG]
     msgs = [
-        ("Student User", "Web Client", "openReview()"),
-        ("Web Client", "Tally API", "getReview()"),
-        ("Tally API", "Ledger", "fetchPending(userId)"),
-        ("Ledger", "Tally API", "pending : Transaction[]", "r"),
-        ("Tally API", "Suggestion Model", "suggest(txn)"),
-        ("Suggestion Model", "Tally API", "suggestion : Suggestion", "r"),
-        ("Tally API", "Web Client", "items : ReviewItem[]", "r"),
-        ("Web Client", "Student User", "review list", "r"),
-        ("Student User", "Web Client", "acceptSuggestion(potId)"),
-        ("Web Client", "Tally API", "assign(txnId, intent, potId)"),
-        ("Tally API", "Ledger", "assignTransaction(txn, potId)"),
-        ("Ledger", "Ledger", "checkPotsCover(pot, amount) : bool"),
-        ("Ledger", "Ledger", "checkInvariant() : bool"),
-        ("Ledger", "Tally API", "txn : Transaction", "r"),
-        ("Tally API", "Web Client", "balances : Balances", "r"),
-        ("Web Client", "Student User", "updated pot balance", "r"),
+        (U, UI, "openReview()"),
+        (UI, RC, "getReview()"),
+        (RC, LG, "fetchPending(userId)"),
+        (LG, RC, "pending : Transaction[]", "r"),
+        (RC, SG, "suggest(txn)"),
+        (SG, RC, "suggestion : Suggestion", "r"),
+        (RC, UI, "items : ReviewItem[]", "r"),
+        (UI, U, "next payment to review", "r"),
+        (U, UI, "acceptSuggestion(potId)"),
+        (UI, RC, "assign(txnId, intent, potId)"),
+        (RC, LG, "assignTransaction(txn, potId)"),
+        (LG, LG, "checkPotsCover(pot, amount) : bool"),
+        (LG, LG, "checkInvariant() : bool"),
+        (LG, RC, "txn : Transaction", "r"),
+        (RC, UI, "balances : Balances", "r"),
+        (UI, U, "updated pot balance", "r"),
     ]
+    frags = [("loop", "for each pending transaction", 4, 5, None, None)]
     return sequence("SD-02 Review and Assign Transaction", "SD-02 Review and Assign Transaction (synchronous)",
-                    parts, msgs)
+                    parts, msgs, frags, actors=(U,))
 
 
 def sd_protected():
     """Synchronous process with an opt fragment for the confirmation round trip."""
-    parts = ["Student User", "Web Client", "Tally API", "Ledger"]
+    U, UI, MC, LG = "Student", ":PotsPage (Boundary)", ":MoneyController (Control)", ":Ledger (Control)"
+    JE = "entry:JournalEntry (Entity)"
+    parts = [U, UI, MC, LG, JE]
     msgs = [
-        ("Student User", "Web Client", "requestMove(amount, from, to)"),
-        ("Web Client", "Tally API", "reallocate(from, to, amount)"),
-        ("Tally API", "Ledger", "reallocate(from, to, amount)"),
-        ("Ledger", "Ledger", "isProtected(from) : bool"),
-        ("Ledger", "Tally API", "result = CONFIRM_REQUIRED, balanceAfter", "r"),
-        ("Tally API", "Web Client", "409 Conflict : ConfirmRequired", "r"),
-        ("Web Client", "Student User", "confirmation dialog", "r"),
-        ("Student User", "Web Client", "confirm()"),
-        ("Web Client", "Tally API", "reallocate(from, to, amount, confirm=true)"),
-        ("Tally API", "Ledger", "reallocate(confirmed)"),
-        ("Ledger", "Ledger", "postReallocation() : JournalEntry"),
-        ("Ledger", "Tally API", "entry : JournalEntry", "r"),
-        ("Tally API", "Web Client", "balances : Balances", "r"),
-        ("Web Client", "Student User", "updated balances", "r"),
+        (U, UI, "requestMove(amount, from, to)"),
+        (UI, MC, "reallocate(from, to, amount)"),
+        (MC, LG, "reallocate(from, to, amount)"),
+        (LG, LG, "isProtected(from) : bool"),
+        (LG, MC, "result = CONFIRM_REQUIRED, balanceAfter", "r"),
+        (MC, UI, "409 Conflict : ConfirmRequired", "r"),
+        (UI, U, "confirmation dialog", "r"),
+        (U, UI, "confirm()"),
+        (UI, MC, "reallocate(from, to, amount, confirm=true)"),
+        (MC, LG, "reallocate(confirmed)"),
+        (LG, JE, "(reallocation, from, to, amount)", "c"),
+        (LG, MC, "entry : JournalEntry", "r"),
+        (MC, UI, "balances : Balances", "r"),
+        (UI, U, "updated balances", "r"),
     ]
     frags = [("opt", "pot is protected", 4, 8, None, None)]
     return sequence("SD-03 Move Money Out of a Protected Pot",
-                    "SD-03 Move Money Out of a Protected Pot (synchronous)", parts, msgs, frags)
+                    "SD-03 Move Money Out of a Protected Pot (synchronous)", parts, msgs, frags, actors=(U,))
 
 
 def sd_loan_sync():
-    """Mixed: recording the repayment is synchronous for Hamza; reaching Hassan is asynchronous."""
-    parts = ["User A", "Web Client A", "Tally API", "Peer Sync", "Web Client B", "User B"]
+    """Mixed: recording the repayment is synchronous for user A; reaching user B is asynchronous."""
+    A, UA, LC, PS = "User A", "a:LoansPage (Boundary)", ":LoansController (Control)", ":PeerSync (Control)"
+    UB, B = "b:LoansPage (Boundary)", "User B"
+    parts = [A, UA, LC, PS, UB, B]
     msgs = [
-        ("User A", "Web Client A", "recordRepayment(loan, amount)"),
-        ("Web Client A", "Tally API", "createPayment(loanId, amount, account)"),
-        ("Tally API", "Tally API", "postRepayment() : LoanPayment"),
-        ("Tally API", "Peer Sync", "push(userA)", "a"),
-        ("Tally API", "Web Client A", "201 Created : payment, review = waiting", "r"),
-        ("Web Client A", "User A", "Waiting for B to confirm", "r"),
-        ("Peer Sync", "Peer Sync", "mirrorPayment(review = confirm)"),
-        ("User B", "Web Client B", "openLoans()"),
-        ("Web Client B", "Tally API", "getLoans()"),
-        ("Tally API", "Web Client B", "loans : Loan[] (1 to review)", "r"),
-        ("Web Client B", "User B", "To review: A paid you", "r"),
-        ("User B", "Web Client B", "confirm()"),
-        ("Web Client B", "Tally API", "confirmPayment(paymentId)"),
-        ("Tally API", "Peer Sync", "push(userB)", "a"),
-        ("Tally API", "Web Client B", "payment : LoanPayment (confirmed)", "r"),
-        ("Peer Sync", "Peer Sync", "markConfirmed(A's payment)"),
+        (A, UA, "recordRepayment(loan, amount)"),
+        (UA, LC, "createPayment(loanId, amount, account)"),
+        (LC, LC, "postRepayment() : LoanPayment"),
+        (LC, PS, "push(userA)", "a"),
+        (LC, UA, "201 Created : payment, review = waiting", "r"),
+        (UA, A, "Waiting for B to confirm", "r"),
+        (PS, PS, "mirrorPayment(review = confirm)"),
+        (B, UB, "openLoans()"),
+        (UB, LC, "getLoans()"),
+        (LC, UB, "loans : Loan[] (1 to review)", "r"),
+        (UB, B, "To review: A paid you", "r"),
+        (B, UB, "confirm()"),
+        (UB, LC, "confirmPayment(paymentId)"),
+        (LC, PS, "push(userB)", "a"),
+        (LC, UB, "payment : LoanPayment (confirmed)", "r"),
+        (PS, PS, "markConfirmed(A's payment)"),
     ]
     return sequence("SD-04 Repayment Reaches a Paired Friend",
-                    "SD-04 Repayment Reaches a Paired Friend (synchronous + asynchronous)", parts, msgs)
+                    "SD-04 Repayment Reaches a Paired Friend (synchronous + asynchronous)", parts, msgs,
+                    actors=(A, B))
 
 
 if __name__ == "__main__":
