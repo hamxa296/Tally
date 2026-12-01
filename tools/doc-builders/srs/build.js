@@ -73,7 +73,7 @@ C.push(
   coverHead('Software Requirements Specification', 64, { before: 240, after: 720 }),
   coverHead('for', 40, { before: 0, after: 400 }),
   coverHead('Tally', 64, { before: 240, after: 720 }),
-  byLine(['Version 3.2']),
+  byLine(['Version 3.3']),
   byLine(['Prepared by', 'Hamza Arif (2024206)', 'Saad Hasan Ellahie (2024545)', 'Ibrahim Umar (2024413)', 'Nohail Faraz (2024519)']),
   byLine(['Group 3, Software Engineering', 'Faculty of Computer Science and Engineering', 'Ghulam Ishaq Khan Institute of Engineering Sciences and Technology']),
   byLine(['Submitted to Engr. Israr Ahmad']),
