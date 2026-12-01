@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Account, AccountKind, Actor, Counterparty, CounterpartyAlias, Direction, EntryKind, Intent, JournalEntry, Posting, Pot, PotKind,
+    Account, AccountKind, AccountMove, Actor, Counterparty, CounterpartyAlias, Direction, EntryKind, Intent, JournalEntry, Posting, Pot, PotKind,
     Reconciliation, ReviewItem, Transaction, TxnStatus, User, Forwarding, Rule, Commitment, SpendingLimit,
     Loan, LoanPayment, Person,
 )
@@ -787,6 +787,20 @@ def flag_transfer_pots(db: Session, user_id: int, txn: Transaction) -> None:
     out, inc = legs
     if _transfer_entries(db, user_id, out.id):
         return  # pots already moved for this transfer
+    # The user moved the pots first (Pots page, or sorted money into another account's pot) and Tally
+    # listed "move the money" as a to-do. This transfer is that move: close the to-do and don't ask
+    # about pots again, or the same pots would move twice (REQ-LED-15, REQ-CPY-06).
+    if db.scalar(select(AccountMove.id).where(AccountMove.txn_id == out.id, AccountMove.done_at.is_not(None))):
+        out.pot_move_pending = False
+        return  # already matched to its to-do (this runs once per leg)
+    todo = db.scalar(select(AccountMove).where(
+        AccountMove.user_id == user_id, AccountMove.done_at.is_(None),
+        AccountMove.from_account_id == out.account_id, AccountMove.to_account_id == inc.account_id,
+        AccountMove.amount == inc.amount).order_by(AccountMove.id))
+    if todo is not None:
+        todo.done_at, todo.txn_id = _now(), out.id
+        out.pot_move_pending = False
+        return
     out.pot_move_pending = _pots_homed_in(db, user_id, [out.account_id, inc.account_id])
 
 
@@ -843,6 +857,13 @@ def move_transfer_pots(db: Session, user_id: int, transaction_id: int, moves: li
                 raise InvalidOperation(f"'{src.name}' is kept in another account, not the one the money left")
             if dst.account_id not in (None, inc.account_id):
                 raise InvalidOperation(f"'{dst.name}' is kept in another account, not the one the money reached")
+            # A pot can't give more than it holds (as on the Pots page), so pots never go below zero.
+            held = b.pots.get(src.id, 0) - sum(x.amount for x in moves[:i] if x.from_pot == src.id)
+            if m.amount > held:
+                raise InvalidOperation(
+                    f"{src.name} only has PKR {max(held, 0) / 100:,.0f}, so PKR {m.amount / 100:,.0f} can't have "
+                    "left it. Choose the pot the money really came from, or 'No pot changed' if you already "
+                    "moved the pots yourself.")
             if src.protected and not confirm_protected:
                 raise ProtectedPotError(src, m.amount, b.pots.get(src.id, 0) - m.amount)
             entries.append(_post(db, user_id, f"{op}:{i}", EntryKind.reallocation, [],

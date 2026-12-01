@@ -155,9 +155,9 @@ def test_alerts_already_paired_as_a_transfer_add_nothing(db, w):
     out, _ = ledger.record_transaction(db, w["u"].id, w["nay"].id, 13_000_00, Direction.debit, _now())
     inc, _ = ledger.record_transaction(db, w["u"].id, w["mez"].id, 13_000_00, Direction.credit, _now())
     assert ingest.pair_own_transfer(db, w["u"].id, inc) == out.id
-    n = _count(db, w)
-    moves.mark_done(db, w["u"].id, m.id)
-    assert _count(db, w) == n and moves.open_moves(db, w["u"].id) == []
+    # The paired alerts are the move: the to-do closes by itself and nothing is added.
+    db.refresh(m)
+    assert m.done_at is not None and moves.open_moves(db, w["u"].id) == []
     assert bal(db, w, w["mez"]) == 13_000_00
 
 

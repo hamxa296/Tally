@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.models import AccountKind, Direction, Intent, LoanDirection, PotKind
-from app.services import ingest, ledger, loans
+from app.services import ingest, ledger, loans, moves
 from tests.conftest import make_user
 
 T0 = datetime(2026, 11, 14, 10, 0, tzinfo=timezone.utc)
@@ -763,3 +763,44 @@ def test_stale_link_to_a_different_account_is_undone_and_the_old_side_goes_to_re
     assert out.status == TxnStatus.pending and out.related_txn_id is None   # the Meezan side is back in Review
     other = db.get(type(out), inc.related_txn_id)
     assert other.account_id == askari.id and inc.intent == Intent.own_transfer
+
+
+# ---------------------------------------------------------------- pots moved first, bank transfer after
+def _two_reserves(db):
+    u = make_user(db, "reserve@example.com")
+    a = ledger.create_account(db, u.id, "Askari", AccountKind.bank, 2_000_000)
+    n = ledger.create_account(db, u.id, "NayaPay", AccountKind.wallet, 0)
+    ra = ledger.create_pot(db, u.id, "Reserve A", protected=True, account_id=a.id)
+    rn = ledger.create_pot(db, u.id, "Reserve N", protected=True, account_id=n.id)
+    ledger.reallocate(db, u.id, ledger.system_pot(db, u.id, PotKind.unallocated).id, ra.id, 1_500_000)
+    return u, a, n, ra, rn
+
+
+def _bank_transfer(db, u, a, n, amount=1_000_000):
+    out, _ = ledger.record_transaction(db, u.id, a.id, amount, Direction.debit, T0)
+    ledger.record_transaction(db, u.id, n.id, amount, Direction.credit, T0 + timedelta(minutes=1))
+    ledger.complete_transfer(db, u.id, out.id)
+    db.refresh(out)
+    return out
+
+
+def test_transfer_after_pot_move_closes_the_todo_and_asks_nothing(db):
+    u, a, n, ra, rn = _two_reserves(db)
+    ledger.reallocate(db, u.id, ra.id, rn.id, 1_000_000, confirm_protected=True)
+    assert len(moves.open_moves(db, u.id)) == 1          # "move PKR 10,000 from Askari to NayaPay"
+    out = _bank_transfer(db, u, a, n)
+    assert out.pot_move_pending is False                  # pots already moved: not asked twice
+    assert moves.open_moves(db, u.id) == []
+    b = bal(db, u.id)
+    assert (b.pots[ra.id], b.pots[rn.id]) == (500_000, 1_000_000)
+    assert (b.accounts[a.id], b.accounts[n.id]) == (1_000_000, 1_000_000)
+
+
+def test_transfer_pot_move_cannot_take_more_than_the_pot_holds(db):
+    u, a, n, ra, rn = _two_reserves(db)
+    out = _bank_transfer(db, u, a, n, 2_000_000)
+    with pytest.raises(ledger.InvalidOperation, match="only has PKR 15,000"):
+        ledger.move_transfer_pots(db, u.id, out.id, [ledger.PotMove(ra.id, rn.id, 2_000_000)], confirm_protected=True)
+    with pytest.raises(ledger.InvalidOperation):   # split rows from the same pot count together
+        ledger.move_transfer_pots(db, u.id, out.id, [ledger.PotMove(ra.id, rn.id, 1_000_000),
+                                                     ledger.PotMove(ra.id, rn.id, 1_000_000)], confirm_protected=True)
