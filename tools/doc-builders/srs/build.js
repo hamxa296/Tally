@@ -84,7 +84,7 @@ C.push(
   coverHead('Software Requirements Specification', 64, { before: 240, after: 720 }),
   coverHead('for', 40, { before: 0, after: 400 }),
   coverHead('Tally', 64, { before: 240, after: 720 }),
-  byLine(['Version 3.6']),
+  byLine(['Version 3.7']),
   byLine(['Prepared by', 'Hamza Arif (2024206)', 'Saad Hasan Ellahie (2024545)', 'Ibrahim Umar (2024413)', 'Nohail Faraz (2024519)']),
   byLine(['Group 3, Software Engineering', 'Faculty of Computer Science and Engineering', 'Ghulam Ishaq Khan Institute of Engineering Sciences and Technology']),
   byLine(['Submitted to Engr. Israr Ahmad']),
@@ -116,7 +116,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '12 November 2026', 'Redrew all analysis models in UML following the course conventions, as editable draw.io sources: use case diagram with include and extend relationships, class diagram (replaces the ER diagram), three sequence diagrams, two communication diagrams, a state diagram and two activity diagrams with swimlanes. Rewrote Appendix G as fully dressed use cases (UC-01 to UC-14) matching the use case diagram. Updated the state model in B.2 to match the state diagram. Added wireframes of six main screens to 3.1 (Figures 3.1 and 3.2).', '1.3'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '13 November 2026', 'Applied SC-05: alerts arrive in a shared Gmail inbox read over IMAP instead of a Cloudflare Email Worker; backend hosted on Vercel with PostgreSQL on Neon or Supabase. Updated 2.1, 2.4 to 2.7, 3.3, 3.4, 4.3 (REQ-ING-03 to -06, new REQ-ING-12), NFR-PRF-02, NFR-SEC-04, 6.1, UC-05, UC-06, SD-01 and AD-01. Closed TBD-1 and TBD-6; narrowed TBD-3.', '1.4'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '14 November 2026', 'Applied SC-06 and SC-07, raised by a team member from the first live use of the app (not from interviews, which are still pending under TBD-5). SC-06: pots can be kept in a home account (new REQ-LED-12); a transfer between own accounts asks which pots moved (REQ-LED-06 superseded; new REQ-CPY-06 to -08); a loan register for money borrowed and lent with repayments and the amount owed shown on its pot; sorting a transaction as a loan asks for its details and records it on the register; repayments are suggested from open loans (4.12 raised to Should; new REQ-LON-04 to -10). SC-07: alerts arrive within seconds through Gmail push, with the scheduler as fallback (new REQ-ING-13; NFR-PRF-02 updated). Traceability matrix brought up to date with the built system. Closed TBD-3 for Meezan Bank and NayaPay.', '1.5'],
-    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Revised SC-06 after a transfer was sorted with one side only because the receiving wallet sent no alert, leaving that account short: an own transfer now always has both sides (REQ-CPY-08 reworded; new REQ-CPY-09 and -10). Raised from a team member\'s live use, not from interviews. Added NFR-QUA-08 (guided tour of the app for new users) in support of the usability objective O5.', '1.6'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Revised SC-06 after a transfer was sorted with one side only because the receiving wallet sent no alert, leaving that account short: an own transfer now always has both sides (REQ-CPY-08 reworded; new REQ-CPY-09 and -10). A team member found this while using the app; it did not come from interviews. Also added NFR-QUA-08 (a guided tour for new users), which supports usability objective O5.', '1.6'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '15 November 2026', 'Applied SC-08 from the first five interviews (INT-01 to INT-05): a setting for how suggestions are used (REQ-SUG-09), a daily safe-to-spend amount (REQ-AFF-05) and quick cash entry (REQ-LED-13). The interviews confirmed the ledger, protected pots, limits and loans as specified. Further interviews and the questionnaire remain open under TBD-5.', '1.7'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '16 November 2026', 'Applied SC-09: one payment can be split into parts, each with its own pot or loan, so a repayment can cover several loans (REQ-REV-06 to REQ-REV-08).', '1.8'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '16 November 2026', 'Added SC-10 (a list of people with loans grouped and netted per person, an account for every pot and every part, money-to-move reminders, a Keep in account choice, guards on moving money and on Reversal; REQ-LED-14 to -16, REQ-REV-09 to -11, REQ-LON-11 to -13) and SC-11 (loans kept in step between two users who link once, new feature 4.15, REQ-P2P-01 to -06).', '1.9'],
@@ -135,6 +135,7 @@ C.push(
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Rewrote passages for readability in Sections 1.1, 1.2, 1.4, 2.1, 2.4, 2.7, 3.1, 3.3, 4.2 to 4.7, B.5, 4.12, 4.14, 5.1, 5.3, 5.4, 6.1 to 6.3 and Appendix G (UC-08). Brought four statements up to date with the built system: 1.4 now names all five supported banks and wallets and the naive Bayes classifier (TBD-2), 1.4 no longer limits the recorded scope changes to SC-02 to SC-07, 2.4 lists the linked inboxes from Gmail, Outlook and iCloud (REQ-ING-16), and the B.5 table now gives the 5-minute polling interval used in 3.3 and docs/05-deployment. No requirement changed.', '3.4'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Appendix H.1: the draw.io links for SD-01 to SD-04 and the two DFDs now open the updated diagrams. No other change.', '3.5'],
     ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '1 December 2026', 'Web addresses in the references and Appendix H are now clickable links. Re-uploaded the SD-01 to SD-04 and DFD diagram files to Drive as proper draw.io files and updated their links in Appendix H.1. No requirement changed.', '3.6'],
+    ['Hamza Arif, Saad H. Ellahie, Ibrahim Umar, Nohail Faraz', '2 December 2026', 'Reworded more passages for readability in Sections 1.1, 1.2, 2.1, 2.2, 2.5, 3.3, 4 (ingestion, duplicates, Ask Tally, loans, own transfers), 5.2, 5.3, 6, B.1, B.2, B.5 and Appendix G. No requirement changed.', '3.7'],
   ]),
   gap(),
   p([{ text: 'Note on superseded baseline sections. ', bold: true }, 'Following discussion with the course instructor, this SRS specifies a hosted deployment (Vercel frontend, hosted FastAPI backend and managed PostgreSQL) and automatic email ingestion through user-configured forwarding. These supersede Scope Document Sections 4.1, 4.3 (X1), 4.4 and 7 as recorded in change requests SC-02 and SC-03 of the Scope Change Log. All other baseline decisions are unchanged.']),
@@ -158,7 +159,7 @@ C.push(
 C.push(
   h1('1. Introduction'),
   h2('1.1 Purpose'),
-  p('This Software Requirements Specification (SRS) sets out the functional and nonfunctional requirements of Tally, release 1.0, which is the version delivered at the end of the six-week Software Engineering semester project. It covers the whole system, which includes the React web client, the FastAPI application services, the database, the inbound email handler and the suggestion model. Moreover, it is the baseline that the design, implementation and acceptance tests are traced back to.'),
+  p('This Software Requirements Specification (SRS) sets out the functional and nonfunctional requirements of Tally, release 1.0, which is the version delivered at the end of the six-week Software Engineering semester project. It covers the whole system, which includes the React web client, the FastAPI application services, the database, the inbound email handler and the suggestion model. It is also the baseline that the design, implementation and acceptance tests are traced back to.'),
   h2('1.2 Document Conventions'),
   bullet([{ text: 'Requirement IDs: ', bold: true }, 'Each requirement has an ID of the form REQ-<AREA>-<nn>, for example REQ-LED-04. Nonfunctional requirements follow the form NFR-<TYPE>-<nn>, and business rules follow BR-<nn>.']),
   bullet([{ text: 'Shall and should: ', bold: true }, '"Shall" is used for a requirement that must be met, whereas "should" is used for one that is desirable but not essential.']),
@@ -190,8 +191,8 @@ C.push(
   ]),
   p('Section 2 gives the overall picture. Section 3 defines interfaces. Section 4 lists requirements feature by feature. Section 5 covers quality, safety and security. Appendices hold the glossary, analysis models, open items, traceability matrix and sources.'),
   h2('1.4 Product Scope'),
-  p('Tally is a hosted web application for students who keep their money across several bank accounts and wallets. It shows them how much of that money is set aside for commitments and how much is actually free to spend. To do this, it keeps physical accounts separate from budget pots that the user defines. Transactions are captured automatically from the forwarded alert emails of five banks and wallets (Meezan Bank, NayaPay, Askari Bank, HBL and Easypaisa), and each one is validated and checked for duplicates before it is recorded. Moreover, Tally suggests what each transaction was for, using a naive Bayes classifier trained on the user\'s own confirmed history. The user reviews any case Tally is unsure about, and every change can be reversed.'),
-  p('The full vision, the objectives (O1 to O5) and the exclusions are already defined in the Project Scope Document [2], hence they are not repeated here. Every scope change made since that baseline is recorded in the Scope Change Log [3].'),
+  p('Tally is a hosted web application for students who keep their money across several bank accounts and wallets. It shows them how much of that money is set aside for commitments and how much is actually free to spend. It does this by keeping physical accounts separate from the budget pots the user defines. Transactions are captured automatically from the forwarded alert emails of five banks and wallets (Meezan Bank, NayaPay, Askari Bank, HBL and Easypaisa), and each one is validated and checked for duplicates before it is recorded. Tally also suggests what each transaction was for, using a naive Bayes classifier trained on the user\'s own confirmed history. The user reviews anything Tally is unsure about, and every change can be undone.'),
+  p('The full vision, the objectives (O1 to O5) and the exclusions are defined in the Project Scope Document [2], so they are not repeated here. Every scope change made since that baseline is recorded in the Scope Change Log [3].'),
   h2('1.5 References'),
   ...[
     '[1] H. Arif, S. H. Ellahie, I. Umar, and N. Faraz, "Feasibility Report: Tally," v1.2, FCSE, GIKI, 11 Oct. 2026.',
@@ -210,8 +211,8 @@ C.push(
 C.push(
   h1('2. Overall Description'),
   h2('2.1 Product Perspective'),
-  p('Tally is a new, self-contained product. It is not part of any larger system, and it does not connect to any bank directly. Instead, it replaces the manual routine of checking several banking apps, keeping track of reserves in one\'s head and maintaining a record in notes or a spreadsheet. Although it builds on established ideas, such as envelope budgeting from Goodbudget [4] and transaction rules from Actual Budget [5], it has been built independently.'),
-  p('The system is made up of six major components, listed in the table below. Furthermore, Figure B.15 shows the layered client-server architecture, Figure B.16 shows the software components and Figure B.17 shows how they are deployed.'),
+  p('Tally is a new, self-contained product. It is not part of any larger system, and it does not connect to any bank directly. It replaces the routine of checking several banking apps, keeping track of reserves in one\'s head and maintaining a record in notes or a spreadsheet. It builds on established ideas, such as envelope budgeting from Goodbudget [4] and transaction rules from Actual Budget [5], but the team built it independently.'),
+  p('The system is made up of six major components, listed in the table below. Figure B.15 shows the layered client-server architecture, Figure B.16 shows the software components and Figure B.17 shows how they are deployed.'),
   table([2300, 2600, W - 4900], [
     ['Component', 'Technology', 'Responsibility'],
     ['Web client', 'React installable web app (PWA) on Vercel', 'All user screens, saved data per account, push notifications; talks only to the API'],
@@ -250,22 +251,22 @@ C.push(
     'Client: Tally runs on current versions of Chrome, Edge, Firefox and Safari, on both desktop and mobile. The layout adjusts to screens as narrow as 360 px.',
     'Server: The API is written in Python 3.12 with FastAPI and runs on Vercel Functions (serverless). The database is PostgreSQL 15 or later, hosted on Neon or Supabase.',
     'Email: Tally uses one Gmail inbox owned by the project, with plus-addressing to tell users apart. Users forward their bank alerts to it from Gmail, Outlook, iCloud or any other inbox they have linked (REQ-ING-16).',
-    'Development: The team works on Windows, macOS and Linux laptops. SQLite is used for local runs and tests, whilst Git and GitHub are used for source control.',
+    'Development: The team works on Windows, macOS and Linux laptops. SQLite is used for local runs and tests, and Git and GitHub handle source control.',
   ].map(t => bullet(t)),
   h2('2.5 Design and Implementation Constraints'),
   ...[
     'Schedule: six-week semester; feature freeze at the end of Week 4 (SCP 7).',
     'Effort: 160 planned plus 20 contingency person-hours (SCP 7); SC-02 and SC-03 add an estimated 18 to 27 hours (SCL 4).',
-    'Cost: cash spending capped at PKR 3,000 for model calls and any paid hosting; no domain is purchased (SCP 7; SCL SC-02, SC-05).',
+    'Cost: cash spending is capped at PKR 3,000 for model calls and any paid hosting, and no domain is purchased (SCP 7; SCL SC-02, SC-05).',
     'Technology: React, Python/FastAPI, PostgreSQL/SQLite, Gmail IMAP, Vercel (SCP 4.1; SCL SC-02, SC-05).',
     'Currency: PKR only; no credit cards or foreign currencies (SCP X3).',
     'No connection to bank systems and no payment initiation (SCP X2).',
     'The suggestion model may not execute queries, change amounts or formulas, or bypass approvals (SCP X6).',
-    'Real transaction data must not appear in the public repository, reports or screenshots (SCP 7).',
+    'Real transaction data must stay out of the public repository, reports and screenshots (SCP 7).',
   ].map(t => bullet(t)),
   h2('2.6 User Documentation'),
   ...[
-    'In-app onboarding: a short guided setup for accounts, pots and email forwarding, and a guided tour of every screen (NFR-QUA-08).',
+    'In-app onboarding: a short guided setup for accounts, pots and email forwarding, plus a tour of every screen (NFR-QUA-08).',
     'Email forwarding setup guide for Gmail, with screenshots using synthetic data.',
     'Help page explaining accounts versus pots, Pending, protected pots and the review inbox.',
     'Developer README and automatically generated API documentation (OpenAPI) in the repository.',
@@ -289,7 +290,7 @@ C.push(
 C.push(
   h1('3. External Interface Requirements'),
   h2('3.1 User Interfaces'),
-  p('The web client is a responsive single-page application that comes in a light and a dark mode. On phones, every screen after sign-in shares a floating tab bar at the bottom with five tabs: Home, Review, Pots, Loans and You. The You tab opens Accounts, Transactions, Rules, Spending, Bills & limits, Can I afford it? and Settings. On wider screens, the same destinations sit in a side bar instead. Moreover, the Review tab carries a badge with the number of items waiting to be reviewed. Money is always shown in PKR with thousands separators. Errors appear in plain language right next to the field they relate to, and any destructive or protected action asks for confirmation in a dialog that states exactly what will happen.'),
+  p('The web client is a responsive single-page application that comes in a light and a dark mode. On phones, every screen after sign-in shares a floating tab bar at the bottom with five tabs: Home, Review, Pots, Loans and You. The You tab opens Accounts, Transactions, Rules, Spending, Bills & limits, Can I afford it? and Settings. On wider screens, the same destinations sit in a side bar instead. The Review tab also carries a badge with the number of items waiting to be reviewed. Money is always shown in PKR with thousands separators. Errors appear in plain language right next to the field they relate to, and any destructive or protected action asks for confirmation in a dialog that states exactly what will happen.'),
   table([2400, W - 2400], [
     ['Screen', 'Purpose'],
     ['Sign in / Register', 'Account creation and sign-in (4.1)'],
@@ -322,7 +323,7 @@ C.push(
     ['SQLite', '3.x', 'Local development and automated tests.'],
     ['Gmail (ingestion inbox)', 'IMAP over TLS, imap.gmail.com:993', 'Holds the forwarded alerts. The API fetches each message and then deletes it permanently. It signs in with an app password that is kept only in the server\'s environment variables.'],
     ['Scheduler', 'cron-job.org (free)', 'Calls POST /internal/poll-inbox every 5 minutes, with a shared secret in the request header.'],
-    ['LLM provider', 'Groq (gpt-oss-120b; gpt-oss-20b backup; Whisper large-v3-turbo for voice), HTTPS', 'Used by Ask Tally (4.16). Tally sends the user\'s message, the earlier messages of the open chat, today\'s date, the names of the user\'s accounts, pots, people and labels, and the user\'s totals. It never sends account numbers, emails or alert text (REQ-AI-05). In return, the model sends back one JSON object containing a reply and a list of actions. Each action is checked before it becomes a draft, and nothing is saved until the user saves it.'],
+    ['LLM provider', 'Groq (gpt-oss-120b; gpt-oss-20b backup; Whisper large-v3-turbo for voice), HTTPS', 'Used by Ask Tally (4.16). Tally sends the user\'s message, the earlier messages of the open chat, today\'s date, the names of the user\'s accounts, pots, people and labels, and the user\'s totals. It never sends account numbers, emails or alert text (REQ-AI-05). The model replies with one JSON object holding a reply and a list of actions. Each action is checked before it becomes a draft, and nothing is saved until the user saves it.'],
     ['Web Push services', 'Whichever the browser uses (Google FCM, Apple, Mozilla), HTTPS', 'Used for notifications (4.17). Tally sends a VAPID-signed POST with the notification encrypted for the device (RFC 8291). Each notification carries a title, one line of text and a link. The push service replies with 201, or with 404 or 410 once the device is gone.'],
     ['ML classifier', 'scikit-learn', 'Trained on the user\'s confirmed history; returns the same proposal schema.'],
     ['Vercel', 'Hobby plan', 'Hosts the built React client and runs the FastAPI service as a function, with environment secrets.'],
@@ -373,10 +374,10 @@ C.push(
     ['NFR-PRF-01', 'Ledger operations (post, transfer, reallocate, correct) shall complete within 500 ms at the 95th percentile for a user with up to 10,000 transactions, excluding backend cold start.', 'SCP O4; BRN-01'],
     ['NFR-PRF-02', 'A forwarded alert shall appear in Tally (posted or in review) within 30 seconds of reaching the ingestion address through Gmail push, and within 6 minutes when push is unavailable (5-minute scheduler interval plus processing).', 'SCL SC-03; SC-05; SC-07'],
     ['NFR-PRF-03', 'A suggestion shall be returned within 5 seconds at the 95th percentile. If it takes longer, the user shall not be blocked, and the item simply stays in review.', 'SCP O3; FSR 4.1'],
-    ['NFR-PRF-04', 'Opening or refreshing the app shall need only one request for Home and the menu, with the session check and reminders sent alongside it, rather than one request per figure. A signed-in user shall see their last figures straight away while the fresh ones load. Moreover, every screen other than Home and sign-in shall only load its code when it is first opened.', 'SCL SC-20'],
+    ['NFR-PRF-04', 'Opening or refreshing the app shall need only one request for Home and the menu, with the session check and reminders sent alongside it, rather than one request per figure. A signed-in user shall see their last figures straight away while the fresh ones load. Every screen other than Home and sign-in shall only load its code when it is first opened.', 'SCL SC-20'],
     ['NFR-PRF-05', 'Dashboard and review screens shall become usable within 3 seconds on a typical mobile connection, excluding backend cold start.', 'BRN-01'],
   ]),
-  p('Rationale: free hosting tiers may put the backend to sleep when idle, so cold starts are excluded from these targets and recorded separately in testing.', { italics: true }),
+  p('Rationale: free hosting tiers can put the backend to sleep when idle. Cold starts are left out of these targets and recorded separately in testing.', { italics: true }),
   h2('5.2 Safety Requirements'),
   p('In Tally, "safety" means protecting the user from wrong financial records and from acting on wrong information.'),
   nfr([
@@ -405,10 +406,10 @@ C.push(
     ['NFR-QUA-03 Testability', 'Automated test coverage of the ledger and parsing modules shall be at least 80 percent of lines.', 'BRN-01'],
     ['NFR-QUA-04 Usability', 'At least three pilot students shall complete allocation, import and correction tasks after an introduction of no more than 10 minutes.', 'SCP O5'],
     ['NFR-QUA-05 Maintainability', 'Each alert source shall be built as its own parser module behind a common interface. Hence, a new bank can be added without changing any ledger code.', 'BRN-01; FSR R1'],
-    ['NFR-QUA-06 Availability', 'Availability is best effort on the free tiers, and there is no formal uptime commitment for release 1.0. However, ingestion shall not lose an email that arrives while the API is asleep, because the handler retries.', 'SCL SC-02, SC-03'],
+    ['NFR-QUA-06 Availability', 'Availability is best effort on the free tiers, and there is no formal uptime commitment for release 1.0. Ingestion shall still not lose an email that arrives while the API is asleep, because the handler retries.', 'SCL SC-02, SC-03'],
     ['NFR-QUA-07 Portability', 'The client shall work on the browsers listed in 2.4, at screen widths of 360 px and above.', 'BRN-01'],
     ['NFR-QUA-08 Guided tour', 'On a user\'s first sign-in, the app shall offer a guided tour that highlights each main screen and control one by one and explains it in a short card. The tour shall be skippable at any step, shown only once per device, and available to replay from Settings. This supports NFR-QUA-04.', 'SCP O5'],
-    ['NFR-QUA-09 Uncluttered screens', 'Screens shall not carry explanatory captions under headings, fields and controls. Instead, any explanation a user may need shall sit behind an info icon, which opens it in place without leaving the screen. Choices from a short list, such as the pots in Move money, shall be shown as tiles to tap rather than the phone\'s own picker. Moreover, a sheet shall not open the keyboard until the user taps a field. This supports NFR-QUA-04.', 'SCL SC-21'],
+    ['NFR-QUA-09 Uncluttered screens', 'Screens shall not carry explanatory captions under headings, fields and controls. Any explanation a user may need shall sit behind an info icon, which opens it in place without leaving the screen. Choices from a short list, such as the pots in Move money, shall be shown as tiles to tap rather than the phone\'s own picker. A sheet shall also not open the keyboard until the user taps a field. This supports NFR-QUA-04.', 'SCL SC-21'],
     ['NFR-QUA-10 Light and dark modes', 'The client shall offer a light and a dark mode, which the user switches in Settings and which is remembered on the device. Motion, such as page transitions, the tab bar shrinking on scroll and press feedback, shall only animate transform and opacity. It shall also be turned off whenever the device asks for reduced motion.', 'SCL SC-26'],
   ]),
   h2('5.5 Business Rules'),
@@ -440,7 +441,7 @@ C.push(
     'The licences of all third-party libraries shall be recorded, and any notices they require shall be kept.',
   ].map(t => bullet(t)),
   h2('6.3 Data Retention'),
-  p('User data is kept until the user deletes it or deletes their account. Raw alert content is not kept after parsing (REQ-ING-06). Moreover, the data of pilot participants is deleted at the end of the course, unless a participant chooses to keep their account.'),
+  p('User data is kept until the user deletes it or deletes their account. Raw alert content is not kept after parsing (REQ-ING-06). The data of pilot participants is also deleted at the end of the course, unless a participant chooses to keep their account.'),
 );
 
 // ================= APPENDICES =================
@@ -509,13 +510,13 @@ C.push(
   ]),
   p('Figures B.1 to B.11, B.16 to B.18 follow UML 2 notation as taught in the course; Figure B.14 uses Crow\'s Foot notation. Every figure in this appendix, including the data flow diagrams (B.12, B.13, B.13a to B.13e) and the architecture diagram (B.15), has an editable draw.io source in the repository (tools/doc-builders/srs/diagrams/drawio/); open it at app.diagrams.net or in draw.io Desktop, and re-export the PNG after editing.'),
   h2('B.3 Use Case Diagram'),
-  ...figure('uml/01-use-case-diagram.png', 'Figure B.1: Use case model. Descriptions of UC-01 to UC-16 are in Appendix G'),
+  ...figure('uml/01-use-case-diagram.png', 'Figure B.1: Use case model (UC-01 to UC-16 are described in Appendix G)'),
   h2('B.4 Class Diagram'),
-  p('The domain model is drawn as two class diagrams so that it stays readable. Figure B.2a holds the ledger and alert parsing; Figure B.2b holds planning, loans, linked inboxes and notifications. User, Transaction and Pot appear in both; in B.2b their compartments are suppressed.'),
+  p('The domain model is split into two class diagrams to keep it readable. Figure B.2a holds the ledger and alert parsing; Figure B.2b holds planning, loans, linked inboxes and notifications. User, Transaction and Pot appear in both; in B.2b their compartments are suppressed.'),
   ...figure('uml/02-class-diagram.png', 'Figure B.2a: Class diagram, ledger and alert parsing'),
   ...figure('uml/02b-class-diagram-planning.png', 'Figure B.2b: Class diagram, planning, loans, linked inboxes and notifications'),
   h2('B.5 Sequence Diagrams'),
-  p('Every sequence diagram separates synchronous and asynchronous interaction (Sommerville, ch. 17). A synchronous call (solid line, filled arrowhead) makes the caller wait; its result comes back as a return message (dashed line, open arrowhead) labelled with the value returned, for example "alert : ParsedAlert". An asynchronous message (solid line, open arrowhead) is sent without waiting for an answer. Each diagram carries a legend, and its title says which kind of process it is.'),
+  p('Every sequence diagram separates synchronous and asynchronous interaction (Sommerville, ch. 17). A synchronous call (solid line, filled arrowhead) makes the caller wait, and its result comes back as a return message (dashed line, open arrowhead) labelled with the value returned, for example "alert : ParsedAlert". An asynchronous message (solid line, open arrowhead) is sent without waiting for an answer. Each diagram carries a legend, and its title says which kind of process it is.'),
   p('Lifelines follow the course notation (week 9 and 10): a human actor is a stick figure, every other lifeline is named [instance]:Class, using the class names of Figures B.2a and B.2b and the backend services, with its role in brackets: Boundary (a screen or the inbox the system reads), Control (logic that coordinates the use case), Entity (a stored domain object) or Active Object (one that starts work on its own, such as the scheduler). An object made during the interaction is drawn where the «create» message reaches it (txn:Transaction in SD-01, entry:JournalEntry in SD-03). A loop fragment repeats its messages for each item named in its guard; alt chooses one branch; opt runs only when its guard holds.'),
   table([2600, 2700, 2400, W - 7700], [
     ['Process', 'Kind', 'Who waits', 'Shown in'],
@@ -686,7 +687,7 @@ C.push(
 // Use cases
 C.push(
   h1('Appendix G: Fully Dressed Use Cases'),
-  p('Each use case below matches an oval in Figure B.1 and is written in the fully dressed format used in the course. The included and extending use cases from the diagram (Screen for Secrets, Parse Alert, Suggest Category, Pair Own Transfer, Save Categorisation Rule, Confirm Protected Pot, Merge Counterparties and Discard Transaction) are shown as marked steps and extensions of their base use case. Extensions are numbered by the step they branch from, and *a applies at any step.'),
+  p('Each use case below matches an oval in Figure B.1 and follows the fully dressed format from the course. The included and extending use cases in the diagram (Screen for Secrets, Parse Alert, Suggest Category, Pair Own Transfer, Save Categorisation Rule, Confirm Protected Pot, Merge Counterparties and Discard Transaction) appear as marked steps and extensions of their base use case. Extensions are numbered by the step they branch from, and *a applies at any step.'),
   table([1300, 4500, 3226], [
     ['ID', 'Use case', 'Primary actor'],
     ...useCases.map(u => [u.id, u.name, u.actor]),
@@ -792,5 +793,5 @@ const doc = new Document({
   }],
 });
 
-const out = path.join(process.env.OUT || '.', 'SRS-v3.6.docx');
+const out = path.join(process.env.OUT || '.', 'SRS-v3.7.docx');
 Packer.toBuffer(doc).then(buf => { fs.writeFileSync(out, buf); console.log('reqs', allReqs.length); });

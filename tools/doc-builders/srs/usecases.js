@@ -6,7 +6,7 @@
 const SCOPE = 'Tally web application (client, API and inbox poller)';
 const USER = 'Student User';
 const S_USER = (interest) => ['Student User', interest];
-const S_TEAM = ['Tally team (maintainers)', 'Wants every change to be journaled and testable, with no secrets in logs or storage.'];
+const S_TEAM = ['Tally team (maintainers)', 'Wants every change journaled and testable, and no secrets in logs or storage.'];
 
 module.exports.useCases = [
   {
