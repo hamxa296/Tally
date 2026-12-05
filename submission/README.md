@@ -10,4 +10,4 @@ Group 3, Software Engineering. Submitted to Engr. Israr Ahmad, 5 December 2026.
 | `Tally-SRS-Diagram-Links.pdf` | Each figure with its image, source file and editable draw.io link |
 | Turnitin report | Plagiarism and AI writing report for the SRS (added by the team) |
 
-The draw.io sources are also in [`design/diagrams/drawio`](../design/diagrams/drawio).
+The draw.io sources are also in [`design/diagrams/drawio`](../design/diagrams/drawio) and in the shared Google Drive folder linked in `Tally-SRS-Diagram-Links.pdf`.
