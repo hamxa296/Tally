@@ -72,7 +72,9 @@ export default function Pots() {
   const pots = useLoad(api.pots, [], 'pots');
   const s = useLoad(api.summary, [], 'summary');
   const limits = useLoad(api.limits, [], 'limits');
-  const [sheet, setSheet] = useState<null | 'new' | { new: number | null } | { move: number } | { edit: Pot }>(null);
+  const [sheet, setSheet] = useState<null | 'new' | { new: number | null } | { move: number } | { edit: Pot }
+    | { fix: { from: number; amount: string; account: string } }>(null);
+  const toast = useToast();
   const pendingTx = useLoad(() => api.transactions('pending', 1), [], 'txns:pending:1');   // only whether there is any
   const visible = (pots.data ?? []).filter((p) => !p.archived && (p.kind !== 'pending' || (pendingTx.data?.length ?? 0) > 0));
   const user = visible.filter((p) => p.kind === 'user');
@@ -80,6 +82,23 @@ export default function Pots() {
   const inPots = user.reduce((a, p) => a + toPaisa(p.balance), 0);
   const accounts = useLoad(api.accounts, [], 'accounts');
   const groups = useMemo(() => groupPots(visible, accounts.data ?? []), [visible, accounts.data]);
+
+  /** "Short" means pots kept in this account claim more than it holds. First undo any pot moves
+   *  left behind by a transfer that was undone; if it's still short, take the extra out of a pot here
+   *  and leave it not in a pot (no bank move needed), so the user can carry on from today. */
+  const fixShort = async (g: PotGroup) => {
+    try {
+      const { reversed } = await api.repairPots();
+      if (reversed > 0) {
+        toast(`Undid ${reversed} pot move${reversed === 1 ? '' : 's'} left over from an undone transfer`);
+        refresh('data');
+        return;
+      }
+    } catch { /* fall through to the manual fix */ }
+    const biggest = [...g.pots].sort((a, b) => toPaisa(b.balance) - toPaisa(a.balance))[0];
+    if (!biggest) return;
+    setSheet({ fix: { from: biggest.id, amount: fromPaisa(-g.unclaimed), account: g.title } });
+  };
 
   const card = (p: Pot) => {
     const out = toPaisa(p.spent_month ?? '0');   // totalled by the server
@@ -136,7 +155,11 @@ export default function Pots() {
               {g.account && g.unclaimed > 0 && (
                 <button type="button" className="chip" style={{ marginBottom: 6 }} onClick={() => setSheet({ move: unalloc?.id ?? 0 })}>{pkr(fromPaisa(g.unclaimed))} not in a pot · Sort it</button>
               )}
-              {g.account && g.unclaimed < 0 && <p className="short-chip">{pkr(fromPaisa(-g.unclaimed))} short: pots here hold more than the account</p>}
+              {g.account && g.unclaimed < 0 && (
+                <button type="button" className="short-chip" onClick={() => fixShort(g)}>
+                  {pkr(fromPaisa(-g.unclaimed))} short: pots here hold more than the account · Fix it
+                </button>
+              )}
               <div className="card list">
                 {g.pots.map(card)}
                 <button className="item" onClick={() => setSheet({ new: g.account?.id ?? null })}>
@@ -154,6 +177,11 @@ export default function Pots() {
           to={sheet.move === unalloc?.id || !sheet.move ? user[0]?.id : unalloc?.id} onClose={() => setSheet(null)} />
       )}
       {sheet && typeof sheet === 'object' && 'edit' in sheet && <EditPot pot={sheet.edit} onClose={() => setSheet(null)} />}
+      {sheet && typeof sheet === 'object' && 'fix' in sheet && pots.data && (
+        <MoveMoneySheet pots={pots.data} from={sheet.fix.from} to={unalloc?.id} amount={sheet.fix.amount}
+          note={`Pots in ${sheet.fix.account} hold ${pkr(sheet.fix.amount)} more than the account has. Choose the pot that has too much; the extra goes to Not in a pot, and nothing has to move between banks.`}
+          onClose={() => setSheet(null)} />
+      )}
     </div>
   );
 }

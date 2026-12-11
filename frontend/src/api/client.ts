@@ -128,6 +128,7 @@ export const api = {
   createAccount: (a: { name: string; kind: string; opening_balance: string; identifier?: string | null; institution?: string | null }) =>
     request<Account>('POST', '/accounts', a),
   pots: () => request<Pot[]>('GET', '/pots'),
+  repairPots: () => request<{ reversed: number }>('POST', '/pots/repair'),
   createPot: (name: string, isProtected: boolean, account_id: number | null = null) =>
     request<Pot>('POST', '/pots', { name, protected: isProtected, account_id }),
   updatePot: (id: number, patch: { name?: string; protected?: boolean; archived?: boolean; account_id?: number | null }) =>

@@ -121,13 +121,15 @@ export function NewPotSheet({ onClose, accountId = null }: { onClose: () => void
   );
 }
 
-export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?: number; to?: number; onClose: () => void }) {
+export function MoveMoneySheet({ pots, from, to, amount: startAmount, note, onClose }: {
+  pots: Pot[]; from?: number; to?: number; amount?: string; note?: string; onClose: () => void;
+}) {
   const toast = useToast();
   const movable = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const unalloc = movable.find((p) => p.kind === 'unallocated');
   const [src, setSrc] = useState<number>(from ?? unalloc?.id ?? movable[0]?.id);
   const [dst, setDst] = useState<number>(to ?? movable.find((p) => p.id !== (from ?? unalloc?.id))?.id ?? movable[0]?.id);
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(startAmount ?? '');
   const [confirm, setConfirm] = useState<string | null>(null);
   const { busy, error, setError, run } = useSubmit(() => { toast('Money moved'); onClose(); });
   useEffect(() => { if (dst === src) { const next = movable.find((p) => p.id !== src); if (next) setDst(next.id); } }, [src, dst, movable]);
@@ -174,6 +176,7 @@ export function MoveMoneySheet({ pots, from, to, onClose }: { pots: Pot[]; from?
   return (
     <Sheet title="Move money" onClose={onClose}>
       <form className="stack" onSubmit={(e) => submit(e, !!confirm)}>
+        {note && <p className="small muted" style={{ margin: 0 }}>{note}</p>}
         <label className="field">How much?
           <input className="input money" inputMode="decimal" enterKeyHint="done" value={amount} placeholder="PKR 0"
             onChange={(e) => { setAmount(e.target.value); setConfirm(null); }} />
