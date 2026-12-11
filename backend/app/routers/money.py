@@ -121,6 +121,12 @@ def reallocate(body: ReallocationIn, user: User = Depends(current_user), db: Ses
                                     confirm_protected=body.confirm_protected, operation_id=body.operation_id))
 
 
+@router.post("/pots/repair")
+def repair_pots(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, int]:
+    """Undo pot moves left behind by transfers that were sent back to Review or unlinked."""
+    return {"reversed": ledger.repair_transfer_pots(db, user.id)}
+
+
 @router.post("/entries/{entry_id}/reverse", response_model=EntryOut, status_code=201)
 def reverse(entry_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return _entry(ledger.reverse_entry(db, user.id, entry_id))

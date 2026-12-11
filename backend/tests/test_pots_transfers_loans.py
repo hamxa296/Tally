@@ -804,3 +804,73 @@ def test_transfer_pot_move_cannot_take_more_than_the_pot_holds(db):
     with pytest.raises(ledger.InvalidOperation):   # split rows from the same pot count together
         ledger.move_transfer_pots(db, u.id, out.id, [ledger.PotMove(ra.id, rn.id, 1_000_000),
                                                      ledger.PotMove(ra.id, rn.id, 1_000_000)], confirm_protected=True)
+
+
+# ---------------------------------------------------------------- failsafe: undone transfers never leave pot moves behind
+def _askari_meezan(db):
+    u = make_user(db, "undo@example.com")
+    a = ledger.create_account(db, u.id, "Askari", AccountKind.bank, 0)
+    m = ledger.create_account(db, u.id, "Meezan", AccountKind.bank, 0)
+    pa = ledger.create_pot(db, u.id, "Savings A", account_id=a.id)
+    pm = ledger.create_pot(db, u.id, "Savings M", account_id=m.id)
+    t, _ = ledger.record_transaction(db, u.id, a.id, 5_000_000, Direction.credit, T0)
+    ledger.assign_transaction(db, u.id, t.id, Intent.income, pa.id)
+    out, _ = ledger.record_transaction(db, u.id, a.id, 1_000_000, Direction.debit, T0 + timedelta(hours=1))
+    inc, _ = ledger.record_transaction(db, u.id, m.id, 1_000_000, Direction.credit, T0 + timedelta(hours=1, minutes=1))
+    ledger.complete_transfer(db, u.id, out.id)
+    db.refresh(out)
+    ledger.move_transfer_pots(db, u.id, out.id, [ledger.PotMove(pa.id, pm.id, 1_000_000)])
+    return u, a, m, pa, pm, out, inc
+
+
+def _pots_match_accounts(db, u, a, m, pa, pm):
+    b = bal(db, u.id)
+    return b.accounts[a.id] == b.pots[pa.id] and b.accounts[m.id] == b.pots[pm.id]
+
+
+def test_undo_then_sort_again_and_move_pots_again_counts_once(db):
+    u, a, m, pa, pm, out, inc = _askari_meezan(db)
+    ledger.unassign_transaction(db, u.id, inc.id)          # undo from the receiving side
+    ledger.complete_transfer(db, u.id, inc.id)
+    db.refresh(out)
+    assert out.pot_move_pending is True
+    ledger.move_transfer_pots(db, u.id, out.id, [ledger.PotMove(pa.id, pm.id, 1_000_000)])
+    assert _pots_match_accounts(db, u, a, m, pa, pm)
+    assert ledger.repair_transfer_pots(db, u.id) == 0
+
+
+def test_pot_moves_of_a_transfer_that_no_longer_stands_are_reversed(db):
+    """A link broken outside the normal undo (older data, a bug) leaves pot moves behind: the
+    failsafe reverses them, and pots match their accounts again."""
+    u, a, m, pa, pm, out, inc = _askari_meezan(db)
+    out.related_txn_id = inc.related_txn_id = None        # simulate the old bug
+    out.status = inc.status = ledger.TxnStatus.pending
+    db.commit()
+    assert ledger.repair_transfer_pots(db, u.id) == 1
+    b = bal(db, u.id)
+    assert (b.pots[pa.id], b.pots[pm.id]) == (5_000_000, 0)
+    assert ledger.repair_transfer_pots(db, u.id) == 0      # nothing twice
+
+
+def test_discarding_a_side_takes_its_pot_moves_with_it(db):
+    u, a, m, pa, pm, out, inc = _askari_meezan(db)
+    ledger.unassign_transaction(db, u.id, out.id)
+    ledger.discard_transaction(db, u.id, inc.id)
+    b = bal(db, u.id)
+    assert (b.pots[pa.id], b.pots[pm.id]) == (5_000_000, 0)
+
+
+def test_moving_pots_back_cancels_the_open_move_money_todo(db):
+    u = make_user(db, "back@example.com")
+    a = ledger.create_account(db, u.id, "Askari", AccountKind.bank, 0)
+    m = ledger.create_account(db, u.id, "Meezan", AccountKind.bank, 0)
+    pa = ledger.create_pot(db, u.id, "A", account_id=a.id)
+    pm = ledger.create_pot(db, u.id, "M", account_id=m.id)
+    t, _ = ledger.record_transaction(db, u.id, a.id, 3_000_000, Direction.credit, T0)
+    ledger.assign_transaction(db, u.id, t.id, Intent.income, pa.id)
+    ledger.reallocate(db, u.id, pa.id, pm.id, 1_000_000)   # to-do: move 10,000 Askari -> Meezan
+    ledger.reallocate(db, u.id, pm.id, pa.id, 1_000_000)   # changed my mind: moved the pots back
+    assert moves.open_moves(db, u.id) == []
+    ledger.reallocate(db, u.id, pa.id, pm.id, 1_000_000)
+    ledger.reallocate(db, u.id, pm.id, pa.id, 400_000)
+    assert [(x.from_account_id, x.to_account_id, x.amount) for x in moves.open_moves(db, u.id)] == [(a.id, m.id, 600_000)]

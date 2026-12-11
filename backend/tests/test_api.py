@@ -294,3 +294,10 @@ def test_api_moves_list_and_done(client):
     assert client.get("/moves", headers=h).json() == []
     assert client.post(f"/moves/{m['id']}/done", headers=h).status_code == 400
 
+
+
+def test_pots_repair_finds_nothing_to_undo_in_a_clean_workspace(client):
+    h = signup(client)
+    r = client.post("/pots/repair", headers=h)
+    assert r.status_code == 200 and r.json() == {"reversed": 0}
+    assert client.post("/pots/repair").status_code == 401

@@ -37,7 +37,21 @@ def plan_between(db: Session, user_id: int, from_account_id: int | None, to_acco
     """Pot money moved between pots kept in different accounts: the cash has to follow (REQ-LED-15)."""
     if from_account_id is None or to_account_id is None or from_account_id == to_account_id or amount <= 0:
         return
-    db.add(AccountMove(user_id=user_id, from_account_id=from_account_id, to_account_id=to_account_id, amount=amount))
+    # Moving pots back the other way undoes an earlier move that hasn't been done at the bank yet:
+    # the open to-dos cancel out instead of asking for money to go both ways (REQ-LED-15).
+    for back in db.scalars(select(AccountMove).where(
+            AccountMove.user_id == user_id, AccountMove.done_at.is_(None), AccountMove.txn_id.is_(None),
+            AccountMove.from_account_id == to_account_id, AccountMove.to_account_id == from_account_id,
+    ).order_by(AccountMove.id.desc())):
+        if amount <= 0:
+            break
+        take = min(amount, back.amount)
+        back.amount -= take
+        amount -= take
+        if back.amount == 0:
+            db.delete(back)
+    if amount > 0:
+        db.add(AccountMove(user_id=user_id, from_account_id=from_account_id, to_account_id=to_account_id, amount=amount))
     db.flush()
 
 

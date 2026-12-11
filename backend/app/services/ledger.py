@@ -682,6 +682,8 @@ def _resume_linked_transfer(db: Session, user_id: int, txn: Transaction,
             if other.assignment_entry_id is not None:
                 _reverse(db, user_id, other.assignment_entry_id, new_operation_id())
             other.intent, other.pot_id, other.status, other.assignment_entry_id = None, None, TxnStatus.pending, None
+    db.flush()
+    undo_stray_transfer_pots(db, user_id, [txn.id, other.id if other is not None else None])
     return None
 
 
@@ -751,8 +753,8 @@ def discard_transaction(db: Session, user_id: int, transaction_id: int) -> Trans
             pots = [(p.pot_id, -p.amount) for p in entry.postings if p.pot_id is not None]
             _post(db, user_id, new_operation_id(), EntryKind.reversal, accs, pots, reverses_id=entry.id,
                   transaction_id=txn.id, memo=f"Discarded: reverses entry {entry.id}")
+        other = db.get(Transaction, txn.related_txn_id) if txn.related_txn_id is not None else None
         if txn.related_txn_id is not None:
-            other = db.get(Transaction, txn.related_txn_id)
             if other is not None and other.related_txn_id == txn.id:
                 other.related_txn_id = None
                 other.pot_move_pending = False
@@ -760,6 +762,8 @@ def discard_transaction(db: Session, user_id: int, transaction_id: int) -> Trans
         from app.services import moves
         moves.cancel_for(db, txn.id)
         txn.status, txn.auto_sorted = TxnStatus.discarded, False
+        db.flush()
+        undo_stray_transfer_pots(db, user_id, [txn.id, other.id if other is not None else None])
     return txn
 
 
@@ -814,6 +818,45 @@ def _transfer_entries(db: Session, user_id: int, out_txn_id: int) -> list[Journa
     return [e for e in entries if e.id not in reversed_ids]
 
 
+def _is_live_transfer_out(db: Session, txn: Transaction | None) -> bool:
+    """The sending side of a transfer that is still sorted and linked to its other side."""
+    if txn is None or txn.status != TxnStatus.assigned or txn.direction != Direction.debit:
+        return False
+    return _transfer_legs(db, txn) is not None and db.get(Transaction, txn.related_txn_id).status == TxnStatus.assigned
+
+
+def undo_stray_transfer_pots(db: Session, user_id: int, txn_ids: list[int] | None = None) -> int:
+    """Failsafe: pot moves recorded for a transfer only stand while that transfer does. If a transfer
+    was sent back to Review, discarded, unlinked or relinked to another side, its pot moves are
+    reversed here, so moving the pots again can never count them twice. Returns how many it reversed.
+    With txn_ids, only those transactions are checked; otherwise every transfer pot move is."""
+    q = select(JournalEntry).where(JournalEntry.user_id == user_id, JournalEntry.kind == EntryKind.reallocation,
+                                   JournalEntry.transaction_id.is_not(None))
+    if txn_ids is not None:
+        ids = [i for i in txn_ids if i is not None]
+        if not ids:
+            return 0
+        q = q.where(JournalEntry.transaction_id.in_(ids))
+    entries = list(db.scalars(q))
+    if not entries:
+        return 0
+    reversed_ids = set(db.scalars(select(JournalEntry.reverses_id).where(
+        JournalEntry.reverses_id.in_([e.id for e in entries]))))
+    n = 0
+    for e in entries:
+        if e.id in reversed_ids or _is_live_transfer_out(db, db.get(Transaction, e.transaction_id)):
+            continue
+        _reverse(db, user_id, e.id, new_operation_id())
+        n += 1
+    return n
+
+
+def repair_transfer_pots(db: Session, user_id: int) -> int:
+    """Check every transfer pot move and reverse any left behind by a transfer that no longer stands."""
+    with atomic(db):
+        return undo_stray_transfer_pots(db, user_id)
+
+
 @dataclass
 class PotMove:
     from_pot: int
@@ -839,6 +882,9 @@ def move_transfer_pots(db: Session, user_id: int, transaction_id: int, moves: li
         out, inc = legs
         if _existing_entry(db, user_id, f"{op}:0") is not None:
             return _transfer_entries(db, user_id, out.id)  # idempotent replay
+        # Pot moves left behind by an earlier version of this transfer (sorted, undone, sorted again
+        # with the sides the other way round) are reversed before new ones are recorded.
+        undo_stray_transfer_pots(db, user_id, [inc.id])
         if _transfer_entries(db, user_id, out.id):
             raise InvalidOperation("Pots were already moved for this transfer; undo that first")
         if moves and sum(m.amount for m in moves) != inc.amount:
@@ -983,6 +1029,8 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
                     _reverse(db, user_id, other_side.assignment_entry_id, new_operation_id())
                 other_side.intent, other_side.pot_id, other_side.status = None, None, TxnStatus.pending
                 other_side.assignment_entry_id, other_side.rule_id, other_side.auto_sorted = None, None, False
+        db.flush()
+        undo_stray_transfer_pots(db, user_id, [txn.id, other_side.id if other_side is not None else None])
     return txn
 
 
