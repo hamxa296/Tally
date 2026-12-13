@@ -148,6 +148,7 @@ class AccountOut(BaseModel):
     institution: str | None
     archived: bool
     balance: str
+    unsorted: str = "0.00"   # signed: money in (+) / out (-) on this account still in Review
 
 
 class PotIn(BaseModel):
@@ -191,6 +192,17 @@ class TransferIn(_Positive):
     to_account: int
     operation_id: str | None = Field(default=None, max_length=64)
     memo: str | None = Field(default=None, max_length=300)
+
+
+class PotTarget(BaseModel):
+    pot_id: int
+    amount: str = Field(examples=["12000"])
+
+
+class PotBalancesIn(BaseModel):
+    """Start fresh: what each pot really holds now (REQ-LED-04 stays: the difference goes to Not in a pot)."""
+    pots: list[PotTarget] = Field(min_length=1, max_length=100)
+    confirm_protected: bool = False
 
 
 class ReallocationIn(_Positive):

@@ -30,9 +30,9 @@ export function LimitBar({ l, label }: { l: Limit; label?: string }) {
   const color = l.level === 'over' ? 'var(--danger)' : l.level === 'warn' ? '#E8A33D' : 'var(--pos)';
   return (
     <div className="stack" style={{ gap: 5 }}>
-      <div className="row small" style={{ gap: 6 }}>
-        <span className="grow">{label ?? PERIOD_NOW[l.period]}</span>
-        <span style={{ color: l.level === 'ok' ? undefined : color, fontWeight: l.level === 'ok' ? 400 : 700 }}>
+      <div className="row small" style={{ gap: '2px 6px', flexWrap: 'wrap' }}>
+        <span style={{ whiteSpace: 'nowrap', flex: '1 0 auto' }}>{label ?? PERIOD_NOW[l.period]}</span>
+        <span style={{ whiteSpace: 'nowrap', color: l.level === 'ok' ? undefined : color, fontWeight: l.level === 'ok' ? 400 : 700 }}>
           {pkr(l.spent)} of {pkr(l.limit)}
         </span>
       </div>

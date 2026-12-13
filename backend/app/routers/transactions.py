@@ -172,6 +172,9 @@ def restore(txn_id: int, user: User = Depends(current_user), db: Session = Depen
 
 @router.post("/transactions/{txn_id}/unassign", response_model=TransactionOut)
 def unassign(txn_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    t = db.get(Transaction, txn_id)
+    if t is not None and t.user_id == user.id:
+        ledger.check_unsort_cover(db, user.id, t)  # never leaves a pot below zero (see check_unsort_cover)
     return txn_out(ledger.unassign_transaction(db, user.id, txn_id))
 
 
