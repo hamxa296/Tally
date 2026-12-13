@@ -130,7 +130,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
         const r = await sortLoan(t, loan, pot!);
         refresh('data');
         const l = r.loan;
-        toast(loan.settleWith != null ? `Settled up with ${l.person}` : loan.action === 'repay' ? `Repayment recorded: ${pkr(l.outstanding)} still owed by ${l.direction === 'lent' ? l.person : 'you'}`
+        toast(loan.settleWith != null ? `Settled up with ${l.person}` : loan.action === 'repay' ? (l.settled ? `Repayment recorded: ${l.direction === 'lent' ? `${l.person} has` : 'you have'} paid it all back` : `Repayment recorded: ${pkr(l.outstanding)} still owed by ${l.direction === 'lent' ? l.person : 'you'}`)
           : l.kind === 'claim' ? `To claim back from ${l.person}: ${pkr(l.amount)}`
           : `Loan recorded: ${l.direction === 'lent' ? `${l.person} owes you` : `you owe ${l.person}`} ${pkr(l.amount)}`, {
           label: 'Undo', run: async () => { await api.unassign(t.id); refresh('data'); },

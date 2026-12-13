@@ -1347,3 +1347,24 @@ a.ask-card:active { transform: scale(.98); }
 @keyframes ask-bar { from { transform: scaleX(0); } }
 .draft-warn { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .ask-bar i { animation: none; } a.ask-card:active { transform: none; } }
+
+/* Loans clean-up (Dec 2026): person picker, "Worth a look", folded old loan sorts */
+div.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 500; }
+.pp .input { color: var(--ink); }
+.pp-chosen { display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 12px; background: var(--tile); border-radius: 16px; color: var(--ink); }
+.pp-chosen b { font-size: 15px; font-weight: 650; }
+.pp-list { display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
+.pp-opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; color: var(--ink); font-size: 15px; font-weight: 600; cursor: pointer; }
+.pp-opt + .pp-opt { border-top: 1px solid var(--line); }
+.pp-opt:hover, .pp-opt:focus-visible { background: var(--surface-hover); }
+.pp-hint { flex: none; font-size: 11px; font-weight: 650; color: var(--cta); }
+.pp-new { color: var(--cta); }
+.pp-plus { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: var(--psoft); color: var(--cta); flex: none; }
+
+.tidy-acts { grid-column: 2; display: flex; gap: 8px; }
+.tidy-acts .btn { height: 34px; padding: 0 14px; font-size: 14px; }
+.old-head { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 2px; cursor: pointer; color: var(--ink); }
+.old-head:focus-visible { outline: 2px solid var(--cta); border-radius: 12px; }
+.old-count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--tile); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.old-all { margin-top: 10px; }
+.person-name .ellipsis { min-width: 0; }

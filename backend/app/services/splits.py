@@ -91,10 +91,7 @@ def _validate(db: Session, user_id: int, txn: Transaction, parts: list[Part]) ->
             want = LoanDirection.borrowed if out else LoanDirection.lent
             if loan.direction != want:
                 raise InvalidOperation("Money out repays a loan you borrowed; money in repays a loan you gave")
-            used[loan.id] = used.get(loan.id, 0) + p.amount
-            owed = loan.principal - sum(x.amount for x in loan.payments)
-            if used[loan.id] > owed:
-                raise InvalidOperation(f"That is more than is still owed to or by {loan.person} ({owed} paisa)")
+            used[loan.id] = used.get(loan.id, 0) + p.amount  # more than is owed: the extra is owed back (loans.repay)
         elif p.loan_id is not None:
             raise InvalidOperation("Only repayment parts name a loan")
     return loans
@@ -140,8 +137,8 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
             db.add(part)
             db.flush()
             if p.loan_id is not None:
-                loan_map[p.loan_id].payments.append(LoanPayment(amount=p.amount, paid_at=txn.occurred_at,
-                                                                transaction_id=part.id))
+                from app.services import loans
+                loans.repay(db, user_id, loan_map[p.loan_id], p.amount, txn.occurred_at, part.id, pot_id=p.pot_id)
             elif p.person is not None:
                 from app.services import loans
                 lent = Loan(user_id=user_id, direction=LoanDirection.lent, person=p.person[:120], principal=p.amount,

@@ -37,6 +37,8 @@ def balances(db: Session, user_id: int) -> list[LoanBalance]:
                                                               Loan.transaction_id.is_not(None))))
     linked |= set(db.scalars(select(LoanPayment.transaction_id).join(Loan).where(
         Loan.user_id == user_id, LoanPayment.transaction_id.is_not(None))))
+    linked |= set(db.scalars(select(LoanPayment.settlement_txn_id).join(Loan).where(  # settled up in one payment
+        Loan.user_id == user_id, LoanPayment.settlement_txn_id.is_not(None))))
     rows = [t for t in db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.intent.in_([Intent.loan_given, Intent.loan_repayment]),
     ).order_by(Transaction.occurred_at)) if t.id not in linked]
@@ -206,12 +208,62 @@ def update_loan(db: Session, user_id: int, loan_id: int, *, person: str | None =
     return _view(db, loan)
 
 
-def delete_loan(db: Session, user_id: int, loan_id: int) -> None:
+def _loan_txns(loan: Loan, settle_ups: bool = False) -> list[int]:
+    """Ids of the transactions sorted as this loan and its repayments (and settle-ups, which can clear
+    other loans with the same person too)."""
+    ids = [p.transaction_id for p in loan.payments if p.transaction_id]
+    if settle_ups:
+        ids += [p.settlement_txn_id for p in loan.payments if p.settlement_txn_id]
+    return ids + ([loan.transaction_id] if loan.transaction_id else [])
+
+
+def _sortable_back(db: Session, user_id: int, txn_ids: list[int]) -> list[Transaction]:
+    """The loan-sorted transactions among these that can go back to Review, after checking every pot can
+    give the money back (so it is all or nothing). Split parts stay: undo the split instead."""
+    txns = [t for t in (db.get(Transaction, i) for i in dict.fromkeys(txn_ids))
+            if t is not None and t.user_id == user_id and t.parent_id is None
+            and t.status == _TxnStatus.assigned and t.intent in (Intent.loan_given, Intent.loan_repayment)]
+    for t in txns:
+        _ledger.check_unsort_cover(db, user_id, t)
+    return txns
+
+
+def _send_back(db: Session, user_id: int, txns: list[Transaction]) -> int:
+    for t in txns:
+        db.refresh(t)
+        if t.status == _TxnStatus.assigned:
+            _ledger.unassign_transaction(db, user_id, t.id)
+    return len(txns)
+
+
+def delete_loan(db: Session, user_id: int, loan_id: int) -> int:
+    """Delete a loan and its repayments. The transactions sorted as them go back to Review, so a deleted
+    loan never leaves them behind as 'sorted as a loan' with nothing on the Loans page. Returns how many."""
     from app.services import peers
+    loan = _owned(db, Loan, loan_id, user_id)
+    txns = _sortable_back(db, user_id, _loan_txns(loan))
     with atomic(db):
-        loan = _owned(db, Loan, loan_id, user_id)
         peers.loan_removed(db, loan)
         db.delete(loan)
+    return _send_back(db, user_id, txns)
+
+
+def clear_person(db: Session, user_id: int, person_id: int) -> int:
+    """'Not a loan': someone who isn't really a loan (a shop, a fee, a mistake). Every loan with them is
+    deleted, the transactions sorted as them go back to Review, and the person is removed."""
+    from app.services import peers
+    person = _owned(db, Person, person_id, user_id)
+    if person.peer_person_id is not None:
+        raise InvalidOperation(f"{person.name} is linked with their own Tally. Unlink first")
+    rows = list(db.scalars(select(Loan).where(Loan.user_id == user_id, Loan.person_id == person_id)))
+    txns = _sortable_back(db, user_id, [i for x in rows for i in _loan_txns(x, settle_ups=True)])
+    with atomic(db):
+        for x in rows:
+            peers.loan_removed(db, x)
+            db.delete(x)
+        db.flush()
+        db.delete(person)
+    return _send_back(db, user_id, txns)
 
 
 def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None = None,
@@ -235,22 +287,50 @@ def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None =
             paid_at = paid_at or txn.occurred_at
         if amount is None or amount <= 0:
             raise InvalidOperation("Repayment must be positive")
-        outstanding = loan.principal - sum(p.amount for p in loan.payments)
-        if amount > outstanding:
-            raise InvalidOperation(f"That is more than is still owed ({outstanding} paisa)")
-        loan.payments.append(LoanPayment(amount=amount, paid_at=paid_at or datetime.now().astimezone(),
-                                         transaction_id=transaction_id, note=(note or "").strip()[:300] or None))
+        repay(db, user_id, loan, amount, paid_at or datetime.now().astimezone(), transaction_id, note)
         db.flush()
     db.refresh(loan)
     return _view(db, loan)
 
 
+EXTRA_NOTE = "Paid back more than was owed"
+
+
+def repay(db: Session, user_id: int, loan: Loan, amount: int, paid_at: datetime,
+          transaction_id: int | None = None, note: str | None = None, pot_id: int | None = None) -> Loan | None:
+    """Record a repayment of `amount` on `loan`. People often round up (owe 685, send 700): what is still
+    owed is paid off, and the extra 15 becomes a small loan the other way, so the person's balance shows
+    -15 until it is settled some other time. Returns that extra loan, if there is one. Call inside atomic."""
+    owed = loan.principal - sum(p.amount for p in loan.payments)
+    part = min(amount, max(owed, 0))
+    if part > 0:
+        loan.payments.append(LoanPayment(amount=part, paid_at=paid_at, transaction_id=transaction_id,
+                                         note=(note or "").strip()[:300] or None))
+    extra = amount - part
+    if extra <= 0:
+        return None
+    other = Loan(user_id=user_id, direction=LoanDirection.borrowed if loan.direction == LoanDirection.lent else LoanDirection.lent,
+                 person=loan.person, person_id=loan.person_id, principal=extra, started_at=paid_at,
+                 pot_id=pot_id if pot_id is not None else loan.pot_id, note=EXTRA_NOTE,
+                 counterparty_id=loan.counterparty_id,
+                 kind="loan")
+    if transaction_id is not None and db.scalar(select(Loan.id).where(Loan.transaction_id == transaction_id)) is None:
+        other.transaction_id = transaction_id  # sending that transaction back to Review undoes both
+    db.add(other)
+    db.flush()
+    return other
+
+
 def delete_payment(db: Session, user_id: int, loan_id: int, payment_id: int) -> LoanView:
+    loan = _owned(db, Loan, loan_id, user_id)
+    pay = db.get(LoanPayment, payment_id)
+    if pay is None or pay.loan_id != loan.id:
+        raise NotFound("Payment not found")
+    if pay.transaction_id and _send_back(db, user_id, _sortable_back(db, user_id, [pay.transaction_id])):
+        db.refresh(loan)  # the repayment went with its transaction, which is back in Review
+        return _view(db, loan)
     with atomic(db):
-        loan = _owned(db, Loan, loan_id, user_id)
         pay = db.get(LoanPayment, payment_id)
-        if pay is None or pay.loan_id != loan.id:
-            raise NotFound("Payment not found")
         from app.services import peers
         peers.payment_removed(db, pay)
         db.delete(pay)
@@ -333,9 +413,9 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
         want = LoanDirection.borrowed if out else LoanDirection.lent
         if target.direction != want:
             raise InvalidOperation("Money out repays a loan you borrowed; money in repays a loan you gave")
-        owed = target.principal - sum(p.amount for p in target.payments)
-        if principal > owed:
-            raise InvalidOperation(f"That is more than is still owed on this loan ({owed} paisa)")
+        # More than is owed is fine: the extra becomes a small loan the other way (see repay)
+    elif person_id is not None:
+        person = _owned(db, Person, person_id, user_id).name  # someone already on the Loans page
     elif not (person or txn.counterparty or "").strip():
         raise InvalidOperation("Who is the loan with?")
     if out:
@@ -354,8 +434,7 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
                                                   note="Settled up", settlement_group=group, settlement_cash=cash))
                 loan = plan[0][0]
             elif target is not None:
-                target.payments.append(LoanPayment(amount=principal, paid_at=txn.occurred_at,
-                                                   transaction_id=txn.id))
+                repay(db, user_id, target, principal, txn.occurred_at, txn.id, pot_id=pot_id)
                 loan = target
             else:
                 loan = Loan(user_id=user_id, direction=LoanDirection.lent if out else LoanDirection.borrowed,
@@ -373,14 +452,23 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
     return _view(db, loan)
 
 
-def adopt_sorted_loans(db: Session, user_id: int, only: set[int] | None = None) -> tuple[int, int, int]:
+def adopt_sorted_loans(db: Session, user_id: int, only: set[int] | None = None,
+                       person: str | None = None, person_id: int | None = None) -> tuple[int, int, int]:
     """Turn loan transactions sorted before REQ-LON-09 into registered loans, oldest first.
 
     Money out sorted as a loan becomes a loan you gave. Money in sorted as "loan repaid" is added as a
     repayment to that person's oldest open loan it fits; if none fits it is left for the user to
     re-sort with details. Run only when the user asks. `only` limits it to those transactions (one
-    person's row). Returns (loans created, repayments, left).
+    person's row). `person` / `person_id` say who they are with, instead of the payee name on the
+    transaction (which is often a full bank name, or a shop). A repayment with no loan to go on goes back to
+    Review. Returns (loans created, repayments, left).
     """
+    who: Person | None = None
+    if person_id is not None:
+        who = _owned(db, Person, person_id, user_id)
+    elif person and person.strip():
+        with atomic(db):
+            who = person_for(db, user_id, person)
     from app.services.suggest import _same_person
     rows = [t for t in db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.intent.in_([Intent.loan_given, Intent.loan_repayment]),
@@ -390,14 +478,16 @@ def adopt_sorted_loans(db: Session, user_id: int, only: set[int] | None = None) 
         Loan.user_id == user_id, LoanPayment.transaction_id.is_not(None))))
     linked |= set(db.scalars(select(LoanPayment.settlement_txn_id).join(Loan).where(
         Loan.user_id == user_id, LoanPayment.settlement_txn_id.is_not(None))))
-    created = repaid = left = 0
+    created = repaid = 0
+    back: list[int] = []
     with atomic(db):
         for t in rows:
             if t.id in linked or (only is not None and t.id not in only):
                 continue
             amount = t.amount - (t.fee or 0)
             if t.direction == Direction.debit:
-                adopted = Loan(user_id=user_id, direction=LoanDirection.lent, person=(t.counterparty or "Someone")[:120],
+                adopted = Loan(user_id=user_id, direction=LoanDirection.lent,
+                               person=(who.name if who else t.counterparty or "Someone")[:120],
                                principal=amount, started_at=t.occurred_at, pot_id=t.pot_id,
                                counterparty_id=t.counterparty_id, transaction_id=t.id)
                 _set_person(db, user_id, adopted, adopted.person)
@@ -405,16 +495,23 @@ def adopt_sorted_loans(db: Session, user_id: int, only: set[int] | None = None) 
                 db.flush()
                 created += 1
                 continue
-            target = None
-            for x in db.scalars(select(Loan).where(Loan.user_id == user_id, Loan.direction == LoanDirection.lent)
-                                .order_by(Loan.started_at)):
-                if _same_person(x, t) and amount <= x.principal - sum(p.amount for p in x.payments):
-                    target = x
-                    break
+            mine = [x for x in db.scalars(select(Loan).where(Loan.user_id == user_id, Loan.direction == LoanDirection.lent)
+                                          .order_by(Loan.started_at))
+                    if (x.person_id == who.id if who else _same_person(x, t))
+                    and x.principal - sum(p.amount for p in x.payments) > 0]
+            # the oldest open loan it fits; failing that, the newest one (any extra shows as owed back)
+            target = next((x for x in mine if amount <= x.principal - sum(p.amount for p in x.payments)),
+                          mine[-1] if mine else None)
             if target is None:
-                left += 1
+                back.append(t.id)
                 continue
-            target.payments.append(LoanPayment(amount=amount, paid_at=t.occurred_at, transaction_id=t.id))
+            repay(db, user_id, target, amount, t.occurred_at, t.id)
             db.flush()
             repaid += 1
+    left = len(back)
+    if back:
+        try:
+            _send_back(db, user_id, _sortable_back(db, user_id, back))
+        except _ledger.LedgerError:
+            db.rollback()  # a pot can't give the money back: they stay listed for the user to sort out
     return created, repaid, left

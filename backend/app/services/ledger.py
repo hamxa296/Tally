@@ -975,13 +975,14 @@ def _unlink_loan(db: Session, txn: Transaction) -> None:
     """Un-sorting a loan transaction undoes what sorting it recorded (REQ-LON-09): its repayment is
     removed, and a loan it started is deleted, unless repayments were recorded against that loan."""
     from app.services import peers
-    pay = db.scalar(select(LoanPayment).where(LoanPayment.transaction_id == txn.id))
-    if pay is not None:
+    pays = list(db.scalars(select(LoanPayment).where(LoanPayment.transaction_id == txn.id)))
+    pays += db.scalars(select(LoanPayment).where(LoanPayment.settlement_txn_id == txn.id)).all()
+    for pay in pays:
         peers.payment_removed(db, pay)
-        db.delete(pay)
-    for pay in db.scalars(select(LoanPayment).where(LoanPayment.settlement_txn_id == txn.id)).all():
-        peers.payment_removed(db, pay)
-        db.delete(pay)
+        if pay in pay.loan.payments:
+            pay.loan.payments.remove(pay)  # keeps the loan's list in step in this session (delete-orphan)
+        else:
+            db.delete(pay)
     loan = db.scalar(select(Loan).where(Loan.transaction_id == txn.id))
     if loan is not None:
         if loan.payments:

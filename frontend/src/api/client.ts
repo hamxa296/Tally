@@ -231,8 +231,10 @@ export const api = {
   deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
   sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null; kind?: LoanKind }) =>
     request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),
-  adoptLoans: (transaction_ids?: number[]) =>
-    request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt', transaction_ids ? { transaction_ids } : undefined),
+  adoptLoans: (transaction_ids?: number[], who?: { id: number | null; name: string } | null) =>
+    request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt', transaction_ids || who
+      ? { transaction_ids: transaction_ids ?? null, person_id: who?.id ?? null, person: who && who.id == null ? who.name : null } : undefined),
+  notLoans: (personId: number) => request<{ sent_to_review: number }>('POST', `/people/${personId}/not-loans`),
   people: () => request<Person[]>('GET', '/people'),
   renamePerson: (id: number, name: string) => request<Person>('PATCH', `/people/${id}`, { name }),
   mergePerson: (id: number, intoId: number) => request<Person>('POST', `/people/${id}/merge`, { into_id: intoId }),

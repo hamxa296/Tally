@@ -9,7 +9,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import LoanDirection, Person, User
 from app.money import to_paisa, to_pkr
-from app.schemas import AdoptLoansIn, AdoptLoansOut, InviteOut, LoanReviewIn, PairIn, PairPerson, PairPreview, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, PersonMerge, PersonOut, PersonPatch, RegisteredLoanOut
+from app.schemas import AdoptLoansIn, AdoptLoansOut, InviteOut, LoanReviewIn, PairIn, PairPerson, PairPreview, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, NotLoansOut, PersonMerge, PersonOut, PersonPatch, RegisteredLoanOut
 from app.services import loans, peers
 
 router = APIRouter(prefix="/loans", tags=["loans"])
@@ -50,7 +50,8 @@ def list_loans(user: User = Depends(current_user), db: Session = Depends(get_db)
 def adopt(body: AdoptLoansIn | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Turn loan transactions sorted before loans had details into registered loans (REQ-LON-09)."""
     ids = set(body.transaction_ids) if body and body.transaction_ids is not None else None
-    c, r, left = loans.adopt_sorted_loans(db, user.id, ids)
+    c, r, left = loans.adopt_sorted_loans(db, user.id, ids, person=body.person if body else None,
+                                          person_id=body.person_id if body else None)
     peers.push(db, user.id)
     return AdoptLoansOut(loans_created=c, repayments_linked=r, left_unlinked=left)
 
@@ -138,6 +139,13 @@ def rename_person(person_id: int, body: PersonPatch, user: User = Depends(curren
 def merge_person(person_id: int, body: PersonMerge, user: User = Depends(current_user), db: Session = Depends(get_db)):
     loans.merge_people(db, user.id, person_id, body.into_id)
     return next(p for p in _person_out(db, user.id) if p.id == body.into_id)
+
+
+@people.post("/{person_id}/not-loans", response_model=NotLoansOut)
+def not_loans(person_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Someone who isn't really a loan (a shop, a fee): their loans go, and the transactions sorted as
+    them go back to Review to be sorted again."""
+    return NotLoansOut(sent_to_review=loans.clear_person(db, user.id, person_id))
 
 
 @people.post("/{person_id}/invite", response_model=InviteOut)

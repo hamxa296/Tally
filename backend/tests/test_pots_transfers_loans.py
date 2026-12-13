@@ -206,11 +206,13 @@ def test_borrowed_loan_shows_what_is_owed_out_of_its_pot(db, setup):
     assert v.settled and loans.owed_by_pot(db, s["u"].id) == {}
 
 
-def test_repayment_cannot_exceed_what_is_owed(db, setup):
+def test_repaying_more_than_is_owed_leaves_the_extra_owed_back(db, setup):
     v = loans.create_loan(db, setup["u"].id, direction=LoanDirection.lent, person="Hassan", principal=50_000,
                           started_at=T0)
-    with pytest.raises(ledger.InvalidOperation):
-        loans.add_payment(db, setup["u"].id, v.loan.id, amount=60_000)
+    v = loans.add_payment(db, setup["u"].id, v.loan.id, amount=60_000)
+    assert v.settled and v.paid == 50_000
+    extra = [x for x in loans.list_registered(db, setup["u"].id) if x.loan.id != v.loan.id]
+    assert [(x.loan.direction, x.loan.person, x.outstanding) for x in extra] == [(LoanDirection.borrowed, "Hassan", 10_000)]
 
 
 def test_linked_repayment_must_go_the_right_way_and_count_once(db, setup):
@@ -363,7 +365,7 @@ def test_repayment_sorted_in_review_is_recorded_on_the_loan(db, setup):
     assert loans.owed_by_pot(db, s["u"].id) == {s["mess"].id: 200_000}
 
 
-@pytest.mark.parametrize("case", ["lend_money_in", "borrow_money_out", "repay_wrong_way", "repay_too_much", "repay_no_loan"])
+@pytest.mark.parametrize("case", ["lend_money_in", "borrow_money_out", "repay_wrong_way", "repay_no_loan"])
 def test_loan_sorting_mistakes_are_refused_and_change_nothing(db, setup, case):
     s = setup
     lent = loans.create_loan(db, s["u"].id, direction=LoanDirection.lent, person="Hassan", principal=10_000, started_at=T0)
@@ -373,7 +375,6 @@ def test_loan_sorting_mistakes_are_refused_and_change_nothing(db, setup, case):
         "lend_money_in": (inc, dict(action=LoanAction.lend)),
         "borrow_money_out": (out, dict(action=LoanAction.borrow)),
         "repay_wrong_way": (out, dict(action=LoanAction.repay, loan_id=lent.loan.id)),  # money out can't repay a loan you gave
-        "repay_too_much": (inc, dict(action=LoanAction.repay, loan_id=lent.loan.id)),   # 200 > 100 owed
         "repay_no_loan": (inc, dict(action=LoanAction.repay)),
     }[case]
     with pytest.raises(ledger.InvalidOperation):
@@ -487,8 +488,9 @@ def test_older_loan_transactions_become_real_loans(db, setup):
     assert loans.adopt_sorted_loans(db, s["u"].id) == (1, 1, 1)
     [v] = loans.list_registered(db, s["u"].id)
     assert (v.loan.person, v.loan.principal, v.paid, v.loan.transaction_id) == ("Hassan", 330_000, 100_000, gave.id)
-    assert [b.name for b in loans.balances(db, s["u"].id)] == ["Zain"]   # only the one that fitted nowhere
-    assert loans.adopt_sorted_loans(db, s["u"].id) == (0, 0, 1)          # running again changes nothing
+    db.refresh(stray)   # fitted no loan: back in Review to sort again, not left on the old list
+    assert stray.status == TxnStatus.pending and loans.balances(db, s["u"].id) == []
+    assert loans.adopt_sorted_loans(db, s["u"].id) == (0, 0, 0)          # running again changes nothing
 
 
 def test_one_old_loan_row_can_be_added_on_its_own(db, setup):
