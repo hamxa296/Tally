@@ -1034,12 +1034,63 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
     return txn
 
 
+def unsort_effects(db: Session, user_id: int, txn: Transaction) -> dict[int, int]:
+    """What sending a sorted transaction back to Review would do to each pot (Pending left out): its sort
+    is reversed and, for a transfer, the pot moves recorded for it are too."""
+    out: dict[int, int] = {}
+    if txn.status != TxnStatus.assigned:
+        return out
+    entries: list[JournalEntry] = []
+    if txn.assignment_entry_id is not None:
+        entries.append(db.get(JournalEntry, txn.assignment_entry_id))
+    if txn.intent == Intent.own_transfer and (legs := _transfer_legs(db, txn)) is not None:
+        entries += _transfer_entries(db, user_id, legs[0].id)
+        other = legs[1] if legs[0].id == txn.id else legs[0]
+        if other.status == TxnStatus.assigned and other.assignment_entry_id is not None:
+            entries.append(db.get(JournalEntry, other.assignment_entry_id))
+    pending = system_pot(db, user_id, PotKind.pending).id
+    for e in entries:
+        if e is None:
+            continue
+        for p in e.postings:
+            if p.pot_id is not None and p.pot_id != pending:
+                out[p.pot_id] = out.get(p.pot_id, 0) - p.amount
+    return out
+
+
+def check_unsort_cover(db: Session, user_id: int, txn: Transaction, keep: dict[int, int] | None = None) -> None:
+    """Failsafe for undoing a sort: money that came in and was then moved or spent from its pot can't be
+    taken back out of that pot, or the pot goes below zero while the money still sits in other pots, and
+    the pots end up holding more than the accounts (counted twice once it is sorted again). `keep` is
+    where the re-sort puts the money (pot id to paisa), which counts as given back."""
+    effects = unsort_effects(db, user_id, txn)
+    for pot_id, amt in (keep or {}).items():
+        effects[pot_id] = effects.get(pot_id, 0) + amt
+    takes = {pid: -d for pid, d in effects.items() if d < 0}
+    if not takes:
+        return
+    have = balances(db, user_id).pots
+    for pot_id, amount in takes.items():
+        held = have.get(pot_id, 0)
+        if amount > held:
+            pot = db.get(Pot, pot_id)
+            name = "Not in a pot" if pot.kind == PotKind.unallocated else pot.name
+            raise InvalidOperation(
+                f"PKR {amount / 100:,.0f} of this went into {name}, but {name} only has "
+                f"PKR {max(held, 0) / 100:,.0f} now: the rest was already moved to other pots or spent. "
+                f"Changing it would count that money twice. Move PKR {(amount - max(held, 0)) / 100:,.0f} "
+                f"back into {name} first, or leave this sorted as it is.")
+
+
 def reassign_transaction(db: Session, user_id: int, transaction_id: int, intent: Intent,
                          pot_id: int | None = None) -> Transaction:
     txn = _owned(db, Transaction, transaction_id, user_id)
     if (txn.direction == Direction.debit and pot_id is not None and pot_id != txn.pot_id
             and intent not in NO_POT_INTENTS):
         check_pots_cover(db, user_id, {pot_id: txn.amount}, resorting=txn)  # before undoing anything (REQ-LED-17)
+    keep = {pot_id: txn.amount} if (txn.direction == Direction.credit and pot_id is not None
+                                    and intent not in NO_POT_INTENTS) else None
+    check_unsort_cover(db, user_id, txn, keep)
     unassign_transaction(db, user_id, transaction_id)
     return assign_transaction(db, user_id, transaction_id, intent, pot_id)
 
@@ -1097,6 +1148,63 @@ def reallocate(db: Session, user_id: int, from_pot: int, to_pot: int, amount: in
         from app.services import moves
         moves.plan_between(db, user_id, src.account_id, dst.account_id, amount)
         return entry
+
+
+def pending_by_account(db: Session, user_id: int) -> dict[int, int]:
+    """Per account: signed paisa of transactions still in Review. Their money sits in Pending, not in a
+    pot yet, so an account's pots should hold its balance minus this (money out not sorted yet still
+    belongs to the pot it will come from)."""
+    rows = db.execute(select(Transaction.account_id, Transaction.direction, func.sum(Transaction.amount)).where(
+        Transaction.user_id == user_id, Transaction.status == TxnStatus.pending, Transaction.parent_id.is_(None),
+    ).group_by(Transaction.account_id, Transaction.direction))
+    out: dict[int, int] = {}
+    for account_id, direction, total in rows:
+        out[account_id] = out.get(account_id, 0) + (int(total) if direction == Direction.credit else -int(total))
+    return out
+
+
+def set_pot_balances(db: Session, user_id: int, targets: dict[int, int], *,
+                     confirm_protected: bool = False) -> JournalEntry | None:
+    """Start fresh: set pots to the amounts the user says they really hold. The difference comes from or
+    goes to Not in a pot in one entry, so nothing moves at the bank and the totals stay balanced. Pots
+    kept in an account can't be set to more than that account has for them (balance, less money still
+    in Review)."""
+    with atomic(db):
+        b = balances(db, user_id)
+        unalloc = system_pot(db, user_id, PotKind.unallocated)
+        deltas: list[tuple[int, int]] = []
+        per_account: dict[int, int] = {}
+        for pot_id, target in targets.items():
+            pot = _owned(db, Pot, pot_id, user_id)
+            if pot.kind != PotKind.user or pot.archived:
+                raise InvalidOperation("Only your own active pots can be set")
+            if target < 0:
+                raise InvalidOperation(f"{pot.name} can't be set below zero")
+            d = target - b.pots.get(pot.id, 0)
+            if d == 0:
+                continue
+            if d < 0 and pot.protected and not confirm_protected:
+                raise ProtectedPotError(pot, -d, target)
+            deltas.append((pot.id, d))
+            if pot.account_id is not None:
+                per_account[pot.account_id] = per_account.get(pot.account_id, 0) + d
+        if not deltas:
+            return None
+        pend = pending_by_account(db, user_id)
+        for account_id, change in per_account.items():
+            if change <= 0:
+                continue
+            acct = _owned(db, Account, account_id, user_id)
+            held = sum(b.pots.get(p.id, 0) for p in db.scalars(select(Pot).where(
+                Pot.user_id == user_id, Pot.kind == PotKind.user, Pot.account_id == account_id)))
+            room = b.accounts.get(account_id, 0) - pend.get(account_id, 0)
+            if held + change > room:
+                raise InvalidOperation(
+                    f"Pots in {acct.name} would hold PKR {(held + change) / 100:,.2f}, but it only has "
+                    f"PKR {room / 100:,.2f} for them. Lower a pot there first.")
+        total = sum(d for _, d in deltas)
+        return _post(db, user_id, new_operation_id(), EntryKind.reallocation, [],
+                     deltas + [(unalloc.id, -total)], memo="Pots set to match the accounts")
 
 
 # ---------------------------------------------------------------- reversal

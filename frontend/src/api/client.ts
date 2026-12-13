@@ -129,6 +129,8 @@ export const api = {
     request<Account>('POST', '/accounts', a),
   pots: () => request<Pot[]>('GET', '/pots'),
   repairPots: () => request<{ reversed: number }>('POST', '/pots/repair'),
+  setPotBalances: (pots: { pot_id: number; amount: string }[], confirm_protected = false) =>
+    request<{ changed: boolean }>('POST', '/pots/balances', { pots, confirm_protected }),
   createPot: (name: string, isProtected: boolean, account_id: number | null = null) =>
     request<Pot>('POST', '/pots', { name, protected: isProtected, account_id }),
   updatePot: (id: number, patch: { name?: string; protected?: boolean; archived?: boolean; account_id?: number | null }) =>

@@ -874,3 +874,75 @@ def test_moving_pots_back_cancels_the_open_move_money_todo(db):
     ledger.reallocate(db, u.id, pa.id, pm.id, 1_000_000)
     ledger.reallocate(db, u.id, pm.id, pa.id, 400_000)
     assert [(x.from_account_id, x.to_account_id, x.amount) for x in moves.open_moves(db, u.id)] == [(a.id, m.id, 600_000)]
+
+
+# ---------------------------------------------------------------- undoing a sort keeps pots in step (Dec 2026)
+def test_income_already_moved_on_cannot_be_sent_back_to_review(db, setup):
+    """The income went into Mess and 5,000 of it moved on to Muhammad: taking 20,000 back out of Mess
+    would leave Mess at -5,000 while Muhammad still has the 5,000, so the pots would hold more than Meezan."""
+    s, uid = setup, setup["u"].id
+    from app.models import Transaction
+    t = db.query(Transaction).filter_by(account_id=s["meezan"].id).one()
+    with pytest.raises(ledger.InvalidOperation, match="count that money twice"):
+        ledger.check_unsort_cover(db, uid, t)
+    # re-sorting it into another pot would count it twice as well
+    with pytest.raises(ledger.InvalidOperation, match="Mess"):
+        ledger.reassign_transaction(db, uid, t.id, Intent.income, s["muhammad"].id)
+    # once the money is back in Mess it can be sent back to Review
+    ledger.reallocate(db, uid, s["muhammad"].id, s["mess"].id, 500_000)
+    ledger.check_unsort_cover(db, uid, t)
+    ledger.unassign_transaction(db, uid, t.id)
+    b = bal(db, uid)
+    assert b.pots[s["mess"].id] == 0 and b.total_accounts == b.total_pots
+
+
+def test_resorting_income_into_the_same_pot_is_always_fine(db, setup):
+    s, uid = setup, setup["u"].id
+    from app.models import Transaction
+    t = db.query(Transaction).filter_by(account_id=s["meezan"].id).one()
+    ledger.reassign_transaction(db, uid, t.id, Intent.other, s["mess"].id)
+    assert bal(db, uid).pots[s["mess"].id] == 1_500_000
+
+
+def test_spending_can_always_go_back_to_review(db, setup):
+    s, uid = setup, setup["u"].id
+    t, _ = ledger.record_transaction(db, uid, s["naya"].id, 100_000, Direction.debit, T0 + timedelta(hours=2))
+    ledger.assign_transaction(db, uid, t.id, Intent.purchase, s["food"].id)
+    ledger.check_unsort_cover(db, uid, t)
+    ledger.unassign_transaction(db, uid, t.id)
+    assert ledger.pending_by_account(db, uid) == {s["naya"].id: -100_000}
+
+
+def test_set_pot_balances_starts_fresh_and_keeps_totals(db, setup):
+    s, uid = setup, setup["u"].id
+    # simulate the out-of-step state: Mess claims 6,000 that Meezan doesn't have (Not in a pot goes -6,000)
+    ledger._post(db, uid, "broken", ledger.EntryKind.reallocation, [],
+                 [(s["mess"].id, 600_000), (s["unalloc"].id, -600_000)])
+    db.commit()
+    b = bal(db, uid)
+    assert b.pots[s["unalloc"].id] == -600_000
+    ledger.set_pot_balances(db, uid, {s["mess"].id: 1_500_000, s["muhammad"].id: 500_000})
+    b = bal(db, uid)
+    assert b.pots[s["mess"].id] == 1_500_000 and b.pots[s["unalloc"].id] == 0
+    assert b.total_accounts == b.total_pots
+    # can't claim more than Meezan has
+    with pytest.raises(ledger.InvalidOperation, match="Meezan"):
+        ledger.set_pot_balances(db, uid, {s["mess"].id: 1_600_000})
+    # protected pots need a yes before they go down
+    ledger.update_pot(db, uid, s["muhammad"].id, protected=True)
+    with pytest.raises(ledger.ProtectedPotError):
+        ledger.set_pot_balances(db, uid, {s["muhammad"].id: 0})
+    ledger.set_pot_balances(db, uid, {s["muhammad"].id: 0}, confirm_protected=True)
+    assert bal(db, uid).pots[s["unalloc"].id] == 500_000
+
+
+def test_api_set_pot_balances_and_unsort_guard(client):
+    h = signup(client)
+    acct = client.post("/accounts", json={"name": "Meezan", "kind": "bank", "opening_balance": "1000"}, headers=h).json()
+    pot = client.post("/pots", json={"name": "Savings", "account_id": acct["id"]}, headers=h).json()
+    r = client.post("/pots/balances", json={"pots": [{"pot_id": pot["id"], "amount": "400"}]}, headers=h)
+    assert r.status_code == 200 and r.json() == {"changed": True}
+    assert client.post("/pots/balances", json={"pots": [{"pot_id": pot["id"], "amount": "5000"}]},
+                       headers=h).status_code >= 400
+    accts = client.get("/accounts", headers=h).json()
+    assert accts[0]["unsorted"] == "0.00"

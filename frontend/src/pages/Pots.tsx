@@ -3,6 +3,7 @@ import { ArrowLeftRight, Lock, Plus } from 'lucide-react';
 import { api } from '../api/client';
 import type { Account, Pot } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
+import { ApiError } from '../api/client';
 import { pkr, toPaisa } from '../lib/money';
 import { MovesBanner } from '../components/Moves';
 import { potColor, potLabel } from '../lib/pots';
@@ -50,6 +51,73 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
   );
 }
 
+/** Start fresh for one account: type what each pot here really holds. Whatever the account has left
+ *  over is Not in a pot; nothing moves at the bank. Pots can't add up to more than the account. */
+function SetAmountsSheet({ group, onClose }: { group: PotGroup; onClose: () => void }) {
+  const toast = useToast();
+  const acct = group.account;
+  const room = acct ? toPaisa(acct.balance) - toPaisa(acct.unsorted ?? '0') : 0;
+  const [vals, setVals] = useState<Record<number, string>>(() =>
+    Object.fromEntries(group.pots.map((p) => [p.id, fromPaisa(Math.max(0, toPaisa(p.balance)))])));
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const parse = (v: string) => { const t = v.replace(/pkr/i, '').replace(/[,\s]/g, ''); return /^\d{0,10}(\.\d{0,2})?$/.test(t) ? Math.round(Number(t || '0') * 100) : NaN; };
+  const amounts = group.pots.map((p) => parse(vals[p.id] ?? ''));
+  const bad = amounts.some((a) => Number.isNaN(a));
+  const total = amounts.reduce((t, a) => t + (Number.isNaN(a) ? 0 : a), 0);
+  const left = room - total;
+  /** Take the gap off the pots here, biggest first, so the account and its pots match. */
+  const fit = () => {
+    let over = total - room;
+    if (over <= 0) return;
+    const next = { ...vals };
+    for (const p of [...group.pots].sort((a, b) => parse(vals[b.id] ?? '') - parse(vals[a.id] ?? ''))) {
+      const have = parse(next[p.id] ?? '');
+      const take = Math.min(have, over);
+      next[p.id] = fromPaisa(have - take);
+      over -= take;
+      if (over <= 0) break;
+    }
+    setVals(next);
+  };
+  const save = async () => {
+    setBusy(true); setError(undefined);
+    try {
+      await api.setPotBalances(group.pots.map((p, i) => ({ pot_id: p.id, amount: fromPaisa(amounts[i]) })), confirm);
+      refresh('data'); toast(`${group.title} pots updated`); onClose();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) { setConfirm(true); setError(new Error('A protected pot goes down. Tap Save again to confirm.')); }
+      else setError(e);
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet title={`Set ${group.title} pots`} onClose={onClose}>
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>
+          Type what each pot really holds today. {acct ? `${group.title} has ${pkr(fromPaisa(room))} for its pots` : ''}{acct && toPaisa(acct.unsorted ?? '0') !== 0 ? ' (counting what’s still in Review)' : ''}; whatever is left over sits in Not in a pot. Nothing moves at the bank.
+        </p>
+        {group.pots.map((p) => (
+          <label key={p.id} className="row" style={{ gap: 10 }}>
+            <span className="pot-dot" style={{ background: potColor(p, group.pots), width: 22, height: 22 }} />
+            <span className="grow ellipsis">{potLabel(p)} {p.protected && <Lock size={12} style={{ color: 'var(--accent)' }} />}</span>
+            <input className="input money" inputMode="decimal" style={{ maxWidth: 150, textAlign: 'right' }} value={vals[p.id] ?? ''}
+              aria-label={`${p.name} amount`} onChange={(e) => { setVals({ ...vals, [p.id]: e.target.value }); setConfirm(false); }} />
+          </label>
+        ))}
+        <div className="row small">
+          <span className="grow muted">{left >= 0 ? 'Not in a pot here' : 'Too much in pots'}</span>
+          <b style={left < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(fromPaisa(Math.abs(left)))}</b>
+        </div>
+        {left < 0 && <button type="button" className="btn block" onClick={fit}>Take {pkr(fromPaisa(-left))} off the biggest pots</button>}
+        <ErrorNote error={error} />
+        <button className="btn primary block" disabled={busy || bad || left < 0} onClick={save}>{confirm ? 'Confirm and save' : 'Save'}</button>
+      </div>
+    </Sheet>
+  );
+}
+
 interface PotGroup { key: string; title: string; account: Account | null; pots: Pot[]; unclaimed: number }
 
 /** Pots grouped by the account they are kept in (REQ-LED-12), then pots with no home, then system pots. */
@@ -59,7 +127,7 @@ export function groupPots(pots: Pot[], accounts: Account[]): PotGroup[] {
     const mine = pots.filter((p) => p.kind === 'user' && p.account_id === a.id);
     if (!mine.length) continue;
     const inPots = mine.reduce((t, p) => t + toPaisa(p.balance), 0);
-    out.push({ key: `a${a.id}`, title: a.name, account: a, pots: mine, unclaimed: toPaisa(a.balance) - inPots });
+    out.push({ key: `a${a.id}`, title: a.name, account: a, pots: mine, unclaimed: toPaisa(a.balance) - toPaisa(a.unsorted ?? '0') - inPots });
   }
   const homeless = pots.filter((p) => p.kind === 'user' && (p.account_id == null || !out.some((g) => g.account?.id === p.account_id)));
   if (homeless.length || !out.length) out.push({ key: 'none', title: out.length ? 'Pots with no account yet' : 'Your pots', account: null, pots: homeless, unclaimed: 0 });
@@ -73,7 +141,7 @@ export default function Pots() {
   const s = useLoad(api.summary, [], 'summary');
   const limits = useLoad(api.limits, [], 'limits');
   const [sheet, setSheet] = useState<null | 'new' | { new: number | null } | { move: number } | { edit: Pot }
-    | { fix: { from: number; amount: string; account: string } }>(null);
+    | { set: PotGroup }>(null);
   const toast = useToast();
   const pendingTx = useLoad(() => api.transactions('pending', 1), [], 'txns:pending:1');   // only whether there is any
   const visible = (pots.data ?? []).filter((p) => !p.archived && (p.kind !== 'pending' || (pendingTx.data?.length ?? 0) > 0));
@@ -84,8 +152,8 @@ export default function Pots() {
   const groups = useMemo(() => groupPots(visible, accounts.data ?? []), [visible, accounts.data]);
 
   /** "Short" means pots kept in this account claim more than it holds. First undo any pot moves
-   *  left behind by a transfer that was undone; if it's still short, take the extra out of a pot here
-   *  and leave it not in a pot (no bank move needed), so the user can carry on from today. */
+   *  left behind by a transfer that was undone; if it's still short, the user says what each pot here
+   *  really holds and Tally starts from there (no bank move needed). */
   const fixShort = async (g: PotGroup) => {
     try {
       const { reversed } = await api.repairPots();
@@ -94,10 +162,8 @@ export default function Pots() {
         refresh('data');
         return;
       }
-    } catch { /* fall through to the manual fix */ }
-    const biggest = [...g.pots].sort((a, b) => toPaisa(b.balance) - toPaisa(a.balance))[0];
-    if (!biggest) return;
-    setSheet({ fix: { from: biggest.id, amount: fromPaisa(-g.unclaimed), account: g.title } });
+    } catch { /* fall through to setting the amounts */ }
+    setSheet({ set: g });
   };
 
   const card = (p: Pot) => {
@@ -110,7 +176,7 @@ export default function Pots() {
         <span className="pot-dot" style={{ background: potColor(p, pots.data), width: 28, height: 28 }} />
         <span className="grow" style={{ minWidth: 0 }}>
           <b>{potLabel(p)}</b> {p.protected && <Lock size={12} style={{ color: 'var(--accent)' }} />}
-          {(owed > 0 || out > 0) ? (
+          {(owed > 0 || (out > 0 && !limits.data?.some((l) => l.pot_id === p.id && l.period === 'month'))) ? (
             <div className="tiny muted">{owed > 0 ? `${pkr(p.owed)} owed` : `${pkr(p.spent_month ?? '0')} spent this month`}</div>
           ) : null}
           {(() => {
@@ -139,7 +205,7 @@ export default function Pots() {
         <>
           <div className="card pad pot-sum">
             <span><span className="tiny muted">In pots</span><b>{pkr(fromPaisa(inPots))}</b></span>
-            <span><span className="tiny muted">Not in a pot</span><b>{pkr(unalloc?.balance ?? '0')}</b></span>
+            <span><span className="tiny muted">Not in a pot</span><b style={toPaisa(unalloc?.balance ?? '0') < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(unalloc?.balance ?? '0')}</b></span>
             {toPaisa(s.data.reserved) > 0 && <span><span className="tiny muted">Protected</span><b>{pkr(s.data.reserved)}</b></span>}
           </div>
 
@@ -148,12 +214,17 @@ export default function Pots() {
               <div className="row" style={{ margin: '14px 0 6px', alignItems: 'baseline' }}>
                 <h2 className="grow" style={{ margin: 0 }}>{g.title}</h2>
                 {g.account && <span className="small muted">{pkr(g.account.balance)}</span>}
+                {g.account && <button type="button" className="link-btn" aria-label={`Set what each ${g.title} pot holds`}
+                  onClick={() => setSheet({ set: g })}>Set amounts</button>}
               </div>
               {g.key === 'none' && g.pots.length > 0 && (accounts.data ?? []).filter((a) => !a.archived).length > 1 && (
                 <p className="tiny muted" style={{ margin: '0 0 6px' }}>Tap a pot to choose its account.</p>
               )}
               {g.account && g.unclaimed > 0 && (
                 <button type="button" className="chip" style={{ marginBottom: 6 }} onClick={() => setSheet({ move: unalloc?.id ?? 0 })}>{pkr(fromPaisa(g.unclaimed))} not in a pot · Sort it</button>
+              )}
+              {g.account && toPaisa(g.account.unsorted ?? '0') !== 0 && (
+                <p className="tiny muted" style={{ margin: '0 0 6px' }}>{pkr(fromPaisa(Math.abs(toPaisa(g.account.unsorted ?? '0'))))} {toPaisa(g.account.unsorted ?? '0') < 0 ? 'spent' : 'received'} here is still in Review, so it isn’t counted against these pots yet.</p>
               )}
               {g.account && g.unclaimed < 0 && (
                 <button type="button" className="short-chip" onClick={() => fixShort(g)}>
@@ -177,11 +248,7 @@ export default function Pots() {
           to={sheet.move === unalloc?.id || !sheet.move ? user[0]?.id : unalloc?.id} onClose={() => setSheet(null)} />
       )}
       {sheet && typeof sheet === 'object' && 'edit' in sheet && <EditPot pot={sheet.edit} onClose={() => setSheet(null)} />}
-      {sheet && typeof sheet === 'object' && 'fix' in sheet && pots.data && (
-        <MoveMoneySheet pots={pots.data} from={sheet.fix.from} to={unalloc?.id} amount={sheet.fix.amount}
-          note={`Pots in ${sheet.fix.account} hold ${pkr(sheet.fix.amount)} more than the account has. Choose the pot that has too much; the extra goes to Not in a pot, and nothing has to move between banks.`}
-          onClose={() => setSheet(null)} />
-      )}
+      {sheet && typeof sheet === 'object' && 'set' in sheet && <SetAmountsSheet group={sheet.set} onClose={() => setSheet(null)} />}
     </div>
   );
 }

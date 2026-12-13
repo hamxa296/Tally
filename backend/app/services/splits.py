@@ -110,6 +110,11 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
         for p in parts:
             need[p.pot_id] = need.get(p.pot_id, 0) + p.amount
         ledger.check_pots_cover(db, user_id, need, resorting=txn)
+    else:   # money in that already moved on from its pot can't be taken back out of it
+        keep: dict[int, int] = {}
+        for p in parts:
+            keep[p.pot_id] = keep.get(p.pot_id, 0) + p.amount
+        ledger.check_unsort_cover(db, user_id, txn, keep)
     if txn.status == TxnStatus.assigned:
         ledger.unassign_transaction(db, user_id, txn.id)  # re-splitting or re-sorting: undo the old sort first
         txn = ledger._owned(db, Transaction, transaction_id, user_id)

@@ -8,7 +8,7 @@ from app.deps import current_user
 from app.models import Account, Pot, PotKind, ReviewItem, User
 from app.money import to_paisa, to_pkr
 from app.schemas import (
-    AccountIn, AccountOut, AccountPatch, EntryOut, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
+    AccountIn, AccountOut, AccountPatch, EntryOut, PotBalancesIn, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
     SpendPreviewOut, SummaryOut, TransferIn,
 )
 from app.services import budget, ledger, loans, reports
@@ -23,8 +23,10 @@ def _entry(e) -> EntryOut:
 
 def accounts_out(db: Session, user_id: int, b: ledger.Balances) -> list[AccountOut]:
     rows = db.scalars(select(Account).where(Account.user_id == user_id).order_by(Account.id))
+    pend = ledger.pending_by_account(db, user_id)
     return [AccountOut(id=a.id, name=a.name, kind=a.kind, identifier=a.identifier, institution=a.institution,
-                       archived=a.archived, balance=to_pkr(b.accounts.get(a.id, 0))) for a in rows]
+                       archived=a.archived, balance=to_pkr(b.accounts.get(a.id, 0)),
+                       unsorted=to_pkr(pend.get(a.id, 0))) for a in rows]
 
 
 @router.get("/accounts", response_model=list[AccountOut])
@@ -125,6 +127,15 @@ def reallocate(body: ReallocationIn, user: User = Depends(current_user), db: Ses
 def repair_pots(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, int]:
     """Undo pot moves left behind by transfers that were sent back to Review or unlinked."""
     return {"reversed": ledger.repair_transfer_pots(db, user.id)}
+
+
+@router.post("/pots/balances")
+def set_pot_balances(body: PotBalancesIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, bool]:
+    """Start fresh from today: set pots to what they really hold; the difference goes to or comes from
+    Not in a pot. Run POST /pots/repair first so pot moves left by undone transfers are gone."""
+    e = ledger.set_pot_balances(db, user.id, {t.pot_id: to_paisa(t.amount) for t in body.pots},
+                                confirm_protected=body.confirm_protected)
+    return {"changed": e is not None}
 
 
 @router.post("/entries/{entry_id}/reverse", response_model=EntryOut, status_code=201)
