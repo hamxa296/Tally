@@ -110,6 +110,15 @@ def test_nayapay_fx_fees_are_separated():
     assert a.amount == 525_288 and a.fee == 35_288  # 5,252.88 total, 4,900 principal
 
 
+def test_nayapay_saved_card_usd_payment_is_parsed():
+    """Regression: 'Credential on File (VISA)' (a card saved with the merchant) was discarded as a
+    credential, and the USD 'Transaction Amount' was taken as the PKR principal."""
+    a = parse("nayapay_card_online_usd")
+    assert (a.kind, a.amount, a.card_last_digits) == ("card", 358_388, "5555")
+    assert a.fee == 27_087  # 3,583.88 total, 3,313.01 in PKR before fees
+    assert a.counterparty.name == "EXAMPLE SUBSCRIPTION +4700000000 NO"
+
+
 def test_nayapay_retail_qr():
     a = parse("nayapay_retail_qr")
     assert (a.kind, a.amount, a.counterparty.name, a.category) == (

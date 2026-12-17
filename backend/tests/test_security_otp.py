@@ -125,6 +125,8 @@ def test_otp_hidden_inside_a_real_transaction_email_is_discarded(db, me):
     "PAN auto entry via ICC read from contactless Interface and PIN 4821",   # digits: a PIN value
     "contactless and PIN. Your OTP is below",                              # another secret word
     "Use this one time password to sign in",
+    "Credential on File (VISA) 4821",                                       # digits next to it
+    "Credentials on file. Your OTP is below",
 ])
 def test_entry_mode_field_cannot_hide_a_secret(field):
     """The 'Type of Transaction' field is ignored only when it is a plain description."""

@@ -44,7 +44,9 @@ SUMMARY = re.compile(r"(\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [AP]M)\s*\|\s*(-?)\s*
 # NayaPay-to-NayaPay card: name, then wallet handle, then date (each on its own line).
 P2P_CARD = re.compile(r"([^\n|]+?)\s*\n\s*([\w.\-]+@nayapay)\s*\n\s*\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [AP]M", re.I)
 SUBJECT_PARTY = re.compile(r"^you (sent|got) rs\.?\s*[\d,]+(?:\.\d+)?\s+(?:to|from)\s+(.+)$", re.I)
-PRINCIPAL_LABELS = ["Principal Amount", "Amount Sent", "Amount Received", "Amount Paid", "Transaction Amount", "Amount Withdrawn",
+# "Transaction Amount (PKR)" comes first: on foreign card payments "Transaction Amount" is in USD.
+PRINCIPAL_LABELS = ["Principal Amount", "Amount Sent", "Amount Received", "Amount Paid", "Transaction Amount (PKR)",
+                    "Transaction Amount", "Amount Withdrawn",
                     "Total amount refunded"]
 
 

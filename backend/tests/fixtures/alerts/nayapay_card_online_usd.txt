@@ -1,0 +1,24 @@
+From: service@nayapay.com
+Subject: You spent Rs. 3,583.88 at EXAMPLE SUBSCRIPTION +4700000000 NO 💳
+
+NayaPay Email
+| Your online transaction was successful |
+| | EXAMPLE SUBSCRIPTION +4700000000 NO Online Transaction 17 Dec 2026, 12:14 AM | - Rs. 3,583.88 |
+| AMOUNT DETAILS |
+| Transaction Amount | USD 11.99 |
+| Visa Interbank Rate (USD) | Rs. 276.31 |
+| Transaction Amount (PKR) | Rs. 3,313.01 |
+| Int. Transaction Fees | Rs. 69.08 |
+| SST on Int. Transaction Fees | Rs. 10.36 |
+| FX Settlement Costs | Rs. 191.43 |
+| Total Amount | Rs. 3,583.88 |
+| TRANSACTION DETAILS |
+| Transaction ID | 000003 |
+| ADDITIONAL INFORMATION |
+| Card | Visa ●●●●5555 |
+| Type of Transaction | Credential on File (VISA) Terminal does not have PIN entry capability. |
+| Acquiring Bank | - |
+| Merchant Category | Computer Software Stores |
+| Merchant Details | EXAMPLE SUBSCRIPTION +4700000000 NO |
+| Merchant UIC | AAAA0000000000 |
+| Do not reply to this email. Responses to this email are not monitored. NayaPay (Private) Limited is authorised and regulated by the State Bank of Pakistan as an Electronic Money Institution. | NayaPay, its employees or agents will never ask you for your password, MPIN, OTP or debit card PIN, via call, email, SMS, web links or social media. For security purposes, please do not share this sensitive information with anyone. |
