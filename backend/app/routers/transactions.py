@@ -110,7 +110,8 @@ def sort_as_loan(txn_id: int, body: LoanSortIn, user: User = Depends(current_use
     due = body.due_at if body.due_at is None or body.due_at.tzinfo else body.due_at.replace(tzinfo=LOCAL_TZ)
     v = loans.sort_as_loan(db, user.id, txn_id, action=loans.LoanAction(body.action), pot_id=body.pot_id,
                            loan_id=body.loan_id, person=body.person, due_at=due, note=body.note,
-                           person_id=body.person_id, kind=body.kind)
+                           person_id=body.person_id, kind=body.kind,
+                           keep_extra=body.extra == "keep", extra_pot_id=body.extra_pot_id)
     from app.routers.loans import loan_out
     from app.services import peers
     peers.push(db, user.id)

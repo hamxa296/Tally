@@ -710,6 +710,8 @@ class LoanSortIn(BaseModel):
     due_at: datetime | None = None
     note: str | None = Field(default=None, max_length=300)
     kind: Literal["loan", "claim"] = Field(default="loan", description="claim: paid on behalf of a society, work or a group, who will pay it back (REQ-LON-15)")
+    extra: Literal["owe_back", "keep"] = Field(default="owe_back", description="A repayment of more than is owed: owe_back records the extra as a small loan the other way; keep puts it in extra_pot_id")
+    extra_pot_id: int | None = Field(default=None, description="With extra=keep: the pot the extra goes into (default: pot_id)")
 
 
 class LoanSortOut(BaseModel):

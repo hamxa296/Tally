@@ -229,7 +229,7 @@ export const api = {
   openPair: (token: string) => request<PairPreview>('GET', `/pair/${token}`),
   acceptPair: (token: string, person_id?: number | null) => request<Person>('POST', `/pair/${token}`, { person_id: person_id ?? null }),
   deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
-  sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null; kind?: LoanKind }) =>
+  sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null; kind?: LoanKind; extra?: 'owe_back' | 'keep'; extra_pot_id?: number | null }) =>
     request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),
   adoptLoans: (transaction_ids?: number[], who?: { id: number | null; name: string } | null) =>
     request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt', transaction_ids || who

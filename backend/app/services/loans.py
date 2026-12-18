@@ -379,13 +379,18 @@ def settle_plan(db: Session, user_id: int, person_id: int, out: bool) -> tuple[l
 
 def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: LoanAction, pot_id: int,
                  loan_id: int | None = None, person: str | None = None, due_at: datetime | None = None,
-                 note: str | None = None, person_id: int | None = None, kind: str = "loan") -> LoanView:
+                 note: str | None = None, person_id: int | None = None, kind: str = "loan",
+                 keep_extra: bool = False, extra_pot_id: int | None = None) -> LoanView:
     """Sorting a transaction as a loan in Review records the real loan (REQ-LON-09).
 
     Money out is either a new loan you gave or a repayment of money you borrowed; money in is either
     money you borrowed or someone repaying you. The transaction goes into the chosen pot as usual, and
     the loan register is updated in the same step, so a loan-sorted transaction is always on the
     Loans page. Fees are not part of the loan.
+
+    A repayment of more than is owed normally leaves the extra owed back (see repay). With `keep_extra`
+    the extra is kept instead: the payment is split into the repayment and an "other" part in
+    `extra_pot_id` (default: the same pot), and nothing is owed back.
     """
     txn = _owned(db, Transaction, transaction_id, user_id)
     out = txn.direction == Direction.debit
@@ -414,7 +419,10 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
         want = LoanDirection.borrowed if out else LoanDirection.lent
         if target.direction != want:
             raise InvalidOperation("Money out repays a loan you borrowed; money in repays a loan you gave")
-        # More than is owed is fine: the extra becomes a small loan the other way (see repay)
+        # More than is owed is fine: the extra becomes a small loan the other way (see repay), or is kept
+        owed = target.principal - sum(p.amount for p in target.payments)
+        if keep_extra and principal > owed:
+            return _repay_and_keep(db, user_id, txn, target, owed, pot_id, extra_pot_id or pot_id)
     elif person_id is not None:
         person = _owned(db, Person, person_id, user_id).name  # someone already on the Loans page
     elif not (person or txn.counterparty or "").strip():
@@ -449,6 +457,26 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
     except Exception:
         _ledger.unassign_transaction(db, user_id, txn.id)  # never leave a loan-sorted transaction off the register
         raise
+    db.refresh(loan)
+    return _view(db, loan)
+
+
+def _repay_and_keep(db: Session, user_id: int, txn: Transaction, loan: Loan, owed: int,
+                    pot_id: int, extra_pot_id: int) -> LoanView:
+    """Someone paid back more than they owed and the user keeps the extra: split the payment into the
+    repayment (what was owed, into `pot_id`) and the rest as other money (into `extra_pot_id`). Any bank
+    fee stays with the rest. Undoing the sort undoes both, like any split."""
+    if owed <= 0:
+        raise InvalidOperation(f"Nothing is left to pay back on the loan with {loan.person}")
+    from app.services import splits
+    parts = [splits.Part(amount=owed, intent=_Intent.loan_repayment if txn.direction == Direction.credit else _Intent.loan_given,
+                         pot_id=pot_id, loan_id=loan.id),
+             splits.Part(amount=txn.amount - owed, intent=_Intent.other, pot_id=extra_pot_id)]
+    for p in parts:  # the parts stay in the account the money arrived in, unless the pot lives elsewhere
+        pot = _owned(db, Pot, p.pot_id, user_id)
+        if pot.account_id is None and txn.account_id is not None:
+            p.account_id = txn.account_id
+    splits.split_transaction(db, user_id, txn.id, parts)
     db.refresh(loan)
     return _view(db, loan)
 

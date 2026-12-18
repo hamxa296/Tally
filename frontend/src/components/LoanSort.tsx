@@ -4,12 +4,15 @@ import { api } from '../api/client';
 import type { LoanAction, RegisteredLoan, Suggestion, Transaction } from '../api/types';
 import { useLoad } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
+import { potLabel } from '../lib/pots';
 import { PersonPicker, type PersonPick } from './PersonPicker';
 
 const fromPaisa = (p: number) => (p / 100).toFixed(2);
 
 /** 'claim' (REQ-LON-15): paid on behalf of a society, work or a group, who will pay it back. Sent as lend + kind claim. */
-export interface LoanChoice { action: LoanAction | 'claim' | null; loanId: number | null; who: PersonPick; due: string; settleWith?: number | null }
+/** extra: when a repayment is more than is owed, 'owe' records the extra as owed back, 'keep' puts it in extraPot
+ *  (null = the same pot as the repayment). */
+export interface LoanChoice { action: LoanAction | 'claim' | null; loanId: number | null; who: PersonPick; due: string; settleWith?: number | null; extra?: 'owe' | 'keep'; extraPot?: number | null }
 
 const words = (s: string | null | undefined) => new Set((s ?? '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter((w) => w.length > 1));
 const samePerson = (l: RegisteredLoan, t: Transaction) => {
@@ -42,6 +45,7 @@ export function sortLoan(t: Transaction, c: LoanChoice, potId: number) {
   }
   return api.sortAsLoan(t.id, {
     action: c.action === 'claim' ? 'lend' : c.action!, kind: c.action === 'claim' ? 'claim' : 'loan', pot_id: potId, loan_id: c.action === 'repay' ? c.loanId : null,
+    extra: c.action === 'repay' && c.extra === 'keep' ? 'keep' : 'owe_back', extra_pot_id: c.action === 'repay' && c.extra === 'keep' ? c.extraPot ?? null : null,
     person_id: c.action === 'repay' ? null : c.who?.id ?? null, person: c.action === 'repay' || c.who?.id != null ? null : c.who?.name ?? null, due_at: c.action !== 'repay' && c.due ? `${c.due}T12:00:00+05:00` : null,
   });
 }
@@ -49,6 +53,8 @@ export function sortLoan(t: Transaction, c: LoanChoice, potId: number) {
 export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; onChange: (c: LoanChoice) => void }) {
   const out = t.direction === 'debit';
   const all = useLoad(api.loans, [], 'loans');
+  const pots = useLoad(api.pots, [], 'pots');
+  const keepPots = (pots.data ?? []).filter((p) => p.kind !== 'pending' && !p.archived);
   const amount = toPaisa(t.amount) - toPaisa(t.fee || '0');
   // money out repays what you borrowed; money in is someone repaying what you lent
   // Any open loan the right way: paying more than is owed is fine, the extra is then owed back
@@ -86,17 +92,40 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
       </div>
       {c.action === 'repay' && (
         open.length || settles.length ? (
+          <>
           <label className="field">Which loan?
             <Select className="input" value={value} onChange={(e) => pick(e.target.value)}>
               <option value="">Choose a loan</option>
               {settles.map((g) => <option key={`p${g.id}`} value={`p${g.id}`}>Settle up with {g.name} · everything ({pkr(fromPaisa(amount))} overall)</option>)}
               {open.map((l) => <option key={l.id} value={`l${l.id}`}>{l.person} · {pkr(l.outstanding)} still owed</option>)}
             </Select>
-            {c.loanId != null && (() => { const l = open.find((x) => x.id === c.loanId); const extra = l ? amount - toPaisa(l.outstanding) : 0; return extra > 0 ? (
-              <span className="tiny muted" role="status">That’s {pkr(fromPaisa(extra))} more than {out ? 'you owe' : 'they owe'}. The loan is paid off and the {pkr(fromPaisa(extra))} shows as {out ? `${l!.person} owing you` : `what you owe ${l!.person}`} until you settle it.</span>) : null; })()}
             {c.settleWith != null && (() => { const g = settles.find((x) => x.id === c.settleWith); return g ? (
               <span className="tiny muted">Clears {pkr(fromPaisa(g.mine))} {out ? 'you owe' : 'they owe you'} and the {pkr(fromPaisa(g.theirs))} {out ? 'they owe you' : 'you owe them'}.</span>) : null; })()}
           </label>
+            {c.loanId != null && (() => { const l = open.find((x) => x.id === c.loanId); const extra = l ? amount - toPaisa(l.outstanding) : 0; if (!l || extra <= 0) return null;
+              const keep = c.extra === 'keep'; const x = pkr(fromPaisa(extra));
+              return (
+                <div className="stack" style={{ gap: 8 }}>
+                  <span className="tiny muted" role="status">That’s {x} more than {out ? 'you owe' : 'they owe'}. The loan is paid off. What about the {x}?</span>
+                  <div className="chips" role="radiogroup" aria-label={`What to do with the extra ${x}`}>
+                    <button type="button" role="radio" aria-checked={!keep} className={`chip${!keep ? ' on' : ''}`} onClick={() => onChange({ ...c, extra: 'owe' })}>
+                      {out ? `${l.person} owes it back` : `I owe it back`}</button>
+                    <button type="button" role="radio" aria-checked={keep} className={`chip${keep ? ' on' : ''}`} onClick={() => onChange({ ...c, extra: 'keep' })}>
+                      {out ? `${l.person} keeps it` : 'Keep it in a pot'}</button>
+                  </div>
+                  {keep && !out && (
+                    <label className="field">Put the {x} in
+                      <Select className="input" value={c.extraPot ?? ''} onChange={(e) => onChange({ ...c, extraPot: e.target.value ? +e.target.value : null })}>
+                        <option value="">Same pot as the repayment</option>
+                        {keepPots.map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
+                      </Select>
+                    </label>
+                  )}
+                  <span className="tiny muted">{keep
+                    ? (out ? `The ${x} counts as spent from the same pot. Nothing is owed back.` : `It goes in as other money in. Nothing is owed back.`)
+                    : `The ${x} shows as ${out ? `${l.person} owing you` : `what you owe ${l.person}`} until you settle it.`}</span>
+                </div>); })()}
+          </>
         ) : (
           <div className="soft small">No open loan {out ? 'you borrowed' : 'you gave'} yet. Add the original loan on the Loans page first, or choose “{out ? 'I lent it' : 'I borrowed it'}”.</div>
         )
