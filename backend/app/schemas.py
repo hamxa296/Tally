@@ -685,6 +685,14 @@ class NotLoansOut(BaseModel):
     sent_to_review: int
 
 
+class SettleOfflineIn(BaseModel):
+    note: str | None = Field(default=None, max_length=300, description="Defaults to \"Settled outside Tally\"")
+
+
+class SettleOfflineOut(BaseModel):
+    cleared: int
+
+
 class PersonPatch(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 

@@ -435,6 +435,35 @@ test('the extra on an overpaid repayment can be kept in a pot instead of owed ba
   expect(pots.find((p: { name: string }) => p.name === 'Mess').balance).toBe('5685.00');
 });
 
+test('a loan paid back in cash can be marked settled without a transaction', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await apiAs(page, 'POST', '/loans', { direction: 'lent', person: 'Ali Khan', amount: '2000' });
+  await apiAs(page, 'POST', '/loans', { direction: 'borrowed', person: 'Ali Khan', amount: '500' });
+  await apiAs(page, 'POST', '/loans', { direction: 'lent', person: 'Sara', amount: '900' });
+  const potsBefore = await apiAs(page, 'GET', '/pots');
+  await page.goto('/loans');
+
+  // one loan: from its sheet
+  const sara = page.getByTestId('person-card').filter({ hasText: 'Sara' });
+  await sara.getByRole('button', { name: /Sara/ }).first().click();
+  await sara.getByRole('button', { name: 'Record a payment' }).click();
+  await page.getByRole('button', { name: 'Settled outside Tally? Mark it settled' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark settled' }).click();
+  await expect(page.getByText('Marked as settled')).toBeVisible();
+
+  // everything with a person, both ways
+  const ali = page.getByTestId('person-card').filter({ hasText: 'Ali Khan' });
+  await ali.getByRole('button', { name: /Ali Khan/ }).first().click();
+  await ali.getByRole('button', { name: 'Mark all settled' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark all settled' }).click();
+  await expect(page.getByText('Settled with Ali Khan · 2 loans cleared')).toBeVisible();
+
+  const summary = await apiAs(page, 'GET', '/loans');
+  expect(summary.loans.every((l: { settled: boolean }) => l.settled)).toBe(true);
+  expect(await apiAs(page, 'GET', '/pots')).toEqual(potsBefore);   // nothing moved in pots
+});
+
 test('a transfer with no alert from the other account adds that side (REQ-CPY-09)', async ({ page }) => {
   await register(page);
   await setUp(page); // Meezan 20,000

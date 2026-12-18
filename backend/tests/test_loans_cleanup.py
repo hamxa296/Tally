@@ -153,3 +153,18 @@ def test_linked_person_cannot_be_cleared(db, setup):
     db.commit()
     with pytest.raises(ledger.InvalidOperation):
         loans.clear_person(db, s["u"].id, p.id)
+
+
+def test_settled_outside_tally_zeroes_everything_with_a_person_without_touching_pots(db, setup):
+    s = setup
+    a = loans.create_loan(db, s["u"].id, direction=LoanDirection.lent, person="Hassan", principal=50_000, started_at=T0)
+    loans.create_loan(db, s["u"].id, direction=LoanDirection.borrowed, person="Hassan", principal=20_000, started_at=T0)
+    loans.add_payment(db, s["u"].id, a.loan.id, amount=10_000, paid_at=T0)
+    before = ledger.balances(db, s["u"].id)
+    assert loans.settle_offline(db, s["u"].id, a.loan.person_id) == 2
+    views = loans.list_registered(db, s["u"].id)
+    assert all(v.settled for v in views)
+    assert {p.note for v in views for p in v.loan.payments if p.amount in (40_000, 20_000)} == {loans.OFFLINE_NOTE}
+    after = ledger.balances(db, s["u"].id)
+    assert (after.pots, after.accounts) == (before.pots, before.accounts)
+    assert loans.settle_offline(db, s["u"].id, a.loan.person_id) == 0

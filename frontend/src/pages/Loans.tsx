@@ -220,6 +220,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
   const [label, setLabel] = useState('');
   const [edit, setEdit] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const linked = new Set(loan.payments.map((p) => p.transaction_id));
@@ -243,6 +244,11 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
 
   if (edit) return <LoanForm loan={loan} pots={pots} onClose={onClose} />;
   if (confirmDelete) return <DeleteLoanSheet loan={loan} onClose={() => setConfirmDelete(false)} onDone={onClose} />;
+  if (offline) return (
+    <ConfirmSheet title="Mark as settled?" action="Mark settled" onClose={() => setOffline(false)}
+      body={<>The {pkr(loan.outstanding)} {loan.direction === 'lent' ? `${loan.person} still owes` : `you still owe ${loan.person}`} is marked as paid outside Tally, in cash or somewhere Tally doesn’t track. Your pots and accounts don’t change.</>}
+      onConfirm={async () => { await api.addLoanPayment(loan.id, { amount: loan.outstanding, paid_at: startOfDay(todayISO()), note: OFFLINE_NOTE }); refresh('data'); toast('Marked as settled'); onClose(); }} />
+  );
   return (
     <Sheet title={`${loan.direction === 'borrowed' ? 'From' : 'To'} ${loan.person}`} onClose={onClose}>
       <div className="stack">
@@ -279,6 +285,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
             <label className="field">Label (optional)<input className="input" maxLength={300} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Burger at Tuck, rent share…" /></label>
             <ErrorNote error={error} />
             <button className="btn primary block" disabled={busy}>Record repayment</button>
+            <button type="button" className="link-btn" style={{ alignSelf: 'center' }} onClick={() => setOffline(true)}>Settled outside Tally? Mark it settled</button>
           </form>
         )}
         <div className="row" style={{ gap: 8 }}>
@@ -471,8 +478,16 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
     : both ? `They owe ${pkr(fromPaisa(g.owed))}, you owe ${pkr(fromPaisa(g.owe))}`
     : [`${g.loans.length} ${g.loans.length === 1 ? 'loan' : 'loans'}`, latest ? dayLabel(latest.started_at) : null].filter(Boolean).join(' · ');
   const amount = pkr(fromPaisa(Math.abs(g.net))).replace('PKR ', '');
+  const toast = useToast();
+  const [settling, setSettling] = useState(false);
+  const personId = g.loans.find((l) => l.person_id != null)?.person_id ?? null;
   return (
     <div className={`person${open ? ' open' : ''}`} data-testid="person-card">
+      {settling && personId != null && (
+        <ConfirmSheet title={`Settle everything with ${g.name}?`} action="Mark all settled" onClose={() => setSettling(false)}
+          body={<>{both ? `They owe ${pkr(fromPaisa(g.owed))} and you owe ${pkr(fromPaisa(g.owe))}` : g.owed > 0 ? `They owe ${pkr(fromPaisa(g.owed))}` : `You owe ${pkr(fromPaisa(g.owe))}`}. All of it is marked as paid outside Tally, in cash or somewhere Tally doesn’t track. Your pots and accounts don’t change.</>}
+          onConfirm={async () => { const r = await api.settleOffline(personId); refresh('data'); toast(`Settled with ${g.name}${r.cleared > 1 ? ` · ${r.cleared} loans cleared` : ''}`); setSettling(false); }} />
+      )}
       <button type="button" className="person-row" aria-expanded={open} onClick={toggle}>
         <Avatar name={g.name} size={44} />
         <span className="grow" style={{ minWidth: 0 }}>
@@ -490,6 +505,7 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
         <div className="row wrap person-acts" style={{ gap: 8 }}>
           {openLoans.length === 1 && <button type="button" className="btn sm" onClick={() => onOpen(openLoans[0])}>Record a payment</button>}
           {g.net > 0 && !g.linked && <ShareOwed g={g} />}
+          {openLoans.length > 1 && personId != null && <button type="button" className="btn sm" onClick={() => setSettling(true)}>Mark all settled</button>}
           <button type="button" className="btn sm" onClick={onEdit} aria-label={`Manage ${g.name}`}>Manage</button>
         </div>
       </div>}
@@ -498,6 +514,7 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
 }
 
 const EXTRA_NOTE = 'Paid back more than was owed';
+const OFFLINE_NOTE = 'Settled outside Tally';
 
 /** Names that read like a shop or a fee, not a friend: a card payee such as "GHULAM ISHAQ KHAN IN SWABI PK". */
 const BUSINESS = new Set(['store', 'stores', 'shop', 'mart', 'traders', 'enterprises', 'pvt', 'ltd', 'limited', 'company', 'restaurant', 'cafe', 'hotel', 'bakery', 'pharmacy', 'medical', 'foods', 'centre', 'center', 'services', 'electronics', 'mobile', 'supermarket', 'fuel', 'petroleum', 'station', 'motors', 'books', 'institute', 'university', 'school', 'college', 'hospital', 'bank', 'online', 'www', 'com', 'pk', 'pak', 'karachi', 'lahore', 'islamabad', 'rawalpindi', 'swabi', 'peshawar', 'topi']);

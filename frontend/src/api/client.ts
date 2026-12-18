@@ -234,6 +234,7 @@ export const api = {
   adoptLoans: (transaction_ids?: number[], who?: { id: number | null; name: string } | null) =>
     request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt', transaction_ids || who
       ? { transaction_ids: transaction_ids ?? null, person_id: who?.id ?? null, person: who && who.id == null ? who.name : null } : undefined),
+  settleOffline: (personId: number, note?: string) => request<{ cleared: number }>('POST', `/people/${personId}/settle-offline`, note ? { note } : undefined),
   notLoans: (personId: number) => request<{ sent_to_review: number }>('POST', `/people/${personId}/not-loans`),
   hideOldLoans: (transaction_ids?: number[]) =>
     request<{ hidden: number }>('POST', '/loans/hide-old', transaction_ids ? { transaction_ids } : undefined),

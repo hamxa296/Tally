@@ -9,7 +9,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.models import LoanDirection, Person, User
 from app.money import to_paisa, to_pkr
-from app.schemas import AdoptLoansIn, AdoptLoansOut, InviteOut, LoanReviewIn, PairIn, PairPerson, PairPreview, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, NotLoansOut, PersonMerge, PersonOut, PersonPatch, RegisteredLoanOut
+from app.schemas import AdoptLoansIn, AdoptLoansOut, InviteOut, LoanReviewIn, PairIn, PairPerson, PairPreview, LoanIn, LoanPatchIn, LoanPaymentIn, LoanPaymentOut, LoanSummaryOut, NotLoansOut, PersonMerge, SettleOfflineIn, SettleOfflineOut, PersonOut, PersonPatch, RegisteredLoanOut
 from app.services import loans, peers
 
 router = APIRouter(prefix="/loans", tags=["loans"])
@@ -153,6 +153,16 @@ def not_loans(person_id: int, user: User = Depends(current_user), db: Session = 
     """Someone who isn't really a loan (a shop, a fee): their loans go, and the transactions sorted as
     them go back to Review to be sorted again."""
     return NotLoansOut(sent_to_review=loans.clear_person(db, user.id, person_id))
+
+
+@people.post("/{person_id}/settle-offline", response_model=SettleOfflineOut)
+def settle_offline(person_id: int, body: SettleOfflineIn | None = None, user: User = Depends(current_user),
+                   db: Session = Depends(get_db)):
+    """Mark everything with this person as settled outside Tally (cash, or an account Tally doesn't
+    track). Nothing moves in pots or accounts."""
+    n = loans.settle_offline(db, user.id, person_id, body.note if body else None)
+    peers.push(db, user.id)
+    return SettleOfflineOut(cleared=n)
 
 
 @people.post("/{person_id}/invite", response_model=InviteOut)

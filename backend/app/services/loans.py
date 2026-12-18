@@ -294,6 +294,28 @@ def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None =
     return _view(db, loan)
 
 
+OFFLINE_NOTE = "Settled outside Tally"
+
+
+def settle_offline(db: Session, user_id: int, person_id: int, note: str | None = None,
+                   paid_at: datetime | None = None) -> int:
+    """Zero out everything open with a person when it was settled in cash, or never went through a
+    tracked account: each open loan, either way, gets a typed-in repayment of what is left. No pot or
+    account changes, since no tracked money moved. Returns how many loans were cleared."""
+    who = _owned(db, Person, person_id, user_id)
+    when = paid_at or datetime.now().astimezone()
+    label = (note or "").strip()[:300] or OFFLINE_NOTE
+    n = 0
+    with atomic(db):
+        for loan in db.scalars(select(Loan).where(Loan.user_id == user_id, Loan.person_id == who.id)):
+            left = loan.principal - sum(p.amount for p in loan.payments)
+            if left > 0:
+                loan.payments.append(LoanPayment(amount=left, paid_at=when, note=label))
+                n += 1
+        db.flush()
+    return n
+
+
 EXTRA_NOTE = "Paid back more than was owed"
 
 
