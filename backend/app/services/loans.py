@@ -41,6 +41,7 @@ def balances(db: Session, user_id: int) -> list[LoanBalance]:
         Loan.user_id == user_id, LoanPayment.settlement_txn_id.is_not(None))))
     rows = [t for t in db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.intent.in_([Intent.loan_given, Intent.loan_repayment]),
+        Transaction.old_loan_hidden.is_(False),
     ).order_by(Transaction.occurred_at)) if t.id not in linked]
     names = {c.id: c.display_name for c in db.scalars(select(Counterparty).where(Counterparty.user_id == user_id))}
     out: dict[str, LoanBalance] = {}
@@ -452,6 +453,18 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
     return _view(db, loan)
 
 
+def hide_old_loans(db: Session, user_id: int, only: set[int] | None = None) -> int:
+    """Clear old loan sorts from the Loans page without touching them: they stay sorted as they are
+    (not sent back to Review, not turned into loans). `only` limits it to those transactions."""
+    ids = {b_id for b in balances(db, user_id) for b_id in b.transaction_ids}
+    if only is not None:
+        ids &= only
+    with atomic(db):
+        for t in db.scalars(select(Transaction).where(Transaction.user_id == user_id, Transaction.id.in_(ids))):
+            t.old_loan_hidden = True
+    return len(ids)
+
+
 def adopt_sorted_loans(db: Session, user_id: int, only: set[int] | None = None,
                        person: str | None = None, person_id: int | None = None) -> tuple[int, int, int]:
     """Turn loan transactions sorted before REQ-LON-09 into registered loans, oldest first.
@@ -472,6 +485,7 @@ def adopt_sorted_loans(db: Session, user_id: int, only: set[int] | None = None,
     from app.services.suggest import _same_person
     rows = [t for t in db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.intent.in_([Intent.loan_given, Intent.loan_repayment]),
+        Transaction.old_loan_hidden.is_(False),
     ).order_by(Transaction.occurred_at, Transaction.id))]
     linked = set(db.scalars(select(Loan.transaction_id).where(Loan.user_id == user_id, Loan.transaction_id.is_not(None))))
     linked |= set(db.scalars(select(LoanPayment.transaction_id).join(Loan).where(

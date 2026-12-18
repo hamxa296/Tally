@@ -590,7 +590,7 @@ function OldLoans({ rows }: { rows: OldRow[] }) {
         {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
       </button>
       {open && <>
-        <p className="small muted old-loans-note">Sorted as a loan before loans had names, or left over from a deleted loan. Put each with the right person, or send it back to Review if it isn’t a loan.</p>
+        <p className="small muted old-loans-note">Sorted as a loan before loans had names, or left over from a deleted loan. Put each with the right person, send it back to Review if it isn’t a loan, or clear them to take them off this page and leave them as they are.</p>
         <div className="card list">
           {rows.map((l) => {
             const key = l.name + l.counterparty_id + l.transaction_ids.join(',');
@@ -609,7 +609,7 @@ function OldLoans({ rows }: { rows: OldRow[] }) {
             );
           })}
         </div>
-        {rows.length > 1 && <button className="btn sm ghost old-all" disabled={!!busy} onClick={() => backToReview(rows)}>Send all {rows.length} back to Review</button>}
+        <button className="btn sm old-all" disabled={!!busy} onClick={() => run('all', async () => { const r = await api.hideOldLoans(); return `Cleared ${r.hidden} payment${r.hidden === 1 ? '' : 's'}. They stay sorted as they were.`; })}>Clear {rows.length > 1 ? `all ${rows.length}` : 'this'}</button>
       </>}
       {adding && <AdoptSheet row={adding} onClose={() => setAdding(null)} />}
     </section>
