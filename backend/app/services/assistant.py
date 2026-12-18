@@ -93,6 +93,8 @@ class _Ctx:
     unallocated_id: int | None
     labels: list = field(default_factory=list)
     asked: str = ""                                   # the user's own words, to tell their names from the model's
+    listed: list = field(default_factory=list)        # payments a lookup found: shown as a card, not retyped by the model
+    found: int = 0                                    # how many matched in all (the card may show fewer)
 
 
 def _context(db: Session, user_id: int) -> _Ctx:
@@ -480,11 +482,48 @@ def _find(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str:
     other_out = sum(t.amount for t in rows if t.direction == Direction.debit and t.status != TxnStatus.pending
                     and t.id not in kids and not reports._is_spend(t))
     other_out += sum(k.amount for k in parts if k.direction == Direction.debit and not reports._is_spend(k))
+    _list(ctx, rows, found)
     head = f"{found} matched; showing {len(rows)}:" if found > len(rows) else f"{found} matched:"
     sums = [f"spending {_money(spend)}"] + ([f"unsorted {_money(unsorted)}"] if unsorted else []) + \
         ([f"transfers/loans out (not spending) {_money(other_out)}"] if other_out else [])
     head += " (" + ", ".join(sums) + ")"
     return head + "\n" + "\n".join(_detail(t, ctx, kids.get(t.id)) for t in rows)
+
+
+def _list(ctx: _Ctx, rows: list[Transaction], found: int) -> None:
+    """Keep the payments a lookup found, so the app can show them itself (see _payments_card)."""
+    seen = {t.id for t in ctx.listed}
+    ctx.listed += [t for t in rows if t.id not in seen]
+    ctx.found = max(ctx.found, found)
+
+
+def _payments_card(ctx: _Ctx) -> dict | None:
+    """The payments a lookup found, one row each, straight from the records. The model used to retype these
+    lists itself and sometimes got stuck repeating one line until the reply was cut off."""
+    if not ctx.listed:
+        return None
+    labels = {x.id: x.name for x in ctx.labels}
+    accts = {x.id: x.name for x in ctx.accounts}
+    rows = []
+    for t in ctx.listed[:20]:
+        out = t.direction == Direction.debit
+        who = (t.counterparty or "").strip()[:40] or ("Cash" if out else "Money in")
+        bits = [t.occurred_at.astimezone(PKT).strftime("%d %b"), who]
+        if t.status == TxnStatus.pending:
+            bits.append("unsorted")
+        elif t.intent is not None and t.intent.value not in ("purchase", "other", "income"):
+            bits.append({"own_transfer": "own transfer", "loan_given": "loan", "loan_repayment": "loan repaid",
+                         "reversal": "refund"}.get(t.intent.value, t.intent.value.replace("_", " ")))
+        elif t.label_id in labels:
+            bits.append(labels[t.label_id])
+        if t.account_id in accts:
+            bits.append(accts[t.account_id])
+        rows.append({"label": " · ".join(bits), "amount": ("-" if out else "+") + _money(t.amount),
+                     "value": round(t.amount / 100, 2), "tag": "out" if out else "in"})
+    n = max(ctx.found, len(ctx.listed))
+    note = f"Showing {len(rows)} of {n}" if n > len(rows) else None
+    return {"kind": "list", "title": "Payments" if len(rows) > 1 else "Payment", "rows": rows,
+            "link": "/transactions", "note": note}
 
 
 def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
@@ -569,6 +608,7 @@ def _answer(db: Session, user_id: int, ctx: _Ctx, a: dict) -> str | None:
         rows = list(db.scalars(qy.order_by(Transaction.occurred_at.desc(), Transaction.id.desc()).limit(n)))
         if not rows:
             return "Nothing recorded yet."
+        _list(ctx, rows, len(rows))
         names = {x.id: x.name for x in ctx.labels}
         lines = []
         for t in rows:
@@ -1019,11 +1059,28 @@ def _language(text: str) -> str:
 _DRAFT_CLAIMS = re.compile(r"\b(recorded|added (?:to|it)|saved|logged|scheduled|is done|noted down)\b", re.I)
 
 
+def _unloop(reply: str, limit: int = 1200) -> str:
+    """Small models sometimes get stuck writing the same line over and over. Keep a line once when it comes
+    straight after itself, and if the reply is too long, end it at the last whole line instead of mid-word."""
+    out: list[str] = []
+    for line in reply.split("\n"):
+        key = " ".join(line.lower().split())
+        if key and out and key == " ".join(out[-1].lower().split()):
+            continue
+        out.append(line)
+    reply = "\n".join(out)
+    if len(reply) > limit:
+        cut = reply[:limit]
+        reply = cut[:cut.rfind("\n")] if "\n" in cut else cut
+    return reply.rstrip()
+
+
 def _clean(reply: str | None, drafting: bool) -> str | None:
     """Last checks on what the model wrote: rupees as PKR, no talk of a "snapshot", and no claim that a
     draft is already recorded (nothing is until the user taps Save; the app then says so itself)."""
     if not reply:
         return reply
+    reply = _unloop(reply)
     reply = re.sub(r"(?:₹|\bINR\b)\s?", "PKR ", reply)
     reply = re.sub(r"\bPKR\s+-\s?(?=\d)", "-PKR ", reply)
     reply = re.sub(r"\b(?:in )?(?:your |the )?(?:current )?snapshot\b", "in your Tally", reply, flags=re.I)
@@ -1098,15 +1155,17 @@ def parse(db: Session, settings: Settings, user_id: int, text: str, call=None,
     show = _show(msg)
     said = said if said and not said.startswith("{") else ""
     answers = list(dict.fromkeys(answers))   # the same question asked twice is answered once
+    listed = _payments_card(ctx) if answers else None
     if answers:
-        reply = _compose(settings, snap, history, asked, answers, call) or " ".join(answers)
+        reply = _compose(settings, snap, history, asked, answers, call, listed=listed is not None) or " ".join(answers)
     elif said:
-        reply = _clean(said[:1200], bool(drafts))
+        reply = _clean(said[:4000], bool(drafts))
     elif drafts:
         reply = None
     else:
         reply = "I didn't catch anything to record or answer there. Try “chai 120 from NayaPay” or ask “how am I doing this month?”."
-    return Parsed(drafts, reply, model, _cards(db, user_id, ctx, show) if show else [])
+    cards = _cards(db, user_id, ctx, show) if show else []
+    return Parsed(drafts, reply, model, ([listed] if listed else []) + cards)
 
 
 def _show(msg: dict) -> list[str]:
@@ -1231,13 +1290,17 @@ def _shared_bill(drafts: list[Draft], asked: str) -> None:
 
 
 def _compose(settings: Settings, snapshot: str, history: list[dict] | None, asked: str, facts: list[str],
-             call=None) -> str | None:
+             call=None, listed: bool = False) -> str | None:
     """Turn looked-up facts into a natural reply. Any failure falls back to the plain facts."""
+    shown = ("\nThe app shows the payments above as a list right under your reply, one row each with date, payee, "
+             "label and amount. Do NOT list them again. Write 1 to 3 sentences: the totals (spending apart from "
+             "transfers and loans), and anything worth noticing, such as the same payee or amount coming up "
+             "several times." if listed else "")
     messages = [{"role": "system", "content": _COMPOSE + "\n\nSnapshot:\n" + snapshot},
                 *_history(history),
                 {"role": "user", "content": asked},
                 {"role": "system", "content": "Facts Tally looked up for this question:\n" + "\n".join(facts)
-                 + "\n" + _language(asked)}]
+                 + shown + "\n" + _language(asked)}]
     try:
         resp = call(messages) if call else _complete(settings, messages, json_mode=False)[0]
     except AssistantUnavailable:
@@ -1247,7 +1310,7 @@ def _compose(settings: Settings, snapshot: str, history: list[dict] | None, aske
     text = (((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
     if not text or text.startswith("{"):
         return None
-    return _clean(text[:1200], False)
+    return _clean(text[:4000], False)
 
 
 # ------------------------------------------------------------------ confirming drafts

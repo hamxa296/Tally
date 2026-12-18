@@ -408,3 +408,33 @@ def test_the_same_question_twice_is_answered_once(ws):
     q = {"type": "ask", "question": "loans"}
     r = assistant.parse(_db(client), Settings(), _uid(client, h), "x", call=js("", q, q)).reply
     assert r == "No open loans. All settled."
+
+
+def test_a_looping_reply_keeps_each_line_once_and_ends_on_a_whole_line():
+    loop = "Where it went:\n" + "- PKR 1,099 on purchase (Aziz Ahmad).\n" * 40 + "- PKR 200 at the store."
+    out = assistant._clean(loop, False)
+    assert out.count("Aziz Ahmad") == 1 and out.endswith("PKR 200 at the store.")
+    long = "\n".join(f"- line {i} " + "x" * 40 for i in range(60))
+    cut = assistant._clean(long, False)
+    assert len(cut) <= 1200 and cut.endswith("x")    # no half line at the end
+
+
+def test_looked_up_payments_come_as_a_card_not_retyped_by_the_model(ws):
+    client, h, a, n, savings, everyday = ws
+    for day in ("2026-11-20", "2026-11-21"):
+        client.post("/transactions", json={"account_id": n["id"], "amount": "1099", "direction": "debit",
+                                           "occurred_at": f"{day}T06:00:00Z", "counterparty": "Aziz Ahmad"}, headers=h)
+    seen = []
+    def model(messages):
+        seen.append(messages)
+        if len(seen) == 1:
+            return {"choices": [{"message": {"content": json.dumps(
+                {"reply": "", "actions": [{"type": "ask", "question": "find", "payee": "aziz"}]})}}]}
+        return {"choices": [{"message": {"content": "Two payments to Aziz Ahmad, **PKR 2,198** in all."}}]}
+    p = assistant.parse(_db(client), Settings(), _uid(client, h), "where did my money go", call=model)
+    assert p.reply == "Two payments to Aziz Ahmad, **PKR 2,198** in all."
+    card = p.cards[0]
+    assert card["title"] == "Payments" and len(card["rows"]) == 2
+    assert {r["label"].split(" · ")[0] for r in card["rows"]} == {"20 Nov", "21 Nov"}
+    assert all(r["amount"] == "-PKR 1,099" and "unsorted" in r["label"] for r in card["rows"])
+    assert "Do NOT list them again" in seen[1][-1]["content"]
