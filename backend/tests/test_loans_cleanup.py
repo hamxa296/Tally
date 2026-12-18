@@ -42,6 +42,36 @@ def test_overpaid_repayment_keeps_the_loan_and_owes_the_extra_back(db, setup):
     assert [(v.loan.direction, v.outstanding) for v in loans.list_registered(db, s["u"].id)] == [(LoanDirection.lent, 68_500)]
 
 
+def test_overpaid_repayment_extra_can_be_kept_in_a_pot(db, setup):
+    s = setup
+    lent = loans.sort_as_loan(db, s["u"].id, _out(db, s, 68_500).id, action=LoanAction.lend, pot_id=s["food"].id, person="Hassan")
+    back = _in(db, s, 70_000)
+    before = ledger.balances(db, s["u"].id).pots
+    v = loans.sort_as_loan(db, s["u"].id, back.id, action=LoanAction.repay, pot_id=s["food"].id, loan_id=lent.loan.id,
+                           keep_extra=True, extra_pot_id=s["unalloc"].id)
+    assert v.settled and v.paid == 68_500
+    # nothing is owed back: the only loan is the paid-off one
+    assert [x.loan.direction for x in loans.list_registered(db, s["u"].id)] == [LoanDirection.lent]
+    from app.services import splits
+    parts = splits.parts_of(db, back)
+    assert sorted((p.intent, p.pot_id, p.amount) for p in parts) == sorted(
+        [(Intent.loan_repayment, s["food"].id, 68_500), (Intent.other, s["unalloc"].id, 1_500)])
+    after = ledger.balances(db, s["u"].id).pots
+    assert (after[s["unalloc"].id] - before[s["unalloc"].id], after[s["food"].id] - before[s["food"].id]) == (1_500, 68_500)
+    # undoing the sort undoes both parts and the repayment
+    ledger.unassign_transaction(db, s["u"].id, back.id)
+    assert [(x.loan.direction, x.outstanding) for x in loans.list_registered(db, s["u"].id)] == [(LoanDirection.lent, 68_500)]
+
+
+def test_keeping_the_extra_needs_something_still_owed(db, setup):
+    s = setup
+    lent = loans.sort_as_loan(db, s["u"].id, _out(db, s, 68_500).id, action=LoanAction.lend, pot_id=s["food"].id, person="Hassan")
+    loans.sort_as_loan(db, s["u"].id, _in(db, s, 68_500).id, action=LoanAction.repay, pot_id=s["food"].id, loan_id=lent.loan.id)
+    with pytest.raises(ledger.InvalidOperation, match="Nothing is left"):
+        loans.sort_as_loan(db, s["u"].id, _in(db, s, 1_000, days=2).id, action=LoanAction.repay, pot_id=s["food"].id,
+                           loan_id=lent.loan.id, keep_extra=True)
+
+
 def test_a_rounded_up_repayment_is_still_guessed(db, setup):
     s = setup
     lent = loans.create_loan(db, s["u"].id, direction=LoanDirection.lent, person="Hassan Raza", principal=68_500, started_at=T0)

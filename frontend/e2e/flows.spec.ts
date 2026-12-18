@@ -415,6 +415,26 @@ test('paying back more than is owed keeps the loan and shows the extra as owed b
   await expect(card.getByText('You owe PKR 15')).toBeAttached();
 });
 
+test('the extra on an overpaid repayment can be kept in a pot instead of owed back', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Meezan 20,000; Mess 5,000
+  const [acct] = await apiAs(page, 'GET', '/accounts');
+  await apiAs(page, 'POST', '/loans', { direction: 'lent', person: 'Hassan Raza', amount: '685' });
+  await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount: '700', direction: 'credit', occurred_at: new Date().toISOString(), counterparty: 'HASSAN RAZA SHAIKH' });
+  await page.goto('/review');
+  const back = page.getByRole('article', { name: 'HASSAN RAZA SHAIKH PKR 700' });
+  await back.getByRole('radio', { name: 'Keep it in a pot' }).click();
+  await pick(back.getByLabel(/Put the PKR 15 in/), { label: 'Not in a pot yet' });
+  await back.getByRole('button', { name: 'Mess', exact: true }).click();
+  await back.getByRole('button', { name: 'Record loan' }).click();
+  await expect(page.getByText(/paid it all back/)).toBeVisible();
+
+  await page.goto('/loans');
+  await expect(page.getByText('All settled')).toBeVisible();          // nothing owed back
+  const pots = await apiAs(page, 'GET', '/pots');
+  expect(pots.find((p: { name: string }) => p.name === 'Mess').balance).toBe('5685.00');
+});
+
 test('a transfer with no alert from the other account adds that side (REQ-CPY-09)', async ({ page }) => {
   await register(page);
   await setUp(page); // Meezan 20,000
