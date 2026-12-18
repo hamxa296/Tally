@@ -257,6 +257,9 @@ _BUSINESS = {
 }
 
 
+ROUND_UP = 100_00  # paisa: how far over what is owed still looks like a rounded-up repayment (or 10%)
+
+
 def _same_person(loan, txn: Transaction) -> bool:
     if loan.counterparty_id and txn.counterparty_id:
         return loan.counterparty_id == txn.counterparty_id
@@ -298,15 +301,22 @@ def loan_repayment_guess(txn: Transaction, open_loans) -> Suggestion | None:
                 transaction_id=txn.id, intent=Intent.loan_repayment if txn.direction == Direction.credit else Intent.loan_given,
                 pot_id=next((x.pot_id for x, _ in rows if x.pot_id), None), explanation=what + ". Settles everything.",
                 evidence_ids=[], confidence=0.9, provider="loans", flags=["loan"], loan_action="settle", person_id=pid)
-    fits = [(x, owed) for x, owed in open_loans if x.direction == want and _same_person(x, txn) and amount <= owed]
-    if not fits:
+    theirs = [(x, owed) for x, owed in open_loans if x.direction == want and _same_person(x, txn)]
+    fits = [(x, owed) for x, owed in theirs if amount <= owed]
+    # People round up: owing 685 and sending 700 is still that repayment; the 15 extra is then owed back.
+    over = [(x, owed) for x, owed in theirs if owed < amount <= owed + max(owed // 10, ROUND_UP)]
+    if not (fits or over):
         return None
     exact = [(x, owed) for x, owed in fits if owed == amount]
-    loan, owed = (exact or fits)[0]
+    loan, owed = (exact or fits or over)[0]
     who = "owes you" if want == LoanDirection.lent else "you owe"
     explanation = (f"{loan.person} {who} {rs(owed)}" if want == LoanDirection.lent else f"You owe {loan.person} {rs(owed)}")
-    explanation += "; this pays it off in full." if exact else f"; this would leave {rs(owed - amount)}."
+    if amount > owed:
+        explanation += (f"; this pays it off with {rs(amount - owed)} extra, which you then owe {loan.person}."
+                        if want == LoanDirection.lent else f"; this pays it off with {rs(amount - owed)} extra, which {loan.person} then owes you.")
+    else:
+        explanation += "; this pays it off in full." if exact else f"; this would leave {rs(owed - amount)}."
     return Suggestion(
         transaction_id=txn.id, intent=Intent.loan_repayment if txn.direction == Direction.credit else Intent.loan_given,
         pot_id=loan.pot_id, explanation=explanation, evidence_ids=[loan.transaction_id] if loan.transaction_id else [],
-        confidence=0.9 if exact else 0.6, provider="loans", flags=["loan"], loan_id=loan.id, loan_action="repay")
+        confidence=0.9 if exact else 0.7 if amount > owed else 0.6, provider="loans", flags=["loan"], loan_id=loan.id, loan_action="repay")

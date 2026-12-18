@@ -341,6 +341,7 @@ test('loans: register what you borrowed and see it owed out of the pot (REQ-LON-
   await page.getByRole('button', { name: 'New loan' }).click();
   const d = page.getByRole('dialog');
   await d.getByLabel('Borrowed from').fill('Ali');
+  await d.getByRole('button', { name: 'Add “Ali” as a new person' }).click();
   await d.getByLabel('Amount (PKR)').fill('3000');
   await pick(d.getByLabel(/Money kept in pot/), 'Mess');
   await d.getByRole('button', { name: 'Add loan' }).click();
@@ -372,7 +373,9 @@ test('sorting as a loan asks for details, and the repayment is guessed (REQ-LON-
   await card.getByRole('button', { name: 'Loan', exact: true }).click();
   await expect(card.getByRole('button', { name: 'Add the loan details' })).toBeDisabled();
   await card.getByRole('radio', { name: 'I lent it' }).click();
-  await expect(card.getByLabel('Lent to')).toHaveValue('Hassan Raza');
+  await expect(card.getByLabel('Lent to')).toHaveValue('');      // never filled in from the payee
+  await card.getByLabel('Lent to').fill('Hassan Raza');
+  await card.getByRole('button', { name: 'Add “Hassan Raza” as a new person' }).click();
   await card.getByRole('button', { name: 'Mess', exact: true }).click();
   await card.getByRole('button', { name: 'Record loan' }).click();
   await expect(page.getByText('Loan recorded: Hassan Raza owes you PKR 3,300')).toBeVisible();
@@ -389,6 +392,27 @@ test('sorting as a loan asks for details, and the repayment is guessed (REQ-LON-
 
   await page.goto('/loans');
   await expect(page.getByText('All settled')).toBeVisible();
+});
+
+test('paying back more than is owed keeps the loan and shows the extra as owed back', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  const [acct] = await apiAs(page, 'GET', '/accounts');
+  await apiAs(page, 'POST', '/loans', { direction: 'lent', person: 'Hassan Raza', amount: '685' });
+  await apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount: '700', direction: 'credit', occurred_at: new Date().toISOString(), counterparty: 'HASSAN RAZA SHAIKH' });
+  await page.goto('/review');
+  const back = page.getByRole('article', { name: 'HASSAN RAZA SHAIKH PKR 700' });
+  await expect(back.getByText(/Rs 15 extra/)).toBeVisible();
+  await expect(back.getByText(/PKR 15 more than they owe/)).toBeVisible();
+  await back.getByRole('button', { name: 'Mess', exact: true }).click();
+  await back.getByRole('button', { name: 'Record loan' }).click();
+  await expect(page.getByText(/paid it all back/)).toBeVisible();
+
+  await page.goto('/loans');
+  const card = page.getByTestId('person-card');
+  await expect(card).toHaveCount(1);                                 // one Hassan Raza, the bank's longer name never added
+  await expect(card.getByText('−15')).toBeVisible();
+  await expect(card.getByText('You owe PKR 15')).toBeAttached();
 });
 
 test('a transfer with no alert from the other account adds that side (REQ-CPY-09)', async ({ page }) => {
@@ -540,6 +564,7 @@ test('loans stack under one person with a net figure, and the same name is the s
     const d = page.getByRole('dialog');
     await d.getByRole('radio', { name: direction }).click();
     await d.getByLabel(/Borrowed from|Lent to/).fill(who);
+    await d.getByRole('button', { name: `Add “${who}” as a new person` }).click();
     await d.getByLabel('Amount (PKR)').fill(amount);
     await d.getByLabel(/Note/).fill(note);
     await d.getByRole('button', { name: 'Add loan' }).click();
@@ -549,9 +574,9 @@ test('loans stack under one person with a net figure, and the same name is the s
   await page.goto('/loans');
   await page.getByRole('button', { name: 'New loan' }).click();
   await page.getByRole('dialog').getByLabel(/Borrowed from|Lent to/).fill('hass');
-  await page.getByRole('dialog').getByRole('button', { name: 'Hassan', exact: true }).click();   // suggested, not retyped
+  await page.getByRole('dialog').getByRole('option', { name: /Hassan/ }).click();   // picked, not retyped
   await page.getByRole('dialog').getByRole('radio', { name: 'I borrowed' }).click();
-  await expect(page.getByRole('dialog').getByText('the Hassan you already have')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Already on your loans')).toBeVisible();
   await page.getByRole('dialog').getByLabel('Amount (PKR)').fill('1000');
   await page.getByRole('dialog').getByRole('button', { name: 'Add loan' }).click();
   await expect(page.getByText(/Recorded:/)).toBeVisible();
@@ -625,11 +650,12 @@ test('pair once with a friend, then loans and repayments reach them to confirm (
   const d = page.getByRole('dialog');
   await d.getByRole('radio', { name: 'I lent' }).click();
   await d.getByLabel(/Borrowed from|Lent to/).fill('Hassan');
+  await d.getByRole('button', { name: 'Add “Hassan” as a new person' }).click();
   await d.getByLabel('Amount (PKR)').fill('5000');
   await d.getByRole('button', { name: 'Add loan' }).click();
   await expect(page.getByText(/Recorded:/)).toBeVisible();
   await page.getByRole('button', { name: /^Hassan/ }).click();
-  await page.getByRole('button', { name: /Rename, merge or link Hassan/ }).click();
+  await page.getByRole('button', { name: 'Manage Hassan' }).click();
   await d.getByRole('button', { name: 'Get link and QR code' }).click();
   const url = await d.getByLabel('Link for them').inputValue();
   expect(url).toContain('/pair/');
@@ -657,7 +683,7 @@ test('pair once with a friend, then loans and repayments reach them to confirm (
   await other.reload();
   await expect(other.getByLabel('To review')).toHaveCount(0);   // agreed on both sides
   await expect(page.getByText('Owes you PKR 4,000')).toBeVisible();
-  await expect(page.getByTestId('person-card').getByText('Linked')).toBeVisible();
+  await expect(page.getByTestId('person-card').getByText('Synced')).toBeVisible();
 
   // no pairing again: Hassan just records paying 1,000 back, and Hamza is asked to confirm it
   await other.goto('/loans');
@@ -1042,6 +1068,7 @@ test('from the second interviews: split with friends, claims, label limits, repe
   await page.getByRole('button', { name: 'Loan', exact: true }).click();
   await page.getByRole('radio', { name: 'Paid for a society or group' }).click();
   await page.getByLabel('Who pays you back').fill('Tech Society');
+  await page.getByRole('button', { name: 'Add “Tech Society” as a new person' }).click();
   await page.getByRole('button', { name: 'Mess', exact: true }).first().click();
   await page.getByRole('button', { name: 'Record loan' }).click();
   await expect(page.getByText('To claim back from Tech Society: PKR 800')).toBeVisible();

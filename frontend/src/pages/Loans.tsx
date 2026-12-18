@@ -10,6 +10,7 @@ import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
 import { Avatar, ConfirmSheet, ErrorNote, InfoTip, Money, Sheet, Skeleton, TallyMark, useToast } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
+import { PersonPicker, looksLike, nameWords, type PersonPick } from '../components/PersonPicker';
 
 const fromPaisa = (p: number) => (p / 100).toFixed(2);
 const isoDay = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) : '');
@@ -29,7 +30,8 @@ const WORDS: Record<LoanDirection, { title: string; tag: string; pot: string; po
 function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[]; onClose: () => void }) {
   const toast = useToast();
   const [direction, setDirection] = useState<LoanDirection>(loan?.direction ?? 'borrowed');
-  const [person, setPerson] = useState(loan?.person ?? '');
+  const [who, setWho] = useState<PersonPick>(loan ? { id: loan.person_id ?? null, name: loan.person } : null);
+  const person = who?.name ?? '';
   const [amount, setAmount] = useState(loan?.amount ?? '');
   const [started, setStarted] = useState(loan ? isoDay(loan.started_at) : todayISO());
   const [due, setDue] = useState(loan ? isoDay(loan.due_at) : '');
@@ -38,7 +40,6 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
   const [claim, setClaim] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
-  const people = useLoad(api.people, [], 'people').data ?? [];
   const w = WORDS[direction];
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
 
@@ -76,23 +77,7 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
             <InfoTip>Money you spent on their behalf, to be paid back. Like a loan, it isn't counted as your spending.</InfoTip>
           </label>
         )}
-        <label className="field">{direction === 'borrowed' ? 'Borrowed from' : 'Lent to'}
-          <input className="input" required maxLength={120} value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Ali, Ammi, Hassan…" autoComplete="off" />
-        </label>
-        {(() => {
-          const key = person.trim().toLowerCase().replace(/\s+/g, ' ');
-          const same = people.find((x) => x.name.toLowerCase() === key);
-          const near = key ? people.filter((x) => x.name.toLowerCase() !== key && x.name.toLowerCase().includes(key)).slice(0, 4) : people.slice(0, 6);
-          return (
-            <div className="stack" style={{ gap: 6 }} aria-label="People you already have">
-              {same && <div className="small muted" role="status">This is the {same.name} you already have, so it goes in the same list.</div>}
-              {!same && near.length > 0 && (
-                <div className="chips">{near.map((x) => <button key={x.id} type="button" className="chip" onClick={() => setPerson(x.name)}>{x.name}</button>)}</div>
-              )}
-              {!same && key && near.length === 0 && people.length > 0 && <div className="small muted" role="status">New person: {person.trim()}</div>}
-            </div>
-          );
-        })()}
+        <PersonPicker value={who} onChange={setWho} label={direction === 'borrowed' ? 'Borrowed from' : 'Lent to'} placeholder="Ali, Ammi, Hassan…" />
         <div className="row wrap" style={{ gap: 12 }}>
           <label className="field grow">Amount (PKR)<input className="input" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5,000" /></label>
           {!loan && <label className="field grow">Date<input className="input" type="date" value={started} max={todayISO()} onChange={(e) => setStarted(e.target.value)} /></label>}
@@ -280,7 +265,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
           <form className="stack card pad" onSubmit={pay}>
             <b>{w.repay}</b>
             <label className="field">Match a transaction (optional)
-              <Select className="input" value={txn} onChange={(e) => { const v = e.target.value ? +e.target.value : ''; setTxn(v); const t = matching.find((x) => x.id === v); if (t) setAmount(fromPaisa(Math.min(toPaisa(t.amount), toPaisa(loan.outstanding)))); }}>
+              <Select className="input" value={txn} onChange={(e) => { const v = e.target.value ? +e.target.value : ''; setTxn(v); const t = matching.find((x) => x.id === v); if (t) setAmount(fromPaisa(toPaisa(t.amount) - toPaisa(t.fee || '0'))); }}>
                 <option value="">Type it in instead</option>
                 {matching.map((t) => <option key={t.id} value={t.id}>{dayLabel(t.occurred_at)} · {t.counterparty ?? 'Transaction'} · {pkr(t.amount)}</option>)}
               </Select>
@@ -289,6 +274,8 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
               <label className="field grow">Amount<input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
               {txn === '' && <label className="field grow">Date<input className="input" type="date" value={day} max={todayISO()} onChange={(e) => setDay(e.target.value)} /></label>}
             </div>
+            {(() => { const extra = (toPaisa(parseAmount(amount) ?? '0')) - toPaisa(loan.outstanding); return extra > 0 ? (
+              <span className="tiny muted" role="status">That’s {pkr(fromPaisa(extra))} more than is left. The loan is paid off and the {pkr(fromPaisa(extra))} shows as {loan.direction === 'lent' ? `what you owe ${loan.person}` : `${loan.person} owing you`} until it’s settled.</span>) : null; })()}
             <label className="field">Label (optional)<input className="input" maxLength={300} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Burger at Tuck, rent share…" /></label>
             <ErrorNote error={error} />
             <button className="btn primary block" disabled={busy}>Record repayment</button>
@@ -308,7 +295,7 @@ function DeleteLoanSheet({ loan, onClose, onDone }: { loan: RegisteredLoan; onCl
   const toast = useToast();
   return (
     <ConfirmSheet title={`Delete this loan?`} action="Delete loan" onClose={onClose}
-      body={<>{loan.direction === 'borrowed' ? 'You borrowed' : 'You lent'} {pkr(loan.amount)} {loan.direction === 'borrowed' ? 'from' : 'to'} {loan.person}{loan.payments.length ? `, with ${loan.payments.length} repayment${loan.payments.length === 1 ? '' : 's'}` : ''}. It comes off your loans for good.</>}
+      body={<>{loan.direction === 'borrowed' ? 'You borrowed' : 'You lent'} {pkr(loan.amount)} {loan.direction === 'borrowed' ? 'from' : 'to'} {loan.person}{loan.payments.length ? `, with ${loan.payments.length} repayment${loan.payments.length === 1 ? '' : 's'}` : ''}. It comes off your loans{loan.transaction_id || loan.payments.some((p) => p.transaction_id) ? ', and the payments sorted as it go back to Review to sort again' : ''}.</>}
       onConfirm={async () => { await api.deleteLoan(loan.id); refresh('data'); toast('Loan deleted'); (onDone ?? onClose)(); }} />
   );
 }
@@ -361,10 +348,13 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
   const me = people.find((x) => `p${x.id}` === g.key);
   const [name, setName] = useState(g.name);
   const [into, setInto] = useState<number | ''>('');
+  const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   if (!me) return <Sheet title={g.name} onClose={onClose}><p className="muted">This person has no saved entry yet.</p></Sheet>;
-  const others = people.filter((x) => x.id !== me.id);
+  if (clearing) return <NotLoansSheet person={me} onClose={() => setClearing(false)} onDone={onClose} />;
+  // people who look like the same person come first in the merge list
+  const others = people.filter((x) => x.id !== me.id).sort((a, b) => Number(looksLike(b.name, me.name)) - Number(looksLike(a.name, me.name)) || a.name.localeCompare(b.name));
   const act = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true); setError(undefined);
     try { await fn(); refresh('data'); toast(done); onClose(); } catch (e) { setError(e); setBusy(false); }
@@ -386,9 +376,32 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
           </div>
         )}
         <LinkBox me={me} />
+        {!me.linked && (
+          <div className="card pad stack">
+            <b>Not a loan at all?</b>
+            <span className="small muted">For a shop, a fee or a mistake. {me.name}’s loans are removed, and payments sorted as them go back to Review to sort again.</span>
+            <button className="btn danger block" disabled={busy} onClick={() => setClearing(true)}>Not a loan</button>
+          </div>
+        )}
         <ErrorNote error={error} />
       </div>
     </Sheet>
+  );
+}
+
+/** "Not a loan": removes the person and their loans, and sends their payments back to Review. */
+function NotLoansSheet({ person, onClose, onDone }: { person: { id: number; name: string }; onClose: () => void; onDone?: () => void }) {
+  const toast = useToast();
+  return (
+    <ConfirmSheet title={`${person.name} isn’t a loan?`} action="Remove and send back"
+      body={<>{person.name} and their loans come off this page. Payments sorted as them go back to Review, where you can sort them as spending or income.</>}
+      onClose={onClose}
+      onConfirm={async () => {
+        const r = await api.notLoans(person.id);
+        refresh('data');
+        toast(r.sent_to_review ? `${r.sent_to_review} payment${r.sent_to_review === 1 ? '' : 's'} back in Review` : `${person.name} removed`);
+        (onDone ?? onClose)();
+      }} />
   );
 }
 
@@ -451,74 +464,187 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
   const both = g.owe > 0 && g.owed > 0;
   const headline = !g.open ? 'All settled' : g.net > 0 ? `Owes you ${pkr(fromPaisa(g.net))}` : g.net < 0 ? `You owe ${pkr(fromPaisa(-g.net))}` : 'Even';
   const latest = g.loans[0];
-  const pot = latest && pots.find((p) => p.id === latest.pot_id);
-  const sub = both ? `They owe ${pkr(fromPaisa(g.owed))}, you owe ${pkr(fromPaisa(g.owe))}`
-    : [pot ? `From ${pot.name}` : null, latest ? dayLabel(latest.started_at) : null, g.loans.length > 1 ? `${g.loans.length} loans` : null].filter(Boolean).join(' · ');
+  const openLoans = g.loans.filter((l) => !l.settled);
+  const extra = openLoans.find((l) => l.note === EXTRA_NOTE);
+  const sub = extra && openLoans.length === 1
+    ? `Paid ${pkr(extra.outstanding)} more than ${extra.direction === 'borrowed' ? 'they owed' : 'you owed'}`
+    : both ? `They owe ${pkr(fromPaisa(g.owed))}, you owe ${pkr(fromPaisa(g.owe))}`
+    : [`${g.loans.length} ${g.loans.length === 1 ? 'loan' : 'loans'}`, latest ? dayLabel(latest.started_at) : null].filter(Boolean).join(' · ');
+  const amount = pkr(fromPaisa(Math.abs(g.net))).replace('PKR ', '');
   return (
     <div className={`person${open ? ' open' : ''}`} data-testid="person-card">
       <button type="button" className="person-row" aria-expanded={open} onClick={toggle}>
         <Avatar name={g.name} size={44} />
         <span className="grow" style={{ minWidth: 0 }}>
-          <span className="person-name">{g.name}{g.linked && <span className="linked-tag">Linked</span>}</span>
+          <span className="person-name"><span className="ellipsis">{g.name}</span>{g.linked && <span className="linked-tag" title="Linked with their own Tally: loans sync both ways">Synced</span>}</span>
           <span className="person-sub ellipsis">{sub}</span>
         </span>
         <span className="sr-only">{headline}</span>
         <span className="person-side" aria-hidden>
-          <span className={`num${g.net > 0 ? ' pos' : ''}`}>{g.open && g.net !== 0 ? pkr(fromPaisa(Math.abs(g.net))).replace('PKR ', '') : '—'}</span>
+          <span className={`num${g.net > 0 ? ' pos' : ''}`}>{g.open && g.net !== 0 ? (g.net < 0 ? `−${amount}` : amount) : '—'}</span>
           <span className="person-sub">{!g.open ? 'settled' : g.net > 0 ? 'owes you' : g.net < 0 ? 'you owe' : 'even'}</span>
         </span>
       </button>
       {open && <div className="person-body">
         <div className="loan-list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} onDelete={() => onDelete(l)} />)}</div>
         <div className="row wrap person-acts" style={{ gap: 8 }}>
+          {openLoans.length === 1 && <button type="button" className="btn sm" onClick={() => onOpen(openLoans[0])}>Record a payment</button>}
           {g.net > 0 && !g.linked && <ShareOwed g={g} />}
-          <button type="button" className="btn sm" onClick={onEdit} aria-label={g.linked ? `Manage ${g.name}` : `Rename, merge or link ${g.name}`}>{g.linked ? 'Linked · manage' : 'Rename or link'}</button>
+          <button type="button" className="btn sm" onClick={onEdit} aria-label={`Manage ${g.name}`}>Manage</button>
         </div>
       </div>}
     </div>
   );
 }
 
+const EXTRA_NOTE = 'Paid back more than was owed';
+
+/** Names that read like a shop or a fee, not a friend: a card payee such as "GHULAM ISHAQ KHAN IN SWABI PK". */
+const BUSINESS = new Set(['store', 'stores', 'shop', 'mart', 'traders', 'enterprises', 'pvt', 'ltd', 'limited', 'company', 'restaurant', 'cafe', 'hotel', 'bakery', 'pharmacy', 'medical', 'foods', 'centre', 'center', 'services', 'electronics', 'mobile', 'supermarket', 'fuel', 'petroleum', 'station', 'motors', 'books', 'institute', 'university', 'school', 'college', 'hospital', 'bank', 'online', 'www', 'com', 'pk', 'pak', 'karachi', 'lahore', 'islamabad', 'rawalpindi', 'swabi', 'peshawar', 'topi']);
+export function looksLikeShop(name: string) {
+  const ws = nameWords(name);
+  const caps = name === name.toUpperCase() && /[A-Z]/.test(name);
+  return ws.some((w) => BUSINESS.has(w)) && (caps || ws.length >= 3) || (caps && ws.length >= 5);
+}
+
+const DISMISSED = 'tally.loans.tidy';
+const dismissed = (): string[] => { try { return JSON.parse(localStorage.getItem(DISMISSED) ?? '[]'); } catch { return []; } };
+
+/** A short list of fixes the page can spot itself: the same friend twice, or a shop on the list. */
+function TidyUp({ people }: { people: Person[] }) {
+  const toast = useToast();
+  const [gone, setGone] = useState<string[]>(dismissed);
+  const [clear, setClear] = useState<Person | null>(null);
+  const [busy, setBusy] = useState(false);
+  const items = useMemo(() => {
+    const out: { key: string; kind: 'same' | 'shop'; a: Person; b?: Person }[] = [];
+    for (const a of people) {
+      if (!a.linked && looksLikeShop(a.name)) out.push({ key: `shop:${a.id}`, kind: 'shop', a });
+    }
+    for (const a of people) for (const b of people) {
+      if (a.id >= b.id || !looksLike(a.name, b.name)) continue;
+      // keep the shorter, friendlier name; the longer one is usually the bank's full name
+      const [keep, from] = a.name.length <= b.name.length ? [a, b] : [b, a];
+      if (from.linked) continue;
+      out.push({ key: `same:${from.id}:${keep.id}`, kind: 'same', a: from, b: keep });
+    }
+    return out.filter((x) => !gone.includes(x.key));
+  }, [people, gone]);
+  if (!items.length) return null;
+  const hide = (k: string) => { const n = [...gone, k]; setGone(n); localStorage.setItem(DISMISSED, JSON.stringify(n)); };
+  const merge = async (from: Person, into: Person) => {
+    setBusy(true);
+    try { await api.mergePerson(from.id, into.id); refresh('data'); toast(`Merged into ${into.name}`); }
+    catch (e) { toast(e instanceof Error ? e.message : 'That didn’t work'); } finally { setBusy(false); }
+  };
+  return (
+    <section className="tidy" aria-label="Tidy up">
+      <div className="section-head"><span className="section-title">Worth a look</span></div>
+      <div className="card list">
+        {items.map((x) => (
+          <div key={x.key} className="item old-loan tidy-item">
+            <Avatar name={x.a.name} />
+            <span className="grow" style={{ minWidth: 0 }}>
+              {x.kind === 'same'
+                ? <><b className="ellipsis" style={{ display: 'block' }}>{x.a.name}</b><span className="sub">Same person as {x.b!.name}?</span></>
+                : <><b className="ellipsis" style={{ display: 'block' }}>{x.a.name}</b><span className="sub">Looks like a shop or a fee, not a person</span></>}
+            </span>
+            <span className="tidy-acts">
+              <button className="btn sm ghost" disabled={busy} onClick={() => hide(x.key)}>{x.kind === 'same' ? 'No' : 'Keep'}</button>
+              {x.kind === 'same'
+                ? <button className="btn sm primary" disabled={busy} onClick={() => merge(x.a, x.b!)}>Merge</button>
+                : <button className="btn sm primary" disabled={busy} onClick={() => setClear(x.a)}>Not a loan</button>}
+            </span>
+          </div>
+        ))}
+      </div>
+      {clear && <NotLoansSheet person={clear} onClose={() => setClear(null)} />}
+    </section>
+  );
+}
+
 type OldRow = Awaited<ReturnType<typeof api.loansFromTransactions>>[number];
 
-/** Payments sorted as "loan" before loans had details. Each row is either a real loan (add it to
- * the list) or something sorted as a loan by mistake, like petrol (send it back to Review to sort again). */
+/** Payments sorted as "loan" before loans had details, or left behind when their loan was deleted.
+ * Each is either put with the right person (picked, never the bank's name by itself) or sent back to
+ * Review to be sorted again. Folded away by default: it is a one-time clean-up, not part of the page. */
 function OldLoans({ rows }: { rows: OldRow[] }) {
   const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState<OldRow | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (key: string, f: () => Promise<string>) => {
     setBusy(key);
     try { toast(await f()); refresh('data'); } catch (e) { toast(e instanceof Error ? e.message : 'That didn’t work'); } finally { setBusy(null); }
   };
-  const added = (r: { loans_created: number; repayments_linked: number; left_unlinked: number }) =>
-    `${r.loans_created} loan${r.loans_created === 1 ? '' : 's'} added${r.repayments_linked ? `, ${r.repayments_linked} repayment${r.repayments_linked === 1 ? '' : 's'} matched` : ''}${r.left_unlinked ? `; ${r.left_unlinked} went to Review` : ''}`;
+  const backToReview = (rs: OldRow[]) => run('all', async () => {
+    const ids = rs.flatMap((r) => r.transaction_ids);
+    for (const id of ids) await api.unassign(id);
+    return `${ids.length} payment${ids.length === 1 ? '' : 's'} back in Review`;
+  });
   return (
-    <section className="old-loans" aria-label="Sorted as loans before">
-      <div className="section-head">
-        <span className="section-title grow">Sorted as loans before</span>
-        {rows.length > 1 && <button className="btn sm ghost" disabled={!!busy} onClick={() => run('all', async () => added(await api.adoptLoans()))}>Add all</button>}
-      </div>
-      <p className="small muted old-loans-note">These were sorted as a loan before loans had names and dates. Add the real ones to your list. If one isn’t a loan, like petrol, send it back to Review and sort it again.</p>
-      <div className="card list">
-        {rows.map((l) => {
-          const key = l.name + l.counterparty_id;
-          return (
-            <div key={key} className="item old-loan">
-              <Avatar name={l.name} />
-              <span className="grow"><b>{l.name}</b>
-                <div className="sub">{toPaisa(l.outstanding) > 0 ? `${pkr(l.outstanding)} still out` : 'Settled'}{toPaisa(l.repaid) > 0 ? ` · lent ${pkr(l.lent)}, repaid ${pkr(l.repaid)}` : ''}</div>
-              </span>
-              <div className="old-loan-acts">
-                <button className="btn sm ghost" disabled={!!busy} aria-label={`${l.name} is not a loan`}
-                  onClick={() => run(key, async () => { for (const id of l.transaction_ids) await api.unassign(id); return `${l.name} is back in Review`; })}>Not a loan</button>
-                <button className="btn sm primary" disabled={!!busy} aria-label={`Add ${l.name} to loans`}
-                  onClick={() => run(key, async () => added(await api.adoptLoans(l.transaction_ids)))}>Add</button>
+    <section className="old-loans" aria-label="Old loan sorts to check">
+      <button type="button" className="old-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="section-title grow">Old loan sorts to check</span>
+        <span className="old-count">{rows.length}</span>
+        {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+      </button>
+      {open && <>
+        <p className="small muted old-loans-note">Sorted as a loan before loans had names, or left over from a deleted loan. Put each with the right person, or send it back to Review if it isn’t a loan.</p>
+        <div className="card list">
+          {rows.map((l) => {
+            const key = l.name + l.counterparty_id + l.transaction_ids.join(',');
+            const lent = toPaisa(l.lent) > 0, back = toPaisa(l.repaid) > 0;
+            return (
+              <div key={key} className="item old-loan">
+                <Avatar name={l.name} />
+                <span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ display: 'block' }}>{l.name}</b>
+                  <div className="sub">{[lent ? `You sent ${pkr(l.lent)}` : null, back ? `${pkr(l.repaid)} came in` : null].filter(Boolean).join(' · ')} · {l.transaction_ids.length} {l.transaction_ids.length === 1 ? 'payment' : 'payments'}</div>
+                </span>
+                <div className="old-loan-acts">
+                  <button className="btn sm ghost" disabled={!!busy} aria-label={`${l.name} is not a loan`} onClick={() => backToReview([l])}>Not a loan</button>
+                  <button className="btn sm primary" disabled={!!busy} aria-label={`Put ${l.name} with a person`} onClick={() => setAdding(l)}>Add to…</button>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+        {rows.length > 1 && <button className="btn sm ghost old-all" disabled={!!busy} onClick={() => backToReview(rows)}>Send all {rows.length} back to Review</button>}
+      </>}
+      {adding && <AdoptSheet row={adding} onClose={() => setAdding(null)} />}
     </section>
+  );
+}
+
+function AdoptSheet({ row, onClose }: { row: OldRow; onClose: () => void }) {
+  const toast = useToast();
+  const [who, setWho] = useState<PersonPick>(null);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const onlyIn = toPaisa(row.lent) === 0;
+  const go = async () => {
+    setBusy(true); setError(undefined);
+    try {
+      const r = await api.adoptLoans(row.transaction_ids, who);
+      refresh('data');
+      toast([r.loans_created ? `${r.loans_created} loan${r.loans_created === 1 ? '' : 's'} added` : null,
+        r.repayments_linked ? `${r.repayments_linked} repayment${r.repayments_linked === 1 ? '' : 's'} added` : null,
+        r.left_unlinked ? `${r.left_unlinked} back in Review (no loan to go on)` : null].filter(Boolean).join(', ') || 'Done');
+      onClose();
+    } catch (e) { setError(e); setBusy(false); }
+  };
+  return (
+    <Sheet title="Whose is this?" onClose={onClose}>
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>
+          {onlyIn ? `${pkr(row.repaid)} came in. It counts as a repayment on their open loan; if they have none, it goes back to Review.`
+            : `You sent ${pkr(row.lent)}${toPaisa(row.repaid) > 0 ? ` and ${pkr(row.repaid)} came back` : ''}.`}
+        </p>
+        <PersonPicker value={who} onChange={setWho} payee={row.name} label="Person" />
+        <ErrorNote error={error} />
+        <button className="btn primary block" disabled={busy || !who} onClick={go}>{who ? `Add to ${who.name}` : 'Choose a person'}</button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -559,6 +685,8 @@ export default function Loans() {
             <div><span className="loan-sum-label">Owed to you</span><Money value={loans.data.owed_to_me} className="loan-sum-amt pos" /></div>
             <div><span className="loan-sum-label">You owe</span><Money value={loans.data.i_owe} className="loan-sum-amt" /></div>
           </div>
+
+          {people.data && <TidyUp people={people.data} />}
 
           {(['open', 'settled'] as const).map((which) => {
             const gs = groups.filter((g) => (which === 'open') === g.open);

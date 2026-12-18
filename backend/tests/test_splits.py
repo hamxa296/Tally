@@ -60,16 +60,18 @@ def test_one_payment_repays_two_loans(db, s):
     assert all(v.settled for v in loans.list_registered(db, s["u"].id))
 
 
-def test_loan_part_cannot_exceed_what_is_owed_or_go_the_wrong_way(db, s):
+def test_loan_part_over_what_is_owed_or_the_wrong_way(db, s):
     a = loans.create_loan(db, s["u"].id, direction=LoanDirection.lent, person="Ali", principal=4_000, started_at=T0)
     borrowed = loans.create_loan(db, s["u"].id, direction=LoanDirection.borrowed, person="Sam", principal=9_000, started_at=T0)
     t = incoming(db, s, 10_000)
-    with pytest.raises(ledger.InvalidOperation, match="more than is still owed"):
-        split_transaction(db, s["u"].id, t.id, [Part(5_000, Intent.loan_repayment, s["daily"].id, a.loan.id), Part(5_000, Intent.income, s["rent"].id)])
     with pytest.raises(ledger.InvalidOperation, match="money in repays"):
         split_transaction(db, s["u"].id, t.id, [Part(5_000, Intent.loan_repayment, s["daily"].id, borrowed.loan.id), Part(5_000, Intent.income, s["rent"].id)])
     with pytest.raises(ledger.InvalidOperation, match="Choose which loan"):
         split_transaction(db, s["u"].id, t.id, [Part(5_000, Intent.loan_repayment, s["daily"].id), Part(5_000, Intent.income, s["rent"].id)])
+    # Ali owed 40 and sent 50: paid off, and the 10 extra is owed back to Ali
+    split_transaction(db, s["u"].id, t.id, [Part(5_000, Intent.loan_repayment, s["daily"].id, a.loan.id), Part(5_000, Intent.income, s["rent"].id)])
+    ali = [v for v in loans.list_registered(db, s["u"].id) if v.loan.person == "Ali"]
+    assert sorted((v.loan.direction.value, v.outstanding) for v in ali) == [("borrowed", 1_000), ("lent", 0)]
 
 
 def test_undo_split_restores_pending_and_loans(db, s):

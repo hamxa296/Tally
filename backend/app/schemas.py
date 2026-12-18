@@ -681,6 +681,10 @@ class PersonOut(BaseModel):
     linked: bool = False  # paired with this person's own Tally (REQ-P2P-01)
 
 
+class NotLoansOut(BaseModel):
+    sent_to_review: int
+
+
 class PersonPatch(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
@@ -701,7 +705,7 @@ class LoanSortIn(BaseModel):
                         description="lend (money out), borrow (money in), repay, or settle (clear everything with a person)")
     pot_id: int
     loan_id: int | None = Field(default=None, description="The loan being repaid (action=repay)")
-    person_id: int | None = Field(default=None, description="Who everything is settled with (action=settle)")
+    person_id: int | None = Field(default=None, description="Who everything is settled with (action=settle), or who a new loan is with (lend/borrow)")
     person: str | None = Field(default=None, max_length=120, description="New loans: who; defaults to the payee")
     due_at: datetime | None = None
     note: str | None = Field(default=None, max_length=300)
@@ -715,6 +719,8 @@ class LoanSortOut(BaseModel):
 
 class AdoptLoansIn(BaseModel):
     transaction_ids: list[int] | None = None  # None: every loan-sorted transaction not on the list yet
+    person_id: int | None = None  # who they are with: someone already on the Loans page
+    person: str | None = Field(default=None, max_length=120)  # or a new person, added explicitly
 
 
 class AdoptLoansOut(BaseModel):
