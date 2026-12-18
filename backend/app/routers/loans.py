@@ -56,6 +56,13 @@ def adopt(body: AdoptLoansIn | None = None, user: User = Depends(current_user), 
     return AdoptLoansOut(loans_created=c, repayments_linked=r, left_unlinked=left)
 
 
+@router.post("/hide-old")
+def hide_old(body: AdoptLoansIn | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Clear rows from "Sorted as loans before" and leave their transactions sorted as they are."""
+    ids = set(body.transaction_ids) if body and body.transaction_ids is not None else None
+    return {"hidden": loans.hide_old_loans(db, user.id, ids)}
+
+
 @router.post("", response_model=RegisteredLoanOut, status_code=201)
 def create_loan(body: LoanIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     v = loans.create_loan(

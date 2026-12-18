@@ -170,6 +170,9 @@ class Transaction(Base):
     pot_move_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Sorted by Tally from an unanswered suggestion, not by the user or a rule (REQ-SUG-09).
     auto_sorted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # An old loan sort the user cleared from the Loans page without changing it: it stays sorted as it
+    # is, and just stops showing under "Sorted as loans before".
+    old_loan_hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # A part of a split payment (REQ-REV-06): set on the child rows, which point at the real transaction.
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id"), index=True)
     # What the money was for (REQ-LBL-01): Food, Laundry... Independent of the pot it came from.

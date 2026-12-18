@@ -948,3 +948,18 @@ def test_api_set_pot_balances_and_unsort_guard(client):
                        headers=h).status_code >= 400
     accts = client.get("/accounts", headers=h).json()
     assert accts[0]["unsorted"] == "0.00"
+
+
+def test_old_loan_sorts_can_be_cleared_without_changing_them(db, setup):
+    s = setup
+    a, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 24_000, Direction.debit, T0, counterparty="Hassan")
+    b, _ = ledger.record_transaction(db, s["u"].id, s["naya"].id, 35_000, Direction.debit, T0, counterparty="Campus Store")
+    for t in (a, b):
+        ledger.assign_transaction(db, s["u"].id, t.id, Intent.loan_given, s["food"].id)
+    assert loans.hide_old_loans(db, s["u"].id, {a.id}) == 1
+    assert [x.name for x in loans.balances(db, s["u"].id)] == ["Campus Store"]
+    assert loans.hide_old_loans(db, s["u"].id) == 1
+    assert loans.balances(db, s["u"].id) == []
+    db.refresh(a)
+    assert a.intent == Intent.loan_given and a.pot_id == s["food"].id   # still sorted, not sent to Review
+    assert loans.adopt_sorted_loans(db, s["u"].id) == (0, 0, 0)          # and Add all leaves them alone
