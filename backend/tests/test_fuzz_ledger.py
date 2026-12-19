@@ -40,7 +40,8 @@ def test_random_days_keep_the_books_straight(db, user, seed):
     rnd = random.Random(seed)
     uid = user.id
     accts = [ledger.create_account(db, uid, n, AccountKind.bank, 0) for n in ("Meezan", "NayaPay")]
-    pots = [ledger.create_pot(db, uid, n) for n in ("Food", "Mess", "Savings")]
+    homes = [accts[0].id, accts[1].id, None] if seed % 2 else [None, None, None]   # odd seeds: pots live in accounts
+    pots = [ledger.create_pot(db, uid, n, account_id=h) for n, h in zip(("Food", "Mess", "Savings"), homes)]
     unalloc = ledger.system_pot(db, uid, ledger.PotKind.unallocated)
     pot_ids = [p.id for p in pots] + [unalloc.id]
     txns: list[int] = []
