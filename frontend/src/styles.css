@@ -1387,3 +1387,6 @@ div.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; co
 .settled-list { opacity: .72; margin-top: 6px; }
 .old-bar { display: flex; align-items: center; gap: 8px; }
 .old-bar .old-head { flex: 1; min-width: 0; }
+/* iOS Safari: native date/time inputs ignore width:100% (min-width from their content) and centre their text. */
+.input[type="datetime-local"], .input[type="date"], .input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; display: flex; align-items: center; text-align: left; }
+.input::-webkit-date-and-time-value { text-align: left; margin: 0; }
