@@ -60,12 +60,26 @@ class InvariantViolation(LedgerError):
 # ---------------------------------------------------------------- helpers
 @contextmanager
 def atomic(db: Session) -> Iterator[None]:
+    """One unit of work: commit at the end, roll back on any error.
+
+    Units nest. Features grew by calling each other (sorting a loan sorts the payment, a split sorts each
+    part, Settle up repays several loans), and each step used to commit on its own, so a failure half way
+    left the first steps saved: a payment sorted with no loan, pots moved for a transfer that never
+    linked. Now only the outermost unit commits; an error anywhere rolls the whole request back.
+    """
+    depth = db.info.get("atomic_depth", 0)
+    db.info["atomic_depth"] = depth + 1
     try:
         yield
-        db.commit()
+        if depth == 0:
+            db.commit()
+        else:
+            db.flush()
     except Exception:
         db.rollback()
         raise
+    finally:
+        db.info["atomic_depth"] = depth
 
 
 def new_operation_id() -> str:
@@ -591,6 +605,7 @@ def complete_transfer(db: Session, user_id: int, transaction_id: int,
         txn.related_txn_id, other.related_txn_id = other.id, txn.id
         for t in (txn, other):
             if t.status == TxnStatus.assigned and t.intent != Intent.own_transfer:
+                check_unsort_cover(db, user_id, t)  # its pot may have spent it already (no double count)
                 unassign_transaction(db, user_id, t.id)
             if t.status == TxnStatus.pending:
                 assign_transaction(db, user_id, t.id, Intent.own_transfer)
@@ -639,6 +654,7 @@ def link_as_transfer(db: Session, user_id: int, out_id: int, in_id: int) -> Tran
         out.related_txn_id, inc.related_txn_id = inc.id, out.id
         for t in (out, inc):
             if t.status == TxnStatus.assigned and t.intent != Intent.own_transfer:
+                check_unsort_cover(db, user_id, t)  # its pot may have spent it already (no double count)
                 unassign_transaction(db, user_id, t.id)
             if t.status == TxnStatus.pending:
                 assign_transaction(db, user_id, t.id, Intent.own_transfer)

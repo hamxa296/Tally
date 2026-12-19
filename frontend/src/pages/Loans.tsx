@@ -1,4 +1,5 @@
 import { Select } from '../components/Select';
+import { DateField } from '../components/DateField';
 import { useMemo, useState, type FormEvent } from 'react';
 import { ChevronDown, ChevronUp, Bell, Plus, Share2, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -80,8 +81,8 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
         <PersonPicker value={who} onChange={setWho} label={direction === 'borrowed' ? 'Borrowed from' : 'Lent to'} placeholder="Ali, Ammi, Hassan…" />
         <div className="row wrap" style={{ gap: 12 }}>
           <label className="field grow">Amount (PKR)<input className="input" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5,000" /></label>
-          {!loan && <label className="field grow">Date<input className="input" type="date" value={started} max={todayISO()} onChange={(e) => setStarted(e.target.value)} /></label>}
-          <label className="field grow">Due (optional)<input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          {!loan && <div className="field grow">Date<DateField value={started} onChange={setStarted} max={todayISO()} label="Date" /></div>}
+          <div className="field grow">Due (optional)<DateField value={due} onChange={setDue} placeholder="No due date" label="Due" clearable /></div>
         </div>
         <label className="field">{w.pot} (optional)
           <Select className="input" value={pot} onChange={(e) => setPot(e.target.value ? +e.target.value : '')}>
@@ -278,7 +279,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
             </label>
             <div className="row wrap" style={{ gap: 12 }}>
               <label className="field grow">Amount<input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
-              {txn === '' && <label className="field grow">Date<input className="input" type="date" value={day} max={todayISO()} onChange={(e) => setDay(e.target.value)} /></label>}
+              {txn === '' && <div className="field grow">Date<DateField value={day} onChange={setDay} max={todayISO()} label="Date" /></div>}
             </div>
             {(() => { const extra = (toPaisa(parseAmount(amount) ?? '0')) - toPaisa(loan.outstanding); return extra > 0 ? (
               <span className="tiny muted" role="status">That’s {pkr(fromPaisa(extra))} more than is left. The loan is paid off and the {pkr(fromPaisa(extra))} shows as {loan.direction === 'lent' ? `what you owe ${loan.person}` : `${loan.person} owing you`} until it’s settled.</span>) : null; })()}
@@ -476,11 +477,15 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
   const sub = extra && openLoans.length === 1
     ? `Paid ${pkr(extra.outstanding)} more than ${extra.direction === 'borrowed' ? 'they owed' : 'you owed'}`
     : both ? `They owe ${pkr(fromPaisa(g.owed))}, you owe ${pkr(fromPaisa(g.owe))}`
-    : [`${g.loans.length} ${g.loans.length === 1 ? 'loan' : 'loans'}`, latest ? dayLabel(latest.started_at) : null].filter(Boolean).join(' · ');
+    : [g.open ? `${openLoans.length} open ${openLoans.length === 1 ? 'loan' : 'loans'}` : `${g.loans.length} ${g.loans.length === 1 ? 'loan' : 'loans'}`, latest ? dayLabel(latest.started_at) : null].filter(Boolean).join(' · ');
   const amount = pkr(fromPaisa(Math.abs(g.net))).replace('PKR ', '');
   const toast = useToast();
   const [settling, setSettling] = useState(false);
   const personId = g.loans.find((l) => l.person_id != null)?.person_id ?? null;
+  // Settled loans fold away under the open ones, so a person with history doesn't fill the page.
+  const settled = g.open ? g.loans.filter((l) => l.settled) : [];
+  const shown = g.open ? openLoans : g.loans;
+  const [history, setHistory] = useState(false);
   return (
     <div className={`person${open ? ' open' : ''}`} data-testid="person-card">
       {settling && personId != null && (
@@ -501,7 +506,16 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
         </span>
       </button>
       {open && <div className="person-body">
-        <div className="loan-list">{g.loans.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} onDelete={() => onDelete(l)} />)}</div>
+        <div className="loan-list">{shown.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} onDelete={() => onDelete(l)} />)}</div>
+        {settled.length > 0 && (
+          <>
+            <button type="button" className="history-toggle" aria-expanded={history} onClick={() => setHistory(!history)}>
+              <span className="grow">{settled.length} settled {settled.length === 1 ? 'loan' : 'loans'}</span>
+              {history ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+            {history && <div className="loan-list settled-list">{settled.map((l) => <LoanRow key={l.id} l={l} pots={pots} onOpen={() => onOpen(l)} onDelete={() => onDelete(l)} />)}</div>}
+          </>
+        )}
         <div className="row wrap person-acts" style={{ gap: 8 }}>
           {openLoans.length === 1 && <button type="button" className="btn sm" onClick={() => onOpen(openLoans[0])}>Record a payment</button>}
           {g.net > 0 && !g.linked && <ShareOwed g={g} />}
@@ -599,13 +613,20 @@ function OldLoans({ rows }: { rows: OldRow[] }) {
     for (const id of ids) await api.unassign(id);
     return `${ids.length} payment${ids.length === 1 ? '' : 's'} back in Review`;
   });
+  const clearAll = () => run('all', async () => {
+    const r = await api.hideOldLoans(rows.flatMap((x) => x.transaction_ids));
+    return `Cleared ${r.hidden} payment${r.hidden === 1 ? '' : 's'}. They stay sorted as they were.`;
+  });
   return (
     <section className="old-loans" aria-label="Old loan sorts to check">
-      <button type="button" className="old-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="section-title grow">Old loan sorts to check</span>
-        <span className="old-count">{rows.length}</span>
-        {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-      </button>
+      <div className="old-bar">
+        <button type="button" className="old-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span className="section-title grow">Old loan sorts to check</span>
+          <span className="old-count">{rows.length}</span>
+          {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+        </button>
+        {!open && <button type="button" className="btn sm ghost" disabled={!!busy} onClick={clearAll}>Clear</button>}
+      </div>
       {open && <>
         <p className="small muted old-loans-note">Sorted as a loan before loans had names, or left over from a deleted loan. Put each with the right person, send it back to Review if it isn’t a loan, or clear them to take them off this page and leave them as they are.</p>
         <div className="card list">
@@ -626,7 +647,7 @@ function OldLoans({ rows }: { rows: OldRow[] }) {
             );
           })}
         </div>
-        <button className="btn sm old-all" disabled={!!busy} onClick={() => run('all', async () => { const r = await api.hideOldLoans(); return `Cleared ${r.hidden} payment${r.hidden === 1 ? '' : 's'}. They stay sorted as they were.`; })}>Clear {rows.length > 1 ? `all ${rows.length}` : 'this'}</button>
+        <button className="btn sm old-all" disabled={!!busy} onClick={clearAll}>Clear {rows.length > 1 ? `all ${rows.length}` : 'this'}</button>
       </>}
       {adding && <AdoptSheet row={adding} onClose={() => setAdding(null)} />}
     </section>
@@ -673,6 +694,7 @@ export default function Loans() {
   const all = loans.data?.loans ?? [];
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Group | null>(null);
+  const [showSettled, setShowSettled] = useState(false);
   const people = useLoad(api.people, [], 'people');
   const toReview = reviewItems(all);
   const toAnswer = toReview.filter((it) => it.settled || (it.pay ? it.pay.review : it.loan.review) !== 'waiting').length;
@@ -708,10 +730,17 @@ export default function Loans() {
           {(['open', 'settled'] as const).map((which) => {
             const gs = groups.filter((g) => (which === 'open') === g.open);
             if (which === 'settled' && !gs.length) return null;
+            const folded = which === 'settled' && !showSettled;
             return (
               <section key={which}>
-                <div className="section-head"><span className="section-title">{which === 'open' ? 'People' : 'Settled'}</span></div>
-                {gs.length ? (
+                {which === 'open'
+                  ? <div className="section-head"><span className="section-title">People</span></div>
+                  : <button type="button" className="old-head" aria-expanded={!folded} onClick={() => setShowSettled(!showSettled)}>
+                      <span className="section-title grow">Settled up</span>
+                      <span className="old-count">{gs.length}</span>
+                      {folded ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+                    </button>}
+                {folded ? null : gs.length ? (
                   <div className="people">
                     {gs.map((g) => (
                       <PersonCard key={g.key} g={g} pots={pots.data!} open={opened.has(g.key)}

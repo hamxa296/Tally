@@ -1368,3 +1368,22 @@ div.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; co
 .old-count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--tile); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
 .old-all { margin-top: 10px; }
 .person-name .ellipsis { min-width: 0; }
+
+/* DateField: a native date input laid transparently over a face that always shows the date or a hint (iOS draws an empty date input blank). */
+.date-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.date-face { position: relative; display: flex; align-items: center; gap: 10px; color: var(--ink); min-width: 0; overflow: hidden; }
+.date-face > svg { color: var(--muted); flex: none; }
+.date-face.placeholder .date-val { color: var(--muted); }
+.date-val { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.date-native { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0;
+  opacity: 0; font-size: 16px; cursor: pointer; -webkit-appearance: none; appearance: none; background: transparent; }
+.date-native::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; opacity: 0; cursor: pointer; }
+.date-face:focus-within { box-shadow: 0 0 0 2px var(--ink); }
+.date-clear { position: relative; z-index: 1; flex: none; background: none; border: 0; padding: 6px; margin-right: -6px; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.date-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.date-presets .chip { padding: 7px 12px; font-size: 13px; }
+.history-toggle { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 4px 2px; cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+.history-toggle:focus-visible { outline: 2px solid var(--cta); border-radius: 10px; }
+.settled-list { opacity: .72; margin-top: 6px; }
+.old-bar { display: flex; align-items: center; gap: 8px; }
+.old-bar .old-head { flex: 1; min-width: 0; }
