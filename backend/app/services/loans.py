@@ -253,7 +253,11 @@ def delete_loan(db: Session, user_id: int, loan_id: int) -> int:
     loan never leaves them behind as 'sorted as a loan' with nothing on the Loans page. Returns how many."""
     from app.services import peers
     loan = _owned(db, Loan, loan_id, user_id)
-    txns = _sortable_back(db, user_id, _loan_txns(loan))
+    # A settle-up that only covered this loan has nothing left to count for once it goes: send it back too.
+    alone = [p.settlement_txn_id for p in loan.payments if p.settlement_txn_id and not db.scalar(
+        select(LoanPayment.id).where(LoanPayment.settlement_txn_id == p.settlement_txn_id,
+                                     LoanPayment.loan_id != loan.id).limit(1))]
+    txns = _sortable_back(db, user_id, _loan_txns(loan) + alone)
     with atomic(db):  # the loan goes and its payments go back to Review together
         peers.loan_removed(db, loan)
         db.delete(loan)
@@ -362,7 +366,10 @@ def delete_payment(db: Session, user_id: int, loan_id: int, payment_id: int) -> 
     pay = db.get(LoanPayment, payment_id)
     if pay is None or pay.loan_id != loan.id:
         raise NotFound("Payment not found")
-    if pay.transaction_id and _send_back(db, user_id, _sortable_back(db, user_id, [pay.transaction_id])):
+    # A repayment that came from a payment (or a settle-up) goes with it: the payment goes back to Review,
+    # which removes every repayment it recorded. Otherwise the payment would stay sorted as a loan.
+    txn_id = pay.transaction_id or pay.settlement_txn_id
+    if txn_id and _send_back(db, user_id, _sortable_back(db, user_id, [txn_id])):
         db.refresh(loan)  # the repayment went with its transaction, which is back in Review
         return _view(db, loan)
     with atomic(db):
@@ -471,6 +478,14 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
             _ledger.check_unsort_cover(db, user_id, txn, {pot_id: txn.amount})
         if txn.status == _TxnStatus.assigned:
             _ledger.unassign_transaction(db, user_id, txn.id)  # re-sorting: undo the old sort first
+            # Undoing the old sort can remove a loan or repayment this one counted on (re-sorting the
+            # payment that started a loan as a settle-up with that person): work it out again.
+            if action == LoanAction.settle:
+                plan, net = settle_plan(db, user_id, person_id, out)
+                if not plan or net != principal:
+                    raise InvalidOperation("Sorting this again changes what is open with them. Send it back to Review first, then settle up")
+            elif target is not None and db.get(Loan, target.id) is None:
+                raise InvalidOperation("This payment is the loan it would repay. Send it back to Review first")
         intent = _Intent.loan_given if out else _Intent.loan_repayment
         _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
         if plan:

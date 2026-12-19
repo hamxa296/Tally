@@ -54,7 +54,7 @@ def test_random_days_keep_the_books_straight(db, user, seed):
         when += timedelta(minutes=rnd.randint(1, 90))
         op = rnd.choice(["record", "record", "assign", "assign", "reassign", "unassign", "split",
                          "lend", "repay", "transfer", "link", "discard", "restore", "move",
-                         "del_loan", "del_payment", "settle_offline", "adopt", "hide_old", "move_done", "set_pots"])
+                         "del_loan", "del_payment", "settle_offline", "settle_up", "adopt", "hide_old", "move_done", "set_pots"])
         before = snapshot(db, uid)
         try:
             if op == "record":
@@ -109,6 +109,10 @@ def test_random_days_keep_the_books_straight(db, user, seed):
                 loans.delete_payment(db, uid, p.loan_id, p.id)
             elif op == "settle_offline" and (ls := db.scalars(select(Loan).where(Loan.user_id == uid, Loan.person_id.is_not(None))).all()):
                 loans.settle_offline(db, uid, rnd.choice(ls).person_id)
+            elif op == "settle_up" and (i := pick()) and \
+                    (ps := db.scalars(select(Loan.person_id).where(Loan.user_id == uid, Loan.person_id.is_not(None))).all()):
+                loans.sort_as_loan(db, uid, i, action=loans.LoanAction.settle, pot_id=rnd.choice(pot_ids),
+                                   person_id=rnd.choice(ps))
             elif op == "adopt":
                 loans.adopt_sorted_loans(db, uid, person=rnd.choice(["Ali", None]))
             elif op == "hide_old":
