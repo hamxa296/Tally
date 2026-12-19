@@ -52,7 +52,8 @@ def test_random_days_keep_the_books_straight(db, user, seed):
     for step in range(120):
         when += timedelta(minutes=rnd.randint(1, 90))
         op = rnd.choice(["record", "record", "assign", "assign", "reassign", "unassign", "split",
-                         "lend", "repay", "transfer", "link", "discard", "restore", "move"])
+                         "lend", "repay", "transfer", "link", "discard", "restore", "move",
+                         "del_loan", "del_payment", "settle_offline"])
         before = snapshot(db, uid)
         try:
             if op == "record":
@@ -100,6 +101,13 @@ def test_random_days_keep_the_books_straight(db, user, seed):
                 ledger.discard_transaction(db, uid, i)
             elif op == "restore" and (i := pick()):
                 ledger.restore_transaction(db, uid, i)
+            elif op == "del_loan" and (ls := db.scalars(select(Loan).where(Loan.user_id == uid)).all()):
+                loans.delete_loan(db, uid, rnd.choice(ls).id)
+            elif op == "del_payment" and (ps := db.scalars(select(LoanPayment).join(Loan).where(Loan.user_id == uid)).all()):
+                p = rnd.choice(ps)
+                loans.delete_payment(db, uid, p.loan_id, p.id)
+            elif op == "settle_offline" and (ls := db.scalars(select(Loan).where(Loan.user_id == uid, Loan.person_id.is_not(None))).all()):
+                loans.settle_offline(db, uid, rnd.choice(ls).person_id)
             elif op == "move":
                 a, b = rnd.sample(pot_ids, 2)
                 ledger.reallocate(db, uid, a, b, rnd.choice([500, 1500]) * 100)

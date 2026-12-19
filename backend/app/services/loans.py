@@ -220,10 +220,21 @@ def _loan_txns(loan: Loan, settle_ups: bool = False) -> list[int]:
 
 def _sortable_back(db: Session, user_id: int, txn_ids: list[int]) -> list[Transaction]:
     """The loan-sorted transactions among these that can go back to Review, after checking every pot can
-    give the money back (so it is all or nothing). Split parts stay: undo the split instead."""
-    txns = [t for t in (db.get(Transaction, i) for i in dict.fromkeys(txn_ids))
-            if t is not None and t.user_id == user_id and t.parent_id is None
-            and t.status == _TxnStatus.assigned and t.intent in (Intent.loan_given, Intent.loan_repayment)]
+    give the money back (so it is all or nothing). A loan part of a split payment takes the whole payment
+    back to Review (a part can't be unsorted on its own, and leaving it would keep it sorted as a loan
+    with no loan: an "old loan sort")."""
+    txns: list[Transaction] = []
+    for i in dict.fromkeys(txn_ids):
+        t = db.get(Transaction, i)
+        if t is None or t.user_id != user_id or t.status != _TxnStatus.assigned \
+                or t.intent not in (Intent.loan_given, Intent.loan_repayment):
+            continue
+        if t.parent_id is not None:
+            t = db.get(Transaction, t.parent_id)
+            if t is None or t.status != _TxnStatus.assigned:
+                continue
+        if t not in txns:
+            txns.append(t)
     for t in txns:
         _ledger.check_unsort_cover(db, user_id, t)
     return txns
@@ -243,10 +254,11 @@ def delete_loan(db: Session, user_id: int, loan_id: int) -> int:
     from app.services import peers
     loan = _owned(db, Loan, loan_id, user_id)
     txns = _sortable_back(db, user_id, _loan_txns(loan))
-    with atomic(db):
+    with atomic(db):  # the loan goes and its payments go back to Review together
         peers.loan_removed(db, loan)
         db.delete(loan)
-    return _send_back(db, user_id, txns)
+        db.flush()
+        return _send_back(db, user_id, txns)
 
 
 def clear_person(db: Session, user_id: int, person_id: int) -> int:
@@ -264,7 +276,8 @@ def clear_person(db: Session, user_id: int, person_id: int) -> int:
             db.delete(x)
         db.flush()
         db.delete(person)
-    return _send_back(db, user_id, txns)
+        db.flush()
+        return _send_back(db, user_id, txns)
 
 
 def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None = None,
