@@ -1036,6 +1036,7 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
             _reverse(db, user_id, txn.assignment_entry_id, operation_id or new_operation_id())
         txn.intent, txn.pot_id, txn.status, txn.assignment_entry_id = None, None, TxnStatus.pending, None
         txn.rule_id = None  # a user correction means no rule is responsible any more
+        txn.old_loan_hidden = False  # cleared from old loan sorts once; a new sort starts clean
         if other_side is not None:
             # A transfer has two sides: sending one back to Review sends the other too, and unlinks
             # them, so neither stays counted on its own. Sorting either side as a transfer again
