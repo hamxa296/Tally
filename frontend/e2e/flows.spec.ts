@@ -391,6 +391,7 @@ test('sorting as a loan asks for details, and the repayment is guessed (REQ-LON-
   await expect(page.getByText(/Repayment recorded/)).toBeVisible();
 
   await page.goto('/loans');
+  await page.getByRole('button', { name: /Settled up/ }).click();   // settled people are folded away
   await expect(page.getByText('All settled')).toBeVisible();
 });
 
@@ -430,6 +431,7 @@ test('the extra on an overpaid repayment can be kept in a pot instead of owed ba
   await expect(page.getByText(/paid it all back/)).toBeVisible();
 
   await page.goto('/loans');
+  await page.getByRole('button', { name: /Settled up/ }).click();   // settled people are folded away
   await expect(page.getByText('All settled')).toBeVisible();          // nothing owed back
   const pots = await apiAs(page, 'GET', '/pots');
   expect(pots.find((p: { name: string }) => p.name === 'Mess').balance).toBe('5685.00');
@@ -766,6 +768,7 @@ test('paying the overall difference settles up with the person (REQ-LON-14)', as
   await card.getByRole('button', { name: 'Record loan' }).click();
   await expect(page.getByText('Settled up with Hassan Raza')).toBeVisible();
   await page.goto('/loans');
+  await page.getByRole('button', { name: /Settled up/ }).click();   // settled people are folded away
   await expect(page.getByTestId('person-card').getByText('All settled')).toBeVisible();
 });
 
