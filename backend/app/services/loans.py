@@ -449,36 +449,36 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
         person = _owned(db, Person, person_id, user_id).name  # someone already on the Loans page
     elif not (person or txn.counterparty or "").strip():
         raise InvalidOperation("Who is the loan with?")
-    if out:
-        _ledger.check_pots_cover(db, user_id, {pot_id: txn.amount}, resorting=txn)  # REQ-LED-17, before undoing
-    if txn.status == _TxnStatus.assigned:
-        _ledger.unassign_transaction(db, user_id, txn.id)  # re-sorting: undo the old sort first
-    intent = _Intent.loan_given if out else _Intent.loan_repayment
-    _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
-    try:
-        with atomic(db):
-            if plan:
-                group = f"s{txn.id}-{secrets.token_hex(6)}"
-                cash = -principal if out else principal
-                for x, left in plan:
-                    x.payments.append(LoanPayment(amount=left, paid_at=txn.occurred_at, settlement_txn_id=txn.id,
-                                                  note="Settled up", settlement_group=group, settlement_cash=cash))
-                loan = plan[0][0]
-            elif target is not None:
-                repay(db, user_id, target, principal, txn.occurred_at, txn.id, pot_id=pot_id)
-                loan = target
-            else:
-                loan = Loan(user_id=user_id, direction=LoanDirection.lent if out else LoanDirection.borrowed,
-                            person=(person or txn.counterparty).strip()[:120], principal=principal,
-                            started_at=txn.occurred_at, due_at=due_at, pot_id=pot_id,
-                            note=(note or "").strip() or None, counterparty_id=txn.counterparty_id,
-                            transaction_id=txn.id, kind="claim" if kind == "claim" and out else "loan")
-                _set_person(db, user_id, loan, loan.person)
-                db.add(loan)
-            db.flush()
-    except Exception:
-        _ledger.unassign_transaction(db, user_id, txn.id)  # never leave a loan-sorted transaction off the register
-        raise
+    # One unit: undoing the old sort, sorting it as a loan and recording the loan all save together,
+    # or none of it does (a loan-sorted payment is never left off the Loans page).
+    with atomic(db):
+        if out:
+            _ledger.check_pots_cover(db, user_id, {pot_id: txn.amount}, resorting=txn)  # REQ-LED-17, before undoing
+        else:  # money in that already moved on from its old pot can't be taken back out of it
+            _ledger.check_unsort_cover(db, user_id, txn, {pot_id: txn.amount})
+        if txn.status == _TxnStatus.assigned:
+            _ledger.unassign_transaction(db, user_id, txn.id)  # re-sorting: undo the old sort first
+        intent = _Intent.loan_given if out else _Intent.loan_repayment
+        _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
+        if plan:
+            group = f"s{txn.id}-{secrets.token_hex(6)}"
+            cash = -principal if out else principal
+            for x, left in plan:
+                x.payments.append(LoanPayment(amount=left, paid_at=txn.occurred_at, settlement_txn_id=txn.id,
+                                              note="Settled up", settlement_group=group, settlement_cash=cash))
+            loan = plan[0][0]
+        elif target is not None:
+            repay(db, user_id, target, principal, txn.occurred_at, txn.id, pot_id=pot_id)
+            loan = target
+        else:
+            loan = Loan(user_id=user_id, direction=LoanDirection.lent if out else LoanDirection.borrowed,
+                        person=(person or txn.counterparty).strip()[:120], principal=principal,
+                        started_at=txn.occurred_at, due_at=due_at, pot_id=pot_id,
+                        note=(note or "").strip() or None, counterparty_id=txn.counterparty_id,
+                        transaction_id=txn.id, kind="claim" if kind == "claim" and out else "loan")
+            _set_person(db, user_id, loan, loan.person)
+            db.add(loan)
+        db.flush()
     db.refresh(loan)
     return _view(db, loan)
 

@@ -1108,8 +1108,9 @@ def reassign_transaction(db: Session, user_id: int, transaction_id: int, intent:
     keep = {pot_id: txn.amount} if (txn.direction == Direction.credit and pot_id is not None
                                     and intent not in NO_POT_INTENTS) else None
     check_unsort_cover(db, user_id, txn, keep)
-    unassign_transaction(db, user_id, transaction_id)
-    return assign_transaction(db, user_id, transaction_id, intent, pot_id)
+    with atomic(db):  # undo and re-sort together: a failed re-sort leaves the old sort in place
+        unassign_transaction(db, user_id, transaction_id)
+        return assign_transaction(db, user_id, transaction_id, intent, pot_id)
 
 
 # ---------------------------------------------------------------- transfers & reallocations

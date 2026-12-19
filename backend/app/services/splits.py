@@ -112,13 +112,14 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
         for p in parts:
             keep[p.pot_id] = keep.get(p.pot_id, 0) + p.amount
         ledger.check_unsort_cover(db, user_id, txn, keep)
-    if txn.status == TxnStatus.assigned:
-        ledger.unassign_transaction(db, user_id, txn.id)  # re-splitting or re-sorting: undo the old sort first
-        txn = ledger._owned(db, Transaction, transaction_id, user_id)
-    op = operation_id or new_operation_id()
-    sign = 1 if txn.direction == Direction.credit else -1
-    pending = system_pot(db, user_id, PotKind.pending)
+    # One unit with the undo above it: a re-split that fails keeps the old sort.
     with atomic(db):
+        if txn.status == TxnStatus.assigned:
+            ledger.unassign_transaction(db, user_id, txn.id)  # re-splitting or re-sorting: undo the old sort first
+            txn = ledger._owned(db, Transaction, transaction_id, user_id)
+        op = operation_id or new_operation_id()
+        sign = 1 if txn.direction == Direction.credit else -1
+        pending = system_pot(db, user_id, PotKind.pending)
         by_pot: dict[int, int] = {}
         for p in parts:
             by_pot[p.pot_id] = by_pot.get(p.pot_id, 0) + sign * p.amount
