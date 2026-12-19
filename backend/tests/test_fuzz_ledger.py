@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import AccountKind, Direction, Intent, Loan, LoanPayment, Transaction, TxnStatus
-from app.services import ledger, loans, splits
+from app.services import ledger, loans, moves, splits
 from app.services.ledger import InvalidOperation, NotFound
 
 T0 = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
@@ -53,7 +53,7 @@ def test_random_days_keep_the_books_straight(db, user, seed):
         when += timedelta(minutes=rnd.randint(1, 90))
         op = rnd.choice(["record", "record", "assign", "assign", "reassign", "unassign", "split",
                          "lend", "repay", "transfer", "link", "discard", "restore", "move",
-                         "del_loan", "del_payment", "settle_offline"])
+                         "del_loan", "del_payment", "settle_offline", "adopt", "hide_old", "move_done", "set_pots"])
         before = snapshot(db, uid)
         try:
             if op == "record":
@@ -108,6 +108,15 @@ def test_random_days_keep_the_books_straight(db, user, seed):
                 loans.delete_payment(db, uid, p.loan_id, p.id)
             elif op == "settle_offline" and (ls := db.scalars(select(Loan).where(Loan.user_id == uid, Loan.person_id.is_not(None))).all()):
                 loans.settle_offline(db, uid, rnd.choice(ls).person_id)
+            elif op == "adopt":
+                loans.adopt_sorted_loans(db, uid, person=rnd.choice(["Ali", None]))
+            elif op == "hide_old":
+                loans.hide_old_loans(db, uid)
+            elif op == "move_done" and (ms := moves.open_moves(db, uid)):
+                moves.mark_done(db, uid, rnd.choice(ms).id)
+            elif op == "set_pots":
+                ledger.set_pot_balances(db, uid, {rnd.choice(pot_ids[:3]): rnd.choice([0, 1000, 5000]) * 100},
+                                        confirm_protected=True)
             elif op == "move":
                 a, b = rnd.sample(pot_ids, 2)
                 ledger.reallocate(db, uid, a, b, rnd.choice([500, 1500]) * 100)
