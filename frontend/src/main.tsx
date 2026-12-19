@@ -41,8 +41,8 @@ const Notifications = lazy(() => import('./pages/Notifications'));
 
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
+  const here = useLocation(); // before any early return: hooks must run in the same order every render
   if (!ready) return <Loader full />;
-  const here = useLocation();
   // only a loan link brings you back after signing in (REQ-P2P-02)
   if (!user && here.pathname.startsWith('/pair/')) { try { sessionStorage.setItem('tally.after', here.pathname); } catch { /* private mode */ } }
   return user ? <>{children}</> : <Navigate to="/login" replace />;

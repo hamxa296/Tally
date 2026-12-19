@@ -57,6 +57,13 @@ def _norm(name: str | None) -> str:
     return " ".join((name or "").casefold().split())
 
 
+def _usable(pot_id: int | None, pots: dict[int, Pot]) -> bool:
+    if pot_id is None:
+        return True   # transfers and reversals have no pot
+    p = pots.get(pot_id)
+    return p is not None and not p.archived and p.kind != PotKind.pending
+
+
 class PayeeBaseline:
     """Same counterparty, same direction -> the intent and pot used most often before."""
     name = "payee_baseline"
@@ -66,11 +73,19 @@ class PayeeBaseline:
         if key_id is None and not key_name:
             return None
         same = [h for h in history if h.direction == txn.direction and (
-            (key_id is not None and h.counterparty_id == key_id) or (key_name and _norm(h.counterparty) == key_name))]
+            (key_id is not None and h.counterparty_id == key_id) or (key_name and _norm(h.counterparty) == key_name))
+            and _usable(h.pot_id, pots)]   # a pot since archived can't be suggested; the next best can
         if not same:
             return None
-        votes = Counter((h.intent, h.pot_id) for h in same)
+        votes = Counter((h.intent, h.pot_id) for h in same)   # newest first, so ties go to the latest
         (intent, pot_id), n = votes.most_common(1)[0]
+        recent = sorted(same, key=_when, reverse=True)[:2]
+        if len(recent) == 2 and (recent[0].intent, recent[0].pot_id) == (recent[1].intent, recent[1].pot_id) \
+                and (recent[0].intent, recent[0].pot_id) != (intent, pot_id):
+            # The habit changed (this payee moved to a new pot): the last two sorts agree, so follow them
+            # instead of an old majority that would keep suggesting the old pot forever.
+            intent, pot_id = recent[0].intent, recent[0].pot_id
+            n = votes[(intent, pot_id)]
         evidence = [h.id for h in sorted(same, key=_when, reverse=True)
                     if (h.intent, h.pot_id) == (intent, pot_id)][:MAX_EVIDENCE]
         who = txn.counterparty or "this payee"

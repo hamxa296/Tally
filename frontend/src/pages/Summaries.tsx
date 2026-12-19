@@ -34,15 +34,22 @@ function Days({ r }: { r: Report }) {
   if (r.days.length < 2) return null;
   const max = Math.max(1, ...r.days.map((d) => pk(d.spent)));
   const wk = r.period === 'week';
+  // A week still under way only has days up to today: keep all seven slots so the bars don't stretch.
+  const days: { date: string; spent: string; later?: boolean }[] = [...r.days];
+  while (wk && days.length < 7) {
+    const last = new Date(`${days[days.length - 1].date}T12:00:00Z`);
+    last.setUTCDate(last.getUTCDate() + 1);
+    days.push({ date: last.toISOString().slice(0, 10), spent: '0', later: true });
+  }
   return (
     <section className="card pad" aria-label="Spending by day">
       <b>Day by day</b>
       <div className={`day-bars${wk ? ' week' : ''}`}>
-        {r.days.map((d) => {
+        {days.map((d) => {
           const v = pk(d.spent);
           const day = new Date(`${d.date}T12:00:00Z`);
           return (
-            <div key={d.date} className="day-bar" title={`${d.date}: ${pkr(d.spent)}`}>
+            <div key={d.date} className={`day-bar${d.later ? ' later' : ''}`} title={d.later ? undefined : `${d.date}: ${pkr(d.spent)}`}>
               <span style={{ height: `${Math.max(v ? 4 : 0, (v / max) * 100)}%` }} className={d.date === today() ? 'now' : undefined} />
               <small>{wk ? day.toLocaleDateString('en-GB', { weekday: 'narrow', timeZone: 'UTC' }) : (day.getUTCDate() % 5 === 1 ? day.getUTCDate() : '')}</small>
             </div>

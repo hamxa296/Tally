@@ -1,4 +1,5 @@
 import { Select } from './Select';
+import { DateField, isoIn } from './DateField';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { LoanAction, RegisteredLoan, Suggestion, Transaction } from '../api/types';
@@ -135,9 +136,10 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
           <PersonPicker value={c.who} onChange={(who) => onChange({ ...c, who })} payee={t.counterparty}
             label={c.action === 'lend' ? 'Lent to' : c.action === 'claim' ? 'Who pays you back' : 'Borrowed from'}
             placeholder={c.action === 'claim' ? 'Society, office, group…' : 'Type a name'} />
-          <label className="field">Due back (optional)
-            <input className="input" type="date" value={c.due} onChange={(e) => onChange({ ...c, due: e.target.value })} />
-          </label>
+          <div className="field">Due back (optional)
+            <DateField value={c.due} onChange={(due) => onChange({ ...c, due })} min={isoIn(0)} placeholder="No due date" label="Due back" clearable
+              presets={[{ label: 'In a week', value: isoIn(7) }, { label: 'In 2 weeks', value: isoIn(14) }, { label: 'In a month', value: isoIn(30) }]} />
+          </div>
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DateField } from './DateField';
 import { Download, Share } from 'lucide-react';
 import { downloadExport, type ExportKind } from '../api/client';
 import { ErrorNote, InfoTip, Sheet } from './ui';
@@ -102,12 +103,12 @@ export function ExportSheet({ view, viewName, onClose }: { view: [string, string
           </div>
           {range === 'custom' && (
             <div className="grid cols-2">
-              <label className="field">From
-                <input className="input" type="date" value={custom[0]} max={today()} onChange={(e) => { setCustom([e.target.value, custom[1]]); setReady(null); }} />
-              </label>
-              <label className="field">To
-                <input className="input" type="date" value={custom[1]} max={today()} onChange={(e) => { setCustom([custom[0], e.target.value]); setReady(null); }} />
-              </label>
+              <div className="field">From
+                <DateField value={custom[0]} max={today()} label="From" onChange={(v) => { setCustom([v, custom[1]]); setReady(null); }} />
+              </div>
+              <div className="field">To
+                <DateField value={custom[1]} max={today()} label="To" onChange={(v) => { setCustom([custom[0], v]); setReady(null); }} />
+              </div>
             </div>
           )}
         </div>

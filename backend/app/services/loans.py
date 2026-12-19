@@ -220,10 +220,21 @@ def _loan_txns(loan: Loan, settle_ups: bool = False) -> list[int]:
 
 def _sortable_back(db: Session, user_id: int, txn_ids: list[int]) -> list[Transaction]:
     """The loan-sorted transactions among these that can go back to Review, after checking every pot can
-    give the money back (so it is all or nothing). Split parts stay: undo the split instead."""
-    txns = [t for t in (db.get(Transaction, i) for i in dict.fromkeys(txn_ids))
-            if t is not None and t.user_id == user_id and t.parent_id is None
-            and t.status == _TxnStatus.assigned and t.intent in (Intent.loan_given, Intent.loan_repayment)]
+    give the money back (so it is all or nothing). A loan part of a split payment takes the whole payment
+    back to Review (a part can't be unsorted on its own, and leaving it would keep it sorted as a loan
+    with no loan: an "old loan sort")."""
+    txns: list[Transaction] = []
+    for i in dict.fromkeys(txn_ids):
+        t = db.get(Transaction, i)
+        if t is None or t.user_id != user_id or t.status != _TxnStatus.assigned \
+                or t.intent not in (Intent.loan_given, Intent.loan_repayment):
+            continue
+        if t.parent_id is not None:
+            t = db.get(Transaction, t.parent_id)
+            if t is None or t.status != _TxnStatus.assigned:
+                continue
+        if t not in txns:
+            txns.append(t)
     for t in txns:
         _ledger.check_unsort_cover(db, user_id, t)
     return txns
@@ -242,11 +253,16 @@ def delete_loan(db: Session, user_id: int, loan_id: int) -> int:
     loan never leaves them behind as 'sorted as a loan' with nothing on the Loans page. Returns how many."""
     from app.services import peers
     loan = _owned(db, Loan, loan_id, user_id)
-    txns = _sortable_back(db, user_id, _loan_txns(loan))
-    with atomic(db):
+    # A settle-up that only covered this loan has nothing left to count for once it goes: send it back too.
+    alone = [p.settlement_txn_id for p in loan.payments if p.settlement_txn_id and not db.scalar(
+        select(LoanPayment.id).where(LoanPayment.settlement_txn_id == p.settlement_txn_id,
+                                     LoanPayment.loan_id != loan.id).limit(1))]
+    txns = _sortable_back(db, user_id, _loan_txns(loan) + alone)
+    with atomic(db):  # the loan goes and its payments go back to Review together
         peers.loan_removed(db, loan)
         db.delete(loan)
-    return _send_back(db, user_id, txns)
+        db.flush()
+        return _send_back(db, user_id, txns)
 
 
 def clear_person(db: Session, user_id: int, person_id: int) -> int:
@@ -264,7 +280,8 @@ def clear_person(db: Session, user_id: int, person_id: int) -> int:
             db.delete(x)
         db.flush()
         db.delete(person)
-    return _send_back(db, user_id, txns)
+        db.flush()
+        return _send_back(db, user_id, txns)
 
 
 def add_payment(db: Session, user_id: int, loan_id: int, *, amount: int | None = None,
@@ -349,7 +366,10 @@ def delete_payment(db: Session, user_id: int, loan_id: int, payment_id: int) -> 
     pay = db.get(LoanPayment, payment_id)
     if pay is None or pay.loan_id != loan.id:
         raise NotFound("Payment not found")
-    if pay.transaction_id and _send_back(db, user_id, _sortable_back(db, user_id, [pay.transaction_id])):
+    # A repayment that came from a payment (or a settle-up) goes with it: the payment goes back to Review,
+    # which removes every repayment it recorded. Otherwise the payment would stay sorted as a loan.
+    txn_id = pay.transaction_id or pay.settlement_txn_id
+    if txn_id and _send_back(db, user_id, _sortable_back(db, user_id, [txn_id])):
         db.refresh(loan)  # the repayment went with its transaction, which is back in Review
         return _view(db, loan)
     with atomic(db):
@@ -449,36 +469,44 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
         person = _owned(db, Person, person_id, user_id).name  # someone already on the Loans page
     elif not (person or txn.counterparty or "").strip():
         raise InvalidOperation("Who is the loan with?")
-    if out:
-        _ledger.check_pots_cover(db, user_id, {pot_id: txn.amount}, resorting=txn)  # REQ-LED-17, before undoing
-    if txn.status == _TxnStatus.assigned:
-        _ledger.unassign_transaction(db, user_id, txn.id)  # re-sorting: undo the old sort first
-    intent = _Intent.loan_given if out else _Intent.loan_repayment
-    _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
-    try:
-        with atomic(db):
-            if plan:
-                group = f"s{txn.id}-{secrets.token_hex(6)}"
-                cash = -principal if out else principal
-                for x, left in plan:
-                    x.payments.append(LoanPayment(amount=left, paid_at=txn.occurred_at, settlement_txn_id=txn.id,
-                                                  note="Settled up", settlement_group=group, settlement_cash=cash))
-                loan = plan[0][0]
-            elif target is not None:
-                repay(db, user_id, target, principal, txn.occurred_at, txn.id, pot_id=pot_id)
-                loan = target
-            else:
-                loan = Loan(user_id=user_id, direction=LoanDirection.lent if out else LoanDirection.borrowed,
-                            person=(person or txn.counterparty).strip()[:120], principal=principal,
-                            started_at=txn.occurred_at, due_at=due_at, pot_id=pot_id,
-                            note=(note or "").strip() or None, counterparty_id=txn.counterparty_id,
-                            transaction_id=txn.id, kind="claim" if kind == "claim" and out else "loan")
-                _set_person(db, user_id, loan, loan.person)
-                db.add(loan)
-            db.flush()
-    except Exception:
-        _ledger.unassign_transaction(db, user_id, txn.id)  # never leave a loan-sorted transaction off the register
-        raise
+    # One unit: undoing the old sort, sorting it as a loan and recording the loan all save together,
+    # or none of it does (a loan-sorted payment is never left off the Loans page).
+    with atomic(db):
+        if out:
+            _ledger.check_pots_cover(db, user_id, {pot_id: txn.amount}, resorting=txn)  # REQ-LED-17, before undoing
+        else:  # money in that already moved on from its old pot can't be taken back out of it
+            _ledger.check_unsort_cover(db, user_id, txn, {pot_id: txn.amount})
+        if txn.status == _TxnStatus.assigned:
+            _ledger.unassign_transaction(db, user_id, txn.id)  # re-sorting: undo the old sort first
+            # Undoing the old sort can remove a loan or repayment this one counted on (re-sorting the
+            # payment that started a loan as a settle-up with that person): work it out again.
+            if action == LoanAction.settle:
+                plan, net = settle_plan(db, user_id, person_id, out)
+                if not plan or net != principal:
+                    raise InvalidOperation("Sorting this again changes what is open with them. Send it back to Review first, then settle up")
+            elif target is not None and db.get(Loan, target.id) is None:
+                raise InvalidOperation("This payment is the loan it would repay. Send it back to Review first")
+        intent = _Intent.loan_given if out else _Intent.loan_repayment
+        _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
+        if plan:
+            group = f"s{txn.id}-{secrets.token_hex(6)}"
+            cash = -principal if out else principal
+            for x, left in plan:
+                x.payments.append(LoanPayment(amount=left, paid_at=txn.occurred_at, settlement_txn_id=txn.id,
+                                              note="Settled up", settlement_group=group, settlement_cash=cash))
+            loan = plan[0][0]
+        elif target is not None:
+            repay(db, user_id, target, principal, txn.occurred_at, txn.id, pot_id=pot_id)
+            loan = target
+        else:
+            loan = Loan(user_id=user_id, direction=LoanDirection.lent if out else LoanDirection.borrowed,
+                        person=(person or txn.counterparty).strip()[:120], principal=principal,
+                        started_at=txn.occurred_at, due_at=due_at, pot_id=pot_id,
+                        note=(note or "").strip() or None, counterparty_id=txn.counterparty_id,
+                        transaction_id=txn.id, kind="claim" if kind == "claim" and out else "loan")
+            _set_person(db, user_id, loan, loan.person)
+            db.add(loan)
+        db.flush()
     db.refresh(loan)
     return _view(db, loan)
 

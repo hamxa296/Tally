@@ -1,4 +1,5 @@
 import { Select } from '../components/Select';
+import { DateField, isoIn } from '../components/DateField';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronRight, Eye, EyeOff, Gauge, Mic, Plus, Search } from 'lucide-react';
@@ -44,9 +45,10 @@ export function IncomeDaySheet({ day, on, onClose, onSave }: { day: number | nul
             </Select>
           </label>
         ) : (
-          <label className="field">Next money comes on
-            <input className="input" type="date" min={tomorrow()} value={date} onChange={(e) => setDate(e.target.value)} />
-          </label>
+          <div className="field">Next money comes on
+            <DateField value={date} onChange={setDate} min={tomorrow()} label="Next money comes on"
+              presets={[{ label: 'In a week', value: isoIn(7) }, { label: 'In 2 weeks', value: isoIn(14) }, { label: 'In a month', value: isoIn(30) }]} />
+          </div>
         )}
         <ErrorNote error={error} />
         <div className="row">
@@ -170,7 +172,7 @@ export default function Home() {
                 <button className="bc-eye" aria-label={hide ? 'Show amounts' : 'Hide amounts'} aria-pressed={hide} onClick={toggleHide}>
                   {hide ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
-                <span className="bc-pill">{(accounts.data ?? []).filter((a) => !a.archived).length} accounts</span>
+                <span className="bc-pill">{(() => { const n = (accounts.data ?? []).filter((a) => !a.archived).length; return `${n} ${n === 1 ? 'account' : 'accounts'}`; })()}</span>
               </div>
               <Money value={s.data!.available} className={`bc-amount${hide ? ' hidden' : ''}`} count />
               {(() => {

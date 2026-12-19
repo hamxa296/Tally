@@ -128,6 +128,7 @@ def mark_done(db: Session, user_id: int, move_id: int) -> AccountMove:
         out.related_txn_id, inc.related_txn_id = inc.id, out.id
         for leg in legs:   # both legs cancel out inside Pending; the pots were placed already
             if leg.status == TxnStatus.assigned and leg.intent != Intent.own_transfer:
+                ledger.check_unsort_cover(db, user_id, leg)  # its pot may have spent it already
                 ledger.unassign_transaction(db, user_id, leg.id)
             if leg.status == TxnStatus.pending:
                 leg.intent, leg.status, leg.pot_id = Intent.own_transfer, TxnStatus.assigned, None

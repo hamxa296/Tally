@@ -1,4 +1,5 @@
 import { Select } from '../components/Select';
+import { DateField } from '../components/DateField';
 import { useState } from 'react';
 import { CalendarClock, Check, Gauge, Plus, Repeat as RepeatIcon, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
@@ -103,7 +104,7 @@ function CommitmentSheet({ pots, c, onClose }: { pots: Pot[]; c?: Commitment; on
       <div className="stack">
         <label className="field">What is it?<input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Mess bill, semester fee, phone package…" maxLength={80} /></label>
         <label className="field">Amount (PKR)<input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" /></label>
-        <label className="field">Due date<input className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+        <div className="field">Due date<DateField value={due} onChange={setDue} label="Due date" /></div>
         <label className="field">Repeats
           <Select className="input" value={repeat} onChange={(e) => setRepeat(e.target.value as Repeat | '')}>
             <option value="">Just once</option>

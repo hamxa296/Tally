@@ -214,3 +214,17 @@ def test_auto_mode_never_decides_protected_pots_loans_or_thin_history(db, w):
     w.u.sort_mode = "auto"; db.commit()
     assert autosort.apply_due(db, w.u, LATER) == []
     assert all(t.status == TxnStatus.pending for t in waiting)
+
+
+def test_follows_a_changed_habit_and_skips_archived_pots(db, w):
+    for d in (1, 2, 3):
+        sorted_(db, w, w.mess, day=d, amount=10_000 + d)
+    sorted_(db, w, w.treats, day=4, amount=20_001)
+    sorted_(db, w, w.treats, day=5, amount=20_002)
+    txn(db, w, day=6, amount=50_000)
+    [s] = suggest.suggest_pending(db, w.u.id)
+    assert s.pot_id == w.treats.id and "2 times" in s.explanation   # the last two agree: follow them
+    w.treats.archived = True
+    db.commit()
+    [s] = suggest.suggest_pending(db, w.u.id)
+    assert s.pot_id == w.mess.id                                     # archived pot: next best, not nothing
