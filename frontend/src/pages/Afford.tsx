@@ -47,7 +47,7 @@ export default function Afford() {
             <div className="chips">
               {choices.map((p) => (
                 <button key={p.id} className={`chip${selected === p.id ? ' on' : ''}`} onClick={() => { setPot(p.id); setRes(null); }}>
-                  <span className="swatch" style={{ background: selected === p.id ? 'var(--bg)' : potColor(p, pots.data) }} />{potLabel(p)} · {pkr(p.balance)}
+                  <span className="swatch" style={{ background: potColor(p, pots.data) }} />{potLabel(p)} · {pkr(p.balance)}
                 </button>
               ))}
             </div>
