@@ -295,6 +295,9 @@ def _answer_loan(db: Session, loan: Loan, peer: Loan | None, action: str, amount
         db.delete(loan)
     elif action == "accept" and state == "proposal" and peer is not None and loan.proposed_amount:
         x = loan.proposed_amount
+        if loan.transaction_id is not None:
+            raise InvalidOperation(f"This loan is a real payment of {_pkr(loan.principal)} in your account, so it "
+                                   "can't be a different amount. Keep yours, or send that payment back to Review first.")
         if x < max(_paid(loan), _paid(peer)):
             raise InvalidOperation("That is less than has already been repaid. Keep yours, or remove a repayment first.")
         loan.principal = peer.principal = x
@@ -327,6 +330,9 @@ def _answer_payment(db: Session, loan: Loan, peer: Loan | None, payment_id: int,
             _notice(copy.loan, f"{copy.loan.person} says the repayment of {_pkr(pay.amount)} didn't happen")
         loan.payments.remove(pay)
     elif action == "accept" and state == "proposal" and copy is not None and pay.proposed_amount:
+        if pay.transaction_id is not None or pay.settlement_txn_id is not None:
+            raise InvalidOperation(f"This repayment is a real payment of {_pkr(pay.amount)} in your account, so it "
+                                   "can't be a different amount. Keep yours, or send that payment back to Review first.")
         pay.amount = copy.amount = pay.proposed_amount
         for p in (pay, copy):
             p.review = p.proposed_amount = None
