@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import type { ChatTurn, PaymentPlan, Transaction } from '../api/types';
 import { refresh } from '../lib/data';
 import { ErrorNote, useToast } from './ui';
-import { useRecorder } from './AskTally';
+import { useRecorder } from '../lib/mic';
 
 const opId = () => `describe-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 

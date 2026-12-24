@@ -98,7 +98,7 @@ def test_confirming_a_spend_posts_and_sorts_it_once(ws):
     d = {"kind": "spend", "amount": "300.00", "account_id": n["id"], "pot_id": everyday["id"], "payee": "Chai"}
     r = client.post("/assistant/apply", json={"drafts": [d], "operation_id": "op-abc-123"}, headers=h).json()
     again = client.post("/assistant/apply", json={"drafts": [d], "operation_id": "op-abc-123"}, headers=h).json()
-    assert r["done"] == ["Spent PKR 300.00"] and again["failed"] == [] 
+    assert r["done"] == ["Spent PKR 300 on Chai from Everyday"] and again["failed"] == [] 
     txns = [t for t in client.get("/transactions", headers=h).json() if t["counterparty"] == "Chai"]
     assert len(txns) == 1 and txns[0]["status"] == "assigned" and txns[0]["pot_id"] == everyday["id"]
 
@@ -140,7 +140,8 @@ def test_endpoint_needs_opt_in_and_a_key(client):
     assert client.post("/assistant/parse", json={"text": "spent 300"}, headers=h).status_code == 403
     client.patch("/auth/me", json={"llm_opt_in": True}, headers=h)
     assert client.post("/assistant/parse", json={"text": "spent 300"}, headers=h).status_code == 503
-    assert client.get("/assistant/status", headers=h).json() == {"available": False, "allowed": True}
+    assert client.get("/assistant/status", headers=h).json() == {
+        "available": False, "allowed": True, "voice": None, "ask_first": False}
 
 
 def test_falls_back_to_the_second_model(monkeypatch):

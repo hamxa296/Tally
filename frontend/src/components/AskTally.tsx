@@ -1,104 +1,28 @@
 import { Select } from './Select';
-import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRightLeft, ArrowUp, Check, Mic, RotateCw, Square, X } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowRightLeft, ArrowUp, ChevronRight, Keyboard, Mic, RotateCw, SquarePen, Undo2, Volume2, VolumeX, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { Account, AskCard, ChatTurn, Draft, Label, Pot } from '../api/types';
+import type { Account, AskCard, AskDone, AskReply, ChatTurn, Draft, Label, Pot, User } from '../api/types';
 import { AskCards, RichText } from './AskRich';
 import { LabelPicker, useLabels } from './Labels';
 import { refresh } from '../lib/data';
+import { useRecorder, wakeEars } from '../lib/mic';
 import { pkr } from '../lib/money';
-import { InfoTip, Sheet, useToast } from './ui';
+import { useSession } from '../lib/session';
+import { canSpeak, speak, stopSpeaking, unlockVoice } from '../lib/voice';
+import { InfoTip, Sheet } from './ui';
 
-const MAX_SECONDS = 30;
 const MAX_CHARS = 500;
 
-/** Starter ideas that use the user's own account and pot names, so the first try just works. */
-function suggestions(accounts: Account[], pots: Pot[]): string[] {
+/** Starter ideas that use the user's own names and only the parts of Tally they have, so the first try just works. */
+export function suggestions(accounts: Account[], pots: Pot[], features?: string[]): string[] {
+  const has = (f: string) => !features || features.includes(f);
   const acct = accounts.find((a) => !a.archived)?.name;
-  const pot = pots.find((p) => p.kind === 'user' && !p.archived)?.name;
-  const record = acct ? `chai 120 from ${acct}${pot ? `, ${pot}` : ''}` : 'chai 120';
-  return [record, 'How did I spend my money last month?', 'Show my last 10 transactions', 'Who owes me money?'];
-}
-
-/** Record a short voice note with the browser's MediaRecorder (webm/opus on Android and desktop, mp4 on iPhone). */
-/* One microphone stream shared by every voice button. iPhone (WebKit) asks for the mic again whenever a
- * new stream is opened after the last one was stopped, so instead of closing it after each note we keep it
- * (tracks paused) for a few minutes and reuse it. It is released when idle or when the app goes to the
- * background, so the mic isn't held open for long. */
-const MIC_IDLE_MS = 5 * 60_000;
-let micStream: MediaStream | null = null;
-let micIdle: number | undefined;
-
-function releaseMic() {
-  window.clearTimeout(micIdle);
-  micStream?.getTracks().forEach((t) => t.stop());
-  micStream = null;
-}
-
-async function takeMic(): Promise<MediaStream> {
-  window.clearTimeout(micIdle);
-  if (micStream && micStream.getAudioTracks().some((t) => t.readyState === 'live')) {
-    micStream.getAudioTracks().forEach((t) => { t.enabled = true; });
-    return micStream;
-  }
-  micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  return micStream;
-}
-
-function parkMic() {
-  micStream?.getAudioTracks().forEach((t) => { t.enabled = false; });
-  window.clearTimeout(micIdle);
-  micIdle = window.setTimeout(releaseMic, MIC_IDLE_MS);
-}
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseMic(); });
-}
-
-export function useRecorder(onDone: (b: Blob) => void) {
-  const rec = useRef<MediaRecorder | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const [secs, setSecs] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const supported = typeof window !== 'undefined' && 'MediaRecorder' in window && !!navigator.mediaDevices?.getUserMedia;
-
-  function stop() {
-    window.clearInterval(timer.current);
-    if (rec.current?.state === 'recording') rec.current.stop();
-  }
-
-  async function start() {
-    setError(null);
-    let stream: MediaStream;
-    try {
-      stream = await takeMic();
-    } catch {
-      setError('Tally needs your microphone for voice notes. Allow it in your browser settings.');
-      return;
-    }
-    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported?.(m));
-    const r = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : undefined);
-    const chunks: BlobPart[] = [];
-    r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    r.onstop = () => {
-      parkMic();
-      setSecs(null);
-      const blob = new Blob(chunks, { type: (r.mimeType || mime || 'audio/webm').split(';')[0] });
-      if (blob.size > 0) onDone(blob);
-    };
-    rec.current = r;
-    r.start();
-    setSecs(0);
-    const t0 = Date.now();
-    timer.current = window.setInterval(() => {
-      const s = Math.floor((Date.now() - t0) / 1000);
-      setSecs(s);
-      if (s >= MAX_SECONDS) stop();
-    }, 250);
-  }
-
-  useEffect(() => () => { window.clearInterval(timer.current); if (rec.current?.state === 'recording') rec.current.stop(); }, []);
-  return { supported, recording: secs !== null, secs, start, stop, error };
+  if (!has('money') || !acct) return ['Lent Ali 500', 'Who owes me money?', 'Ali paid me back 200'];
+  const pot = has('pots') ? pots.find((p) => p.kind === 'user' && !p.archived)?.name : undefined;
+  return [`chai 120 from ${acct}${pot ? `, ${pot}` : ''}`, 'Put my last payment back in Review', 'How much can I spend a day?',
+    has('loans') ? 'Who owes me money?' : 'Where did my money go this week?'];
 }
 
 function opId() {
@@ -129,6 +53,7 @@ export function describe(d: Draft, accounts: Account[], pots: Pot[], labels: Lab
     case 'move': return { title: `Move ${amt}`, detail: `${pot(d.pot_id) ?? '?'} → ${pot(d.to_pot_id) ?? '?'}` };
     case 'transfer': return { title: `Transfer ${amt}`, detail: `${acc(d.account_id) ?? '?'} → ${acc(d.to_account_id) ?? '?'}` };
     case 'sort': return { title: `Sort ${amt}${d.payee ? ` · ${d.payee}` : ''}`, detail: pot(d.pot_id) ? `into ${pot(d.pot_id)}` : '' };
+    case 'change': return { title: d.title ?? 'Change', detail: d.detail ?? '' };
   }
 }
 
@@ -205,6 +130,14 @@ function DraftRow({ d, accounts, pots, labels, onChange, onRemove }: {
   const set = (k: keyof Draft, v: unknown) => onChange({ ...d, [k]: v === '' ? null : v, missing: d.missing.filter((m) => m !== k) });
   const { title, detail } = describe(d, accounts, pots, labels);
   const needs = d.missing.length > 0;
+  if (d.kind === 'change') {   // already worked out to the exact payments, pot or loan: yes or no, nothing to edit
+    return (
+      <li className="draft-row" aria-label={title}>
+        <b>{title}</b>
+        {detail && <div className="small muted draft-lines">{detail}</div>}
+      </li>
+    );
+  }
   return (
     <li className={`draft-row${needs ? ' needs' : ''}`} aria-label={title}>
       <div className="row" style={{ gap: 8 }}>
@@ -223,91 +156,244 @@ function DraftRow({ d, accounts, pots, labels, onChange, onRemove }: {
   );
 }
 
-type Msg = { id: number; role: 'user' | 'tally'; text: string; tone?: 'error' | 'done'; cards?: AskCard[]; retry?: string };
+type Msg = {
+  id: number; role: 'user' | 'tally'; text: string; tone?: 'error'; cards?: AskCard[]; done?: AskDone[]; undone?: number[]; choices?: Draft[];
+  offer?: boolean; retry?: { text: string; id: string };
+};
 let msgSeq = 0;
 
-/** Ask Tally (REQ-AI-01..10): a short chat. Say what happened or ask about your money; check the drafts, save. */
+/** The chat as it was left, so closing it to look at something and coming back carries on. Kept in memory only
+ *  (it is about someone's money), for the person who had it. */
+interface Kept { user: number; msgs: Msg[]; history: ChatTurn[]; drafts: Draft[]; draftAt: number | null; choices: Draft[] }
+let kept: Kept | null = null;
+
+/** Phases of a spoken conversation. "rest" = in talking mode, waiting for a tap. */
+type Phase = 'listening' | 'thinking' | 'speaking' | 'rest';
+const PHASE_TEXT: Record<Phase, string> = { listening: 'Listening', thinking: 'Thinking', speaking: 'Tap to interrupt', rest: 'Tap to talk' };
+
+const b64 = (blob: Blob) => new Promise<string>((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] ?? '');
+  r.onerror = () => no(r.error);
+  r.readAsDataURL(blob);
+});
+
+/** "Undo" for what one message did: one button, however many changes it made. */
+function DoneRow({ m, busy, onUndo }: { m: Msg; busy: boolean; onUndo: (ids: number[]) => void }) {
+  const done = m.done ?? [];
+  const gone = (d: AskDone) => d.ids.every((i) => m.undone?.includes(i));
+  const left = done.filter((d) => d.undoable && !gone(d));
+  return (
+    <div className="ask-done">
+      {done.length > 3 && (
+        <ul>{done.map((d) => <li key={d.ids[0]} className={gone(d) ? 'gone' : undefined}>{d.text}</li>)}</ul>
+      )}
+      {left.length > 0
+        ? <button type="button" className="ask-undo" disabled={busy} onClick={() => onUndo(left.flatMap((d) => d.ids))}>
+            <Undo2 size={14} aria-hidden /> {done.length > 1 ? 'Undo all' : 'Undo'}
+          </button>
+        : done.some(gone) && <span className="tiny muted">Undone</span>}
+    </div>
+  );
+}
+
+/** Ask Tally (REQ-AI-01..19): talk to it or type. It does what you clearly ask for (with Undo), checks first when
+ *  something can't be undone, asks when a detail is missing, and answers questions about your money. */
 export function AskTallySheet({ accounts, pots, onClose, voice = false }: { accounts: Account[]; pots: Pot[]; onClose: () => void; voice?: boolean }) {
-  const toast = useToast();
+  const { user, setUser } = useSession();
+  const nav = useNavigate();
   const labels = useLabels();
+  const before = kept && kept.user === user?.id ? kept : null;
   const [text, setText] = useState('');
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [history, setHistory] = useState<ChatTurn[]>([]);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [msgs, setMsgs] = useState<Msg[]>(before?.msgs ?? []);
+  const [history, setHistory] = useState<ChatTurn[]>(before?.history ?? []);
+  const [drafts, setDrafts] = useState<Draft[]>(before?.drafts ?? []);
   // The drafts sit under the reply that made them, not pinned under every later message.
-  const [draftAt, setDraftAt] = useState<number | null>(null);
+  const [draftAt, setDraftAt] = useState<number | null>(before?.draftAt ?? null);
+  const [choices, setChoices] = useState<Draft[]>(before?.choices ?? []);
   const [busy, setBusy] = useState(false);
+  const [talking, setTalking] = useState(false);
+  const [phase, setPhase] = useState<Phase>('rest');
   const op = useRef(opId());
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const bars = useRef<HTMLSpanElement>(null);
+  const open = useRef(true);
+  const talkingNow = useRef(false);
+  talkingNow.current = talking;
+
   // Wake the server while the user types, so the first question doesn't pay for a cold start.
   useEffect(() => { void api.assistantStatus().catch(() => undefined); }, []);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, drafts, busy]);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, [msgs, drafts, busy, phase]);
+  useEffect(() => { if (user) kept = { user: user.id, msgs, history, drafts, draftAt, choices }; }, [user, msgs, history, drafts, draftAt, choices]);
+  useEffect(() => { open.current = true; return () => { open.current = false; stopSpeaking(); }; }, []);
 
   const say = (m: Omit<Msg, 'id'>) => { const id = ++msgSeq; setMsgs((ms) => [...ms, { ...m, id }]); return id; };
+  const remember = (...turns: ChatTurn[]) => setHistory((h) => [...h, ...turns].slice(-8));
+  const patchUser = useCallback(async (p: Partial<User>) => { setUser(await api.updateMe(p)); }, [setUser]);
 
-  function took(asked: string, r: { drafts: Draft[]; reply: string | null; cards?: AskCard[] }) {
-    const reply = r.reply ?? (r.drafts.length === 1 ? 'Here it is. Check it and save.' : r.drafts.length ? `${r.drafts.length} changes. Check them and save.` : '');
-    const id = reply || r.cards?.length ? say({ role: 'tally', text: reply, cards: r.cards?.length ? r.cards : undefined }) : msgSeq;
-    if (r.drafts.length) { setDrafts(r.drafts); setDraftAt(id); op.current = opId(); }
-    // What the model sees next time: what it was asked and what it proposed, in words.
-    const drafted = r.drafts.map((d) => { const x = describe(d, accounts, pots, labels.data); return `${x.title}${x.detail ? ` (${x.detail})` : ''}`; });
-    setHistory((h) => [...h, { role: 'user' as const, content: asked },
-      { role: 'assistant' as const, content: [r.reply, drafted.length ? `Drafted: ${drafted.join('; ')}` : ''].filter(Boolean).join(' ') || '(nothing)' }].slice(-8));
+  /** Show one answer; returns true when the chat goes on in the same mode. */
+  function took(asked: string, r: AskReply): boolean {
+    if (r.done.length) refresh();
+    if (r.voice !== null && user) setUser({ ...user, ask_voice: r.voice });
+    const spokenOnce = r.heard !== null && user?.ask_voice == null && r.voice === null && canSpeak();
+    const id = say({ role: 'tally', text: r.reply ?? '', cards: r.cards.length ? r.cards : undefined, done: r.done.length ? r.done : undefined,
+      choices: r.choices.length ? r.choices : undefined, offer: spokenOnce && !msgs.some((m) => m.offer) });
+    setChoices(r.choices);
+    if (r.drafts !== drafts) { setDrafts(r.drafts); setDraftAt(r.drafts.length ? id : null); op.current = opId(); }
+    remember({ role: 'user', content: asked }, { role: 'assistant', content: [r.memo, r.reply].filter(Boolean).join(' ').slice(0, 1000) || '(nothing)' });
+    if (r.open) { onClose(); nav(r.open); return false; }
+    return !r.end;
   }
 
-  async function send(raw: string, again = false) {
+  async function ask(body: { text?: string; audio?: string; audio_type?: string }, id: string, spoken: boolean) {
+    return api.ask({ ...body, history, waiting: drafts, choices, request_id: id, spoken });
+  }
+
+  async function send(raw: string, again?: string) {
     const q = raw.trim().slice(0, MAX_CHARS);
-    if (q.length < 2 || busy) return;
+    if (!q || busy) return;
     if (!again) { setText(''); say({ role: 'user', text: q }); }
     setBusy(true);
+    const id = again ?? opId();
     try {
-      took(q, await api.askTally(q, history));
+      took(q, await ask({ text: q }, id, false));
     } catch (err) {
-      say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error', retry: q });
+      say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error', retry: { text: q, id } });
     } finally {
       setBusy(false);
-      input.current?.focus();
+      if (!talkingNow.current) input.current?.focus();
     }
   }
 
+  /* ---------- talking ---------- */
+
+  const listenRef = useRef<() => void>(() => undefined);
   async function sendVoice(audio: Blob) {
     setBusy(true);
+    setPhase('thinking');
+    let r: AskReply;
     try {
-      const r = await api.askVoice(audio, history);
-      if (r.heard) say({ role: 'user', text: r.heard });
-      took(r.heard ?? '(voice note)', r);
+      r = await ask({ audio: await b64(audio), audio_type: audio.type }, opId(), true);
+    } catch (err) {
+      say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error' });
+      setBusy(false);
+      setPhase('rest');
+      return;
+    }
+    if (r.heard) say({ role: 'user', text: r.heard });
+    const goOn = took(r.heard || '(voice note)', r);
+    setBusy(false);
+    if (!open.current || !talkingNow.current) return;
+    await reply(r.say, r.lang, r.voice ?? user?.ask_voice ?? false, goOn);
+  }
+
+  /** Say the answer, then listen again: a conversation, not one question at a time. */
+  async function reply(words: string | null, lang: 'en' | 'ur', aloud: boolean, goOn: boolean) {
+    if (!aloud || !words) { setPhase('rest'); return; }
+    setPhase('speaking');
+    const finished = await speak(words, lang);
+    if (!open.current || !talkingNow.current || !finished) return;
+    if (goOn) listenRef.current(); else setPhase('rest');
+  }
+
+  const mic = useRecorder((b) => void sendVoice(b), {
+    auto: true,
+    onNothing: () => setPhase('rest'),
+    onLevel: (level) => bars.current?.style.setProperty('--level', String(Math.min(1, level * 9))),
+  });
+  listenRef.current = () => { setPhase('listening'); void mic.start(); };
+
+  /** Every tap on the talk button: start, finish early, or interrupt the answer and speak. */
+  function tapTalk() {
+    unlockVoice();
+    wakeEars();
+    if (!talking) { setTalking(true); listenRef.current(); return; }
+    if (mic.recording) { mic.stop(); return; }
+    if (phase === 'thinking') return;
+    stopSpeaking();
+    listenRef.current();
+  }
+  function type() {
+    stopSpeaking();
+    mic.cancel();
+    setTalking(false);
+    setPhase('rest');
+    window.setTimeout(() => input.current?.focus(), 0);
+  }
+  useEffect(() => { if (mic.error) { setTalking(false); setPhase('rest'); } }, [mic.error]);
+
+  // Opened with the microphone button by someone who talks to Tally: it is already listening.
+  const started = useRef(false);
+  useEffect(() => {
+    if ((voice || user?.ask_voice) && mic.supported && !started.current) { started.current = true; tapTalk(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function setAloud(on: boolean, msg?: Msg) {
+    if (on) unlockVoice(); else stopSpeaking();
+    setMsgs((ms) => ms.map((m) => (m.offer ? { ...m, offer: false } : m)));
+    try { await patchUser({ ask_voice: on }); } catch { return; }
+    if (on && msg && talkingNow.current) await reply(msg.text.replace(/\*\*/g, '').replace(/PKR ([\d,.]*\d)/g, '$1 rupees'), 'en', true, true);
+  }
+
+  /* ---------- yes, one of these, and undo ---------- */
+
+  async function carryOut(ds: Draft[], label: string) {
+    stopSpeaking();
+    setBusy(true);
+    say({ role: 'user', text: label });
+    try {
+      const r = await api.applyDrafts(ds, op.current);
+      op.current = opId();
+      refresh();
+      if (r.done.length) {
+        const line = r.done.map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(' ');
+        say({ role: 'tally', text: line, done: r.actions });
+        remember({ role: 'user', content: label }, { role: 'assistant', content: `[Tally did: ${line}]`.slice(0, 1000) });
+      }
+      if (r.failed.length) say({ role: 'tally', text: r.failed.join(' '), tone: 'error' });
+      setChoices([]);
+      setDrafts((all) => (r.failed.length ? all.filter((d) => r.failed.some((f) => f.startsWith(`${d.title ?? d.kind[0].toUpperCase() + d.kind.slice(1)}:`))) : []));
     } catch (err) {
       say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error' });
     } finally {
       setBusy(false);
     }
   }
-  const mic = useRecorder((b) => void sendVoice(b));
-  const started = useRef(false);
-  useEffect(() => {
-    if (voice && mic.supported && !started.current) { started.current = true; void mic.start(); }
-  }, [voice, mic]);
 
-  async function save() {
+  /** Tapping one of "which one?": done at once, unless that one needs a yes. */
+  function choose(c: Draft) {
+    setMsgs((ms) => ms.map((m) => (m.choices ? { ...m, choices: undefined } : m)));
+    setChoices([]);
+    if (c.ask || c.missing.length) {
+      const id = say({ role: 'tally', text: c.ask ? `${c.title}. ${c.ask}` : 'One more thing before I do it.' });
+      setDrafts([c]);
+      setDraftAt(id);
+      return;
+    }
+    void carryOut([c], c.title ?? 'That one');
+  }
+
+  async function undo(m: Msg, ids: number[]) {
     setBusy(true);
     try {
-      const r = await api.applyDrafts(drafts, op.current);
+      const r = await api.undoAsk(ids);
       refresh();
-      if (r.done.length) say({ role: 'tally', text: `Saved: ${r.done.join('. ')}.`, tone: 'done' });
-      if (r.failed.length) {
-        say({ role: 'tally', text: r.failed.map((f) => f.replace(/^\w+: /, '')).join(' '), tone: 'error' });
-        setDrafts((ds) => ds.filter((d) => r.failed.some((f) => f.startsWith(`${d.kind}:`))));
-        op.current = opId();
-      } else {
-        setDrafts([]);
-        toast(r.done.length === 1 ? 'Saved.' : `${r.done.length} changes saved.`);
-      }
+      setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, undone: [...(x.undone ?? []), ...r.undone] } : x)));
+      if (r.problems.length) say({ role: 'tally', text: r.problems.join(' '), tone: 'error' });
+      if (r.text) remember({ role: 'user', content: 'undo that' }, { role: 'assistant', content: `[Tally did: ${r.text}]` });
     } catch (err) {
       say({ role: 'tally', text: err instanceof Error ? err.message : String(err), tone: 'error' });
     } finally {
       setBusy(false);
     }
+  }
+
+  function startOver() {
+    stopSpeaking();
+    mic.cancel();
+    setMsgs([]); setHistory([]); setDrafts([]); setDraftAt(null); setChoices([]); setPhase('rest');
   }
 
   function onSubmit(e: FormEvent) {
@@ -317,6 +403,7 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
 
   const blocked = drafts.some((d) => d.missing.length > 0);
   const near = text.length >= MAX_CHARS - 100;
+  const onlyChanges = drafts.every((d) => d.kind === 'change');
   const draftBlock = drafts.length > 0 && (
     <div className="drafts" aria-label="Changes to check">
       <ul>
@@ -327,24 +414,32 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
         ))}
       </ul>
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn sm" type="button" disabled={busy} onClick={() => setDrafts([])}>Discard</button>
-        <button className="btn primary sm grow" type="button" disabled={busy || blocked} onClick={() => void save()}>
-          {blocked ? 'Answer the questions above' : drafts.length === 1 ? 'Save' : `Save ${drafts.length}`}
+        <button className="btn sm" type="button" disabled={busy} onClick={() => setDrafts([])}>{onlyChanges ? 'Leave it' : 'Discard'}</button>
+        <button className="btn primary sm grow" type="button" disabled={busy || blocked}
+          onClick={() => void carryOut(drafts, onlyChanges ? 'Yes, do it' : 'Save it')}>
+          {blocked ? 'Answer the questions above' : onlyChanges ? 'Yes, do it' : drafts.length === 1 ? 'Save' : `Save ${drafts.length}`}
         </button>
       </div>
     </div>
   );
   const placed = draftAt !== null && msgs.some((m) => m.id === draftAt);
-  const empty = msgs.length === 0 && !busy && !mic.recording;
+  const empty = msgs.length === 0 && !busy;
+  const aloud = !!user?.ask_voice;
   return (
-    <Sheet title="Ask Tally" onClose={onClose}>
+    <Sheet title="Ask Tally" onClose={onClose} actions={<>
+      {msgs.length > 0 && <button type="button" className="icon-btn" aria-label="New chat" title="New chat" onClick={startOver}><SquarePen size={17} /></button>}
+      {canSpeak() && mic.supported && (
+        <button type="button" className="icon-btn" aria-pressed={aloud} aria-label="Reply out loud" title={aloud ? 'Replies out loud' : 'Replies in text only'}
+          onClick={() => void setAloud(!aloud)}>{aloud ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
+      )}
+    </>}>
       <div className="chat">
         <div className="chat-thread" aria-live="polite">
           {empty && (
             <div className="chat-empty">
-              <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what you spent, or ask about your money.<InfoTip>What you type or say, the names of your accounts, pots and people, and your totals (balances, spending, loans) go to Groq’s AI so it can answer. Account numbers and emails never do, and voice notes aren’t kept. Nothing is saved until you tap Save.</InfoTip></p>
+              <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what happened, what to change, or ask about your money.<InfoTip>When you clearly ask for something, Tally does it and you can undo it. It checks with you first when something can’t be undone. What you type or say, the names of your accounts, pots and people, and your totals (balances, spending, loans) go to Groq’s AI so it can answer. Account numbers and emails never do, and voice notes aren’t kept.</InfoTip></p>
               <ul className="suggest">
-                {suggestions(accounts, pots).map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
+                {suggestions(accounts, pots, user?.features).map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
               </ul>
             </div>
           )}
@@ -352,16 +447,36 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
             <Fragment key={m.id}>
               {m.text && (
                 <div className={`bubble ${m.role}${m.tone ? ` ${m.tone}` : ''}${m.role === 'tally' && !m.tone ? ' rich-bubble' : ''}`} role={m.tone === 'error' ? 'alert' : undefined}>
-                  {m.tone === 'done' && <Check size={14} />}{m.role === 'tally' && !m.tone ? <RichText text={m.text} /> : m.text}
+                  {m.role === 'tally' && !m.tone ? <RichText text={m.text} /> : m.text}
                   {m.retry && i === msgs.length - 1 && (
                     <button type="button" className="link-btn bubble-retry" disabled={busy}
-                      onClick={() => { const q = m.retry!; setMsgs((ms) => ms.filter((x) => x.id !== m.id)); void send(q, true); }}>
+                      onClick={() => { const q = m.retry!; setMsgs((ms) => ms.filter((x) => x.id !== m.id)); void send(q.text, q.id); }}>
                       <RotateCw size={13} aria-hidden /> Try again
                     </button>
                   )}
                 </div>
               )}
+              {m.done && <DoneRow m={m} busy={busy} onUndo={(ids) => void undo(m, ids)} />}
               {m.cards && <AskCards cards={m.cards} onOpen={onClose} />}
+              {m.choices && i === msgs.length - 1 && (
+                <ul className="ask-choices" aria-label="Which one?">
+                  {m.choices.map((c) => (
+                    <li key={`${c.title}${c.detail}${JSON.stringify(c.change)}`}>
+                      <button type="button" disabled={busy} onClick={() => choose(c)}>
+                        <span className="grow"><b>{c.title}</b>{c.detail && <span className="tiny muted">{c.detail}</span>}</span>
+                        <ChevronRight size={16} className="muted" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {m.offer && (
+                <div className="ask-offer" role="group" aria-label="Spoken replies">
+                  <span className="grow">Want me to reply out loud?</span>
+                  <button type="button" className="btn sm" onClick={() => void setAloud(false)}>No</button>
+                  <button type="button" className="btn primary sm" onClick={() => void setAloud(true, m)}>Yes</button>
+                </div>
+              )}
               {m.id === draftAt && draftBlock}
             </Fragment>
           ))}
@@ -371,13 +486,21 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
           <div ref={end} />
         </div>
 
-        <form className="composer" onSubmit={onSubmit}>
-          {mic.recording ? (
-            <div className="grow listening" role="status"><span className="rec-dot" />Listening… {mic.secs}s</div>
-          ) : (
+        {talking ? (
+          <div className={`talk is-${phase}`}>
+            <button type="button" className="icon-btn" aria-label="Type instead" onClick={type}><Keyboard size={19} /></button>
+            <button type="button" className="talk-main" onClick={tapTalk} disabled={phase === 'thinking'}
+              aria-label={mic.recording ? 'Stop recording' : phase === 'speaking' ? 'Interrupt and talk' : 'Talk'}>
+              {phase === 'rest' ? <Mic size={24} /> : <span className="talk-bars" ref={bars} aria-hidden><i /><i /><i /><i /><i /></span>}
+            </button>
+            <button type="button" className="icon-btn" aria-label="Stop talking" onClick={type}><X size={19} /></button>
+            <div className="talk-text small muted" role="status">{PHASE_TEXT[phase]}</div>
+          </div>
+        ) : (
+          <form className="composer" onSubmit={onSubmit}>
             <div className="grow composer-field">
               <textarea ref={input} rows={1} autoFocus={!voice} maxLength={MAX_CHARS} value={text}
-                placeholder={drafts.length ? 'Change something, or ask…' : 'Message Tally'}
+                placeholder={drafts.length ? 'Yes, no, or change something' : 'Message Tally'}
                 aria-label="Tell Tally what happened" aria-describedby={near ? 'ask-count' : undefined}
                 onChange={(e) => setText(e.target.value.slice(0, MAX_CHARS))}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
@@ -387,17 +510,11 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
                 </span>
               )}
             </div>
-          )}
-          {mic.supported && (
-            <button type="button" className={`composer-btn${mic.recording ? ' rec' : ''}`} disabled={busy && !mic.recording}
-              aria-label={mic.recording ? 'Stop recording' : 'Speak'} onClick={() => (mic.recording ? mic.stop() : void mic.start())}>
-              {mic.recording ? <Square size={14} /> : <Mic size={17} />}
-            </button>
-          )}
-          {!mic.recording && (
-            <button className="composer-btn send" disabled={busy || text.trim().length < 2} aria-label="Ask"><ArrowUp size={17} /></button>
-          )}
-        </form>
+            {mic.supported && !text.trim()
+              ? <button type="button" className="composer-btn send" disabled={busy} aria-label="Talk" onClick={tapTalk}><Mic size={17} /></button>
+              : <button className="composer-btn send" disabled={busy || !text.trim()} aria-label="Ask"><ArrowUp size={17} /></button>}
+          </form>
+        )}
       </div>
     </Sheet>
   );

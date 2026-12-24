@@ -482,10 +482,47 @@ textarea.input { height: auto; padding: 12px 14px; min-height: 120px; resize: ve
 .composer-btn.send { background: var(--cta); color: var(--on-cta); }
 .composer-btn:disabled { opacity: .4; cursor: default; }
 .composer-btn.rec { background: var(--danger); color: #fff; }
+/* Talking: one button in the middle that listens, waits and can be interrupted. The bars follow your voice. */
+.talk { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; justify-items: center; padding: 8px 4px 0; }
+.talk-main { width: 72px; height: 72px; border-radius: 50%; border: 0; background: var(--ink); color: var(--surface); display: grid; place-items: center;
+  cursor: pointer; transition: transform .18s ease, background .18s ease; }
+.talk-main:active { transform: scale(.95); }
+.talk.is-listening .talk-main { background: var(--cta); color: var(--on-cta); }
+.talk-main:disabled { cursor: default; }
+.talk-text { grid-column: 1 / -1; min-height: 20px; margin-top: 8px; }
+.talk-bars { --level: 0; display: flex; align-items: center; gap: 4px; height: 28px; }
+.talk-bars i { width: 4px; height: 28px; border-radius: 2px; background: currentColor; transform: scaleY(.2); transition: transform .09s linear; }
+.talk.is-listening .talk-bars i { transform: scaleY(calc(.2 + var(--level) * .5)); }
+.talk.is-listening .talk-bars i:nth-child(2), .talk.is-listening .talk-bars i:nth-child(4) { transform: scaleY(calc(.2 + var(--level) * .65)); }
+.talk.is-listening .talk-bars i:nth-child(3) { transform: scaleY(calc(.2 + var(--level) * .8)); }
+.talk.is-thinking .talk-bars i { animation: talk-wait 1.1s ease-in-out infinite; }
+.talk.is-speaking .talk-bars i { animation: talk-say .8s ease-in-out infinite; }
+.talk-bars i:nth-child(2) { animation-delay: .1s !important; }
+.talk-bars i:nth-child(3) { animation-delay: .2s !important; }
+.talk-bars i:nth-child(4) { animation-delay: .3s !important; }
+.talk-bars i:nth-child(5) { animation-delay: .4s !important; }
+@keyframes talk-wait { 50% { transform: scaleY(.36); } }
+@keyframes talk-say { 50% { transform: scaleY(.85); } }
+/* What Tally did, with the way back right under it. */
+.ask-done { display: grid; gap: 6px; justify-items: start; margin-top: -2px; }
+.ask-done ul { list-style: none; margin: 0; padding: 0 4px; display: grid; gap: 4px; font-size: 13.5px; }
+.ask-done .gone { color: var(--muted); text-decoration: line-through; }
+.ask-done > .tiny { padding: 2px 6px; }
+.ask-undo { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ask-undo:disabled { opacity: .5; }
+.ask-choices { align-self: stretch; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.ask-choices li + li { border-top: 1px solid var(--line); }
+.ask-choices button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 9px 14px; border: 0; background: none; color: inherit;
+  font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; }
+.ask-choices b { display: block; font-weight: 600; }
+.ask-offer { align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 14px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); font-size: 14.5px; }
+.draft-lines { white-space: pre-line; margin-top: 2px; }
 .listening { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 14.5px; color: var(--ink); }
 .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: dot 1s infinite; }
 .chat-note { margin: 8px 4px 0; line-height: 1.35; }
-@media (prefers-reduced-motion: reduce) { .bubble.typing i, .rec-dot { animation: none; opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .bubble.typing i, .rec-dot, .talk-bars i { animation: none !important; } .bubble.typing i, .rec-dot { opacity: .7; } }
 
 /* Notifications (SRS 4.17) */
 main.content { position: relative; }

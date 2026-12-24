@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     assistant_fallback_model: str = "openai/gpt-oss-20b"  # faster, used when the first is rate-limited, slow or down
     assistant_timeout_s: float = 8.0
     transcribe_model: str = "whisper-large-v3-turbo"  # voice notes (REQ-AI-07)
+    speech_model: str = "canopylabs/orpheus-v1-english"  # replies out loud (REQ-AI-17); empty = the phone's own voice only
+    speech_voice: str = "hannah"
     groq_base_url: str = "https://api.groq.com/openai/v1"  # tests point this at a fake server
     # Web Push (REQ-NOT-03). Generate once with `python -m scripts.vapid`; empty = in-app notifications only.
     vapid_public_key: str = ""

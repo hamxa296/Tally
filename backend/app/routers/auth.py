@@ -115,6 +115,7 @@ def _user_out(u: User) -> UserOut:
     return UserOut(id=u.id, email=u.email, full_name=u.full_name, llm_opt_in=u.llm_opt_in,
                    security_discards=u.security_discards or 0, sort_mode=u.sort_mode or "ask",
                    income_day=u.income_day, next_income_on=u.next_income_on, digests=[d for d in (u.digests or "").split(",") if d],
+                   ask_voice=u.ask_voice, ask_first=bool(u.ask_first),
                    features=[f for f in features.ALL if features.has(u, f)], setup_done=features.answered(u))
 
 
@@ -141,6 +142,10 @@ def update_me(body: UserPatch, user: User = Depends(current_user), db: Session =
             user.next_income_on = d
         if body.digests is not None:
             user.digests = ",".join(p for p in ("day", "week", "month") if p in body.digests)
+        if body.ask_voice is not None:
+            user.ask_voice = body.ask_voice
+        if body.ask_first is not None:
+            user.ask_first = body.ask_first
         if body.features is not None:
             try:
                 features.save(db, user, body.features)

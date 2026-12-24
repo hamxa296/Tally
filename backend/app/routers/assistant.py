@@ -1,27 +1,95 @@
-"""Ask Tally (SRS 4.16, REQ-AI-01..06)."""
+"""Ask Tally (SRS 4.16, REQ-AI-01..19)."""
 import base64
+import binascii
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_db
 from app.deps import current_user
-from app.models import User
-from app.schemas import (ApplyIn, ApplyResult, AssistantIn, AssistantOut, ChatTurn, DescribeIn, DraftIO, PlanApplied,
-                         PlanApplyIn, PlanOut, PlanPartIO)
+from app.models import AssistantAction, User
+from app.schemas import (ApplyIn, ApplyResult, AskIn, AskOut, AssistantIn, AssistantOut, ChatTurn, DescribeIn, DoneIO, DraftIO,
+                         PlanApplied, PlanApplyIn, PlanOut, PlanPartIO, SpeakIn, UndoIn, UndoOut)
 from app.security import RateLimiter
-from app.services import assistant, describe
-from app.services.ledger import InvalidOperation, LedgerError, NotFound
+from app.services import actions, assistant, describe, talk
+from app.services.ledger import InvalidOperation, LedgerError
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 limiter = RateLimiter(limit=20, window=60)  # per user: well under Groq's free 30/min
+speech_limiter = RateLimiter(limit=30, window=60)
 
 
 @router.get("/status")
 def status_(user: User = Depends(current_user), settings: Settings = Depends(get_settings)):
-    return {"available": bool(settings.groq_api_key), "allowed": bool(user.llm_opt_in)}
+    return {"available": bool(settings.groq_api_key), "allowed": bool(user.llm_opt_in),
+            "voice": user.ask_voice, "ask_first": bool(user.ask_first)}
+
+
+def _draft_in(d: DraftIO) -> assistant.Draft:
+    data = d.model_dump()
+    data["change"] = d.change.model_dump(exclude_defaults=True) if d.change is not None else None
+    return assistant.Draft(**data)
+
+
+def _drafts_out(ds: list[assistant.Draft]) -> list[DraftIO]:
+    return [DraftIO(**assistant.draft_dict(d)) for d in ds]
+
+
+@router.post("/ask", response_model=AskOut)
+def ask(body: AskIn, user: User = Depends(current_user), db: Session = Depends(get_db),
+        settings: Settings = Depends(get_settings)):
+    """One turn of the conversation, typed or spoken. Clear requests are carried out here and come back in
+    `done` with an undo; anything that needs the user comes back in `drafts` or `choices` (REQ-AI-14..16)."""
+    _allowed(user)
+    heard = None
+    try:
+        if body.audio:
+            try:
+                audio = base64.b64decode(body.audio, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "That recording didn't arrive in one piece. Try again.") from exc
+            heard = assistant.transcribe(db, settings, user.id, audio, body.audio_type)
+        text = heard if heard is not None else body.text
+        waiting = [_draft_in(d) for d in body.waiting]
+        choices = [_draft_in(d) for d in body.choices]
+        if len(text.strip()) < (2 if heard is not None else 1):
+            line = "I didn't catch that. Try again a little closer to the mic." if heard is not None else "Tell me what to do."
+            return AskOut(reply=line, say=line, heard=heard, drafts=body.waiting, choices=body.choices)
+        t = talk.converse(db, settings, user, text, op=f"ask:{body.request_id}", history=[h.model_dump() for h in body.history],
+                          waiting=waiting, choices=choices, spoken=body.spoken)
+    except InvalidOperation as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    except assistant.AssistantUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    return AskOut(reply=t.reply, say=t.say, lang="ur" if assistant._roman_urdu(t.say or "") else "en", drafts=_drafts_out(t.drafts), choices=_drafts_out(t.choices), done=[DoneIO(**d) for d in t.done],
+                  cards=t.cards, open=t.open, memo=t.memo, heard=heard, voice=t.voice, end=t.end)
+
+
+@router.post("/undo", response_model=UndoOut)
+def undo(body: UndoIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Put back changes Ask Tally made, exactly as they were, or say why that's no longer possible."""
+    rows = list(db.scalars(select(AssistantAction).where(AssistantAction.user_id == user.id, AssistantAction.id.in_(body.ids))))
+    if not rows:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That isn't something I did")
+    out = actions.undo(db, user.id, rows)
+    return UndoOut(undone=[r.id for r in out.rows], text=out.text, problems=out.problems)
+
+
+@router.post("/speak")
+def speak(body: SpeakIn, user: User = Depends(current_user), settings: Settings = Depends(get_settings)):
+    """One short piece of a reply in a natural voice (WAV). 503 is normal: the phone's own voice takes over."""
+    if not user.llm_opt_in or not user.ask_voice:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Spoken replies are off")
+    if not speech_limiter.allow(f"u{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too much talking. Wait a minute.")
+    try:
+        wav = talk.speak(settings, body.text)
+    except assistant.AssistantUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    return Response(wav, media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
 
 
 @router.post("/parse", response_model=AssistantOut)
@@ -35,7 +103,7 @@ def parse(body: AssistantIn, user: User = Depends(current_user), db: Session = D
         p = assistant.parse(db, settings, user.id, body.text, history=[t.model_dump() for t in body.history])
     except assistant.AssistantUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply, cards=p.cards)
+    return AssistantOut(drafts=_drafts_out(p.drafts), reply=p.reply, cards=p.cards)
 
 
 def _voice_history(request: Request) -> list[dict]:
@@ -68,22 +136,26 @@ async def voice(request: Request, user: User = Depends(current_user), db: Sessio
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except assistant.AssistantUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    return AssistantOut(drafts=[DraftIO(**assistant.draft_dict(d)) for d in p.drafts], reply=p.reply, cards=p.cards, heard=heard)
+    return AssistantOut(drafts=_drafts_out(p.drafts), reply=p.reply, cards=p.cards, heard=heard)
 
 
 @router.post("/apply", response_model=ApplyResult)
 def apply(body: ApplyIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Carry out the drafts the user confirmed, one by one, through the normal services and checks.
     Each draft has its own operation id, so tapping Confirm twice never records anything twice."""
-    done, failed = [], []
+    done, failed, acts = [], [], []
     for i, d in enumerate(body.drafts):
-        draft = assistant.Draft(**{k: v for k, v in d.model_dump().items()})
         try:
-            done.append(assistant.apply(db, user.id, draft, f"{body.operation_id}:{i}"))
-        except (InvalidOperation, NotFound, ValueError) as exc:
+            out = actions.do(db, user.id, _draft_in(d), f"{body.operation_id}:{i}")
+        except (LedgerError, ValueError) as exc:
             db.rollback()
-            failed.append(f"{d.kind}: {exc}")
-    return ApplyResult(done=done, failed=failed)
+            failed.append(f"{d.title or d.kind.capitalize()}: {exc}")
+            continue
+        if out.rows:
+            done.append(out.text)
+            acts.append(DoneIO(ids=[r.id for r in out.rows], text=out.text, undoable=out.undoable))
+        failed += out.problems
+    return ApplyResult(done=done, failed=failed, actions=acts)
 
 
 def _allowed(user: User) -> None:

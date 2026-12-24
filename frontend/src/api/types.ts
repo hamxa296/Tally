@@ -4,7 +4,7 @@ export type Direction = 'debit' | 'credit';
 export type Intent = 'purchase' | 'own_transfer' | 'reversal' | 'income' | 'loan_given' | 'loan_repayment' | 'other';
 export type Institution = 'meezan' | 'nayapay' | 'askari' | 'hbl' | 'easypaisa' | 'other';
 
-export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'unsure' | 'auto' | 'off'; income_day: number | null; next_income_on?: string | null; digests: Period[] }
+export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'unsure' | 'auto' | 'off'; income_day: number | null; next_income_on?: string | null; digests: Period[]; ask_voice?: boolean | null; ask_first?: boolean; features?: string[] }
 export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string; unsorted?: string }
 export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string; account_id: number | null; owed: string; free: string; spent_month?: string }
 export interface Summary { combined_balance: string; reserved: string; available: string; pending: string; unsorted_out?: string; review_items: number }
@@ -69,10 +69,26 @@ export interface AskCard {
 }
 
 export interface Draft {
-  kind: 'spend' | 'income' | 'loan' | 'repayment' | 'move' | 'transfer' | 'sort';
+  kind: 'spend' | 'income' | 'loan' | 'repayment' | 'move' | 'transfer' | 'sort' | 'change';
   amount: string | null; account_id: number | null; to_account_id: number | null; pot_id: number | null; to_pot_id: number | null;
   person: string | null; direction: string | null; payee: string | null; note: string | null; date: string | null;
   transaction_id: number | null; label_id?: number | null; missing: string[]; warnings: string[];
+  /** Why Tally checks before doing this ("Savings is protected."). */
+  ask?: string | null;
+  /** kind "change": something already in Tally. The app shows the words and sends `change` back untouched. */
+  title?: string | null; detail?: string | null; change?: Record<string, unknown> | null;
+}
+
+/** Something Ask Tally did. `ids` go to /assistant/undo. */
+export interface AskDone { ids: number[]; text: string; undoable: boolean }
+
+/** One turn of the conversation. */
+export interface AskReply {
+  reply: string | null; say: string | null; lang: 'en' | 'ur'; drafts: Draft[]; choices: Draft[]; done: AskDone[]; cards: AskCard[];
+  open: string | null; memo: string | null; heard: string | null; voice: boolean | null; end: boolean;
+}
+export interface AskMessage {
+  text?: string; audio?: string; audio_type?: string; history: ChatTurn[]; waiting: Draft[]; choices: Draft[]; request_id: string; spoken: boolean;
 }
 
 export interface AppNotification {

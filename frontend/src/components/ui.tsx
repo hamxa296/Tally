@@ -35,7 +35,7 @@ export function Avatar({ name, light, square, size }: { name: string | null | un
   );
 }
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -49,6 +49,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="sheet-head">
           <h2>{title}</h2>
+          {actions}
           <button className="icon-btn" aria-label="Close" onClick={onClose}><X size={18} /></button>
         </div>
         {children}
