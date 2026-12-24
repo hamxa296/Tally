@@ -878,7 +878,7 @@ test('Ask Tally shows for a new account and asks to turn AI help on first', asyn
   expect((await apiAs(page, 'GET', '/assistant/status')).allowed).toBe(true);
 });
 
-test('Ask Tally turns a sentence into a draft to check and save (REQ-AI-01..04)', async ({ page }) => {
+test('Ask Tally asks for what is missing, then saves it (REQ-AI-01..04)', async ({ page }) => {
   await register(page);
   await setUp(page); // Meezan 20,000; Mess 5,000
   await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
@@ -890,50 +890,108 @@ test('Ask Tally turns a sentence into a draft to check and save (REQ-AI-01..04)'
   await page.getByRole('button', { name: 'Ask', exact: true }).click();
   const row = page.getByRole('listitem', { name: /Lent PKR 500 to Hassan/ });
   await expect(row).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Answer the questions above' })).toBeDisabled(); // which pot?
+  await expect(page.getByText(/Which pot should PKR 500 to Hassan come from/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Answer the questions above' })).toBeDisabled();
   await pick(row.getByLabel('Which pot?'), 'Mess');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText(/Saved: Lent PKR 500/)).toBeVisible();
+  await expect(page.getByText('Lent PKR 500 to Hassan.')).toBeVisible();
   await page.goto('/loans');
   await expect(page.getByText('Hassan').first()).toBeVisible();
 });
 
-test('Ask Tally keeps the chat: a correction redoes the draft, a question gets an answer (REQ-AI-08..10)', async ({ page }) => {
+test('Ask Tally does what you clearly ask for, and undoes it (REQ-AI-14, -15)', async ({ page }) => {
   await register(page);
   await setUp(page);
-  await apiAs(page, 'POST', '/accounts', { name: 'NayaPay', kind: 'wallet', opening_balance: '1000' });
   await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
   test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
+  const chai = async () => (await apiAs(page, 'GET', '/transactions')).find((t: { counterparty: string }) => t.counterparty === 'Chai');
   await page.goto('/');
   await page.getByRole('button', { name: 'Ask Tally' }).click();
   const box = page.getByLabel('Tell Tally what happened');
   await box.fill('spent 350 on chai from meezan, mess');
   await box.press('Enter');
-  await expect(page.getByRole('listitem', { name: /Spent PKR 350/ })).toContainText('Meezan');
-  await box.fill('actually it was from nayapay');
+  await expect(page.getByText('Spent PKR 350 on Chai from Mess. Mess has PKR 4,650 left.')).toBeVisible();
+  await box.fill('put my last payment back in review');
   await box.press('Enter');
-  await expect(page.getByRole('listitem', { name: /Spent PKR 350/ })).toContainText('NayaPay');
-  await box.fill('how much is in mess?');
+  await expect(page.getByText('Sent PKR 350 to Chai back to Review.')).toBeVisible();
+  expect((await chai()).status).toBe('pending');
+  await page.getByRole('button', { name: 'Undo' }).last().click();
+  await expect(page.getByText('Undone', { exact: true })).toBeVisible();
+  expect((await chai()).status).toBe('assigned');
+  // Two things in one breath, then "undo that" in words takes back both.
+  await box.fill('make a trip pot and move 1000 from mess into it');
   await box.press('Enter');
-  await expect(page.getByText(/^Mess has PKR/)).toBeVisible();
-  await expect(page.getByRole('listitem', { name: /Spent PKR 350/ })).toBeVisible(); // the draft waits
+  await expect(page.getByText('Made a Trip pot. Moved PKR 1,000 from Mess to Trip.')).toBeVisible();
+  await box.fill('undo that');
+  await box.press('Enter');
+  await expect(page.getByText('Undone: 2 changes.')).toBeVisible();
+  const mess = (await apiAs(page, 'GET', '/pots')).find((p: { name: string }) => p.name === 'Mess');
+  expect(mess.balance).toBe('4650.00');
+  // Closing the chat to look at something keeps it.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Ask Tally' }).click();
+  await expect(page.getByText('Undone: 2 changes.')).toBeVisible();
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await expect(page.getByText('Undone: 2 changes.')).toHaveCount(0);
+  await box.fill('open my pots');
+  await box.press('Enter');
+  await expect(page).toHaveURL(/\/pots$/);
+});
+
+test('Ask Tally asks which one, and checks before something it cannot undo (REQ-AI-16)', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
+  test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
+  const acct = (await apiAs(page, 'GET', '/accounts'))[0].id;
+  const mess = (await apiAs(page, 'GET', '/pots')).find((p: { name: string }) => p.name === 'Mess').id;
+  for (const amount of ['200', '300']) {
+    const t = await apiAs(page, 'POST', '/transactions', { account_id: acct, amount, direction: 'debit', occurred_at: new Date().toISOString(), counterparty: 'Careem' });
+    await apiAs(page, 'POST', `/transactions/${t.id ?? t.transaction.id}/assign`, { intent: 'purchase', pot_id: mess });
+  }
+  await apiAs(page, 'POST', '/loans', { direction: 'lent', person: 'Hassan', amount: '500', started_at: new Date().toISOString() });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ask Tally' }).click();
+  const box = page.getByLabel('Tell Tally what happened');
+  await box.fill('put the careem one back');
+  await box.press('Enter');
+  await expect(page.getByText('Which one do you mean?')).toBeVisible();
+  await page.getByRole('list', { name: 'Which one?' }).getByRole('button', { name: /PKR 200 to Careem/ }).click();
+  await expect(page.getByText('Sent PKR 200 to Careem back to Review.')).toBeVisible();
+  await box.fill('delete the loan with hassan');
+  await box.press('Enter');
+  await expect(page.getByText(/I can't put a deleted loan back/)).toBeVisible();
+  await page.getByRole('button', { name: 'Leave it' }).click();
+  await box.fill('delete the loan with hassan');
+  await box.press('Enter');
+  await page.getByRole('button', { name: 'Yes, do it' }).click();
+  await expect(page.getByText('Deleted the loan with Hassan.')).toBeVisible();
 });
 
 test.describe('voice', () => {
   test.use({ permissions: ['microphone'] });
-  test('a voice note becomes a draft to check (REQ-AI-07)', async ({ page, browserName }) => {
+  test('talking to Tally: it hears, answers, and talks back once allowed (REQ-AI-07, -17, -18)', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'fake microphone is a Chromium flag');
     await register(page);
     await setUp(page);
     await apiAs(page, 'PATCH', '/auth/me', { llm_opt_in: true });
     test.skip(!(await apiAs(page, 'GET', '/assistant/status')).available, 'Ask Tally is not configured on this API');
     await page.goto('/');
-    await page.getByRole('button', { name: 'Speak to Tally' }).click();   // opens and starts listening
-    await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+    await page.getByRole('button', { name: 'Ask Tally' }).click();
+    await page.getByRole('button', { name: 'Talk' }).click();
+    await expect(page.getByText('Listening', { exact: true })).toBeVisible();
     await page.waitForTimeout(1200);
     await page.getByRole('button', { name: 'Stop recording' }).click();
     await expect(page.getByText('lent hassan 500 from meezan')).toBeVisible();   // what Tally heard
     await expect(page.getByRole('listitem', { name: /Lent PKR 500 to Hassan/ })).toBeVisible();
+    // Nothing is said out loud until they agree to it.
+    const spoken = page.waitForRequest((r) => r.url().endsWith('/assistant/speak'));
+    await page.getByRole('group', { name: 'Spoken replies' }).getByRole('button', { name: 'Yes' }).click();
+    await spoken;
+    expect((await apiAs(page, 'GET', '/auth/me')).ask_voice).toBe(true);
+    await expect(page.getByText('Listening', { exact: true })).toBeVisible({ timeout: 15_000 });   // and it listens again by itself
+    await page.getByRole('button', { name: 'Type instead' }).click();
+    await expect(page.getByLabel('Tell Tally what happened')).toBeVisible();
   });
 });
 
