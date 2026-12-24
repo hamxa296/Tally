@@ -21,6 +21,15 @@ async function register(page: Page, tour = false, everything = true) {
   return email;
 }
 
+/** Leave the questions with what is picked. The last one only comes when this API has Ask Tally. */
+async function openMyTally(page: Page) {
+  if ((await apiAs(page, 'GET', '/assistant/status')).available) {
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('radio', { name: /No thanks/ }).click();
+  }
+  await page.getByRole('button', { name: 'Open my Tally' }).click();
+}
+
 /** The menu this screen size shows: the tab bar on a phone, the sidebar on a desktop. */
 const menu = (page: Page) => page.getByRole('navigation').filter({ visible: true }).first();
 
@@ -1175,10 +1184,9 @@ test('in Review, saying what a payment was sorts it, split and loan included, in
 
 test('someone who only wants loans gets only loans, and can add the rest later', async ({ page }) => {
   await register(page, false, false);
-  const next = page.getByRole('button', { name: /^(Continue|Open my Tally)$/ });
-  await expect(next).toBeDisabled();   // at least one thing
+  await expect(page.getByRole('button', { name: /^(Continue|Open my Tally)$/ })).toBeDisabled();   // at least one thing
   await page.getByRole('checkbox', { name: /Loans with friends/ }).click();
-  await next.click();
+  await openMyTally(page);
 
   // Loans is the front page, and nothing about accounts, pots or the bank is on the menu
   await expect(page).toHaveURL(/\/loans$/);
@@ -1261,7 +1269,7 @@ test('a friend who joins from a loan link starts with loans picked and lands on 
   await expect(sara).toHaveURL(/\/(login|register)/);
   await register(sara, false, false);
   await expect(sara.getByRole('checkbox', { name: /Loans with friends/ })).toBeChecked();
-  await sara.getByRole('button', { name: /^(Continue|Open my Tally)$/ }).click();
+  await openMyTally(sara);
   await expect(sara.getByTestId('pair-title')).toContainText('wants to keep your loans in step');
   await sara.getByRole('button', { name: 'Link', exact: true }).click();
   await expect(sara.getByLabel('To review').getByText(/you owe them PKR 900/)).toBeVisible();
