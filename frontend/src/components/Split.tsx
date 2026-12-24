@@ -4,8 +4,9 @@ import { Plus, Scissors, Users, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { Intent, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
+import { useFeatures } from '../lib/features';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
-import { potColor, potLabel } from '../lib/pots';
+import { onlyPot, potColor, potLabel } from '../lib/pots';
 import { ErrorNote, Sheet, useToast } from './ui';
 
 /** REQ-REV-06: one payment sorted into several parts, each with its own pot (and loan, for a repayment). */
@@ -17,10 +18,12 @@ const MAX_PARTS = 12;
 
 export function SplitSheet({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose: () => void }) {
   const out = t.direction === 'debit';
-  const [mode, setMode] = useState<'friends' | 'parts'>(out && !t.parts?.length ? 'friends' : 'parts');
+  const { has } = useFeatures();
+  const friendly = out && has('loans');
+  const [mode, setMode] = useState<'friends' | 'parts'>(friendly && !t.parts?.length ? 'friends' : 'parts');
   return (
     <Sheet title="Split this payment" onClose={onClose}>
-      {out && (
+      {friendly && (
         <div className="seg" role="tablist" aria-label="How to split" style={{ marginBottom: 12 }}>
           <button role="tab" aria-selected={mode === 'friends'} className={mode === 'friends' ? 'on' : ''} onClick={() => setMode('friends')}><Users size={15} /> With friends</button>
           <button role="tab" aria-selected={mode === 'parts'} className={mode === 'parts' ? 'on' : ''} onClick={() => setMode('parts')}><Scissors size={15} /> Into parts</button>
@@ -40,7 +43,8 @@ function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; o
   const [friends, setFriends] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [me, setMe] = useState(true);
-  const [pot, setPot] = useState<number | null>(null);
+  const withPots = useFeatures().has('pots');
+  const [pot, setPot] = useState<number | null>(withPots ? null : onlyPot(pots));
   const [account, setAccount] = useState<number | null>(null);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -49,7 +53,7 @@ function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; o
   const share = heads ? Math.floor(total / heads) : 0;
   const mine = me ? total - share * friends.length : 0;      // any odd paisa stay with you
   const home = pots.find((p) => p.id === pot)?.account_id ?? null;
-  const acct = home ?? account ?? (accounts.length === 1 ? accounts[0].id : null);
+  const acct = !withPots ? t.account_id : home ?? account ?? (accounts.length === 1 ? accounts[0].id : null);
   const add = (n: string) => {
     const v = n.trim();
     if (v && !friends.some((f) => f.toLowerCase() === v.toLowerCase()) && friends.length < MAX_PARTS - 1) setFriends([...friends, v]);
@@ -92,7 +96,7 @@ function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; o
           </div>
         ))}
       </div>
-      <div>
+      {withPots && <div>
         <div className="small muted" style={{ marginBottom: 6 }}>Paid from</div>
         <div className="chips">
           {choices.map((p) => (
@@ -101,8 +105,8 @@ function SplitWithFriends({ t, pots, onClose }: { t: Transaction; pots: Pot[]; o
             </button>
           ))}
         </div>
-      </div>
-      {pot != null && home == null && accounts.length > 1 && (
+      </div>}
+      {withPots && pot != null && home == null && accounts.length > 1 && (
         <label className="field">Which account?
           <Select className="input" value={account ?? ''} onChange={(e) => setAccount(e.target.value ? Number(e.target.value) : null)}>
             <option value="">Choose an account</option>
@@ -121,12 +125,14 @@ const amt2 = (p: number) => (p / 100).toFixed(2);
 function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose: () => void }) {
   const toast = useToast();
   const out = t.direction === 'debit';
-  const kinds = out ? OUT : IN;
+  const { has } = useFeatures();
+  const withPots = has('pots');
+  const kinds = (out ? OUT : IN).filter(([k]) => has('loans') || !k.startsWith('loan'));
   const loans = useLoad(api.loans, [], 'loans');
   const accounts = (useLoad(api.accounts, [], 'accounts').data ?? []).filter((a) => !a.archived);
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const total = toPaisa(t.amount);
-  const blank = (): Row => ({ amount: '', intent: out ? 'purchase' : 'income', pot: null, loan: null, account: null });
+  const blank = (): Row => ({ amount: '', intent: out ? 'purchase' : 'income', pot: withPots ? null : onlyPot(pots), loan: null, account: null });
   const [rows, setRows] = useState<Row[]>(() => t.parts?.length
     ? t.parts.map((p) => ({ amount: p.amount.replace(/\.00$/, ''), intent: p.intent ?? blank().intent, pot: p.pot_id, loan: p.loan_id, account: p.account_id ?? null }))
     : [blank(), blank()]);
@@ -147,7 +153,7 @@ function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose
   // REQ-REV-09: every part belongs to an account. Its pot's home account decides it; otherwise the only
   // account, or the one the user picks.
   const homeOf = (r: Row) => pots.find((p) => p.id === r.pot)?.account_id ?? null;
-  const accountOf = (r: Row) => homeOf(r) ?? r.account ?? (accounts.length === 1 ? accounts[0].id : null);
+  const accountOf = (r: Row) => (withPots ? homeOf(r) : t.account_id) ?? r.account ?? (accounts.length === 1 ? accounts[0].id : null);
   const rowOk = (r: Row, i: number) => paisa(r) > 0 && r.pot != null && accountOf(r) != null && (!isLoan(r) || (r.loan != null && paisa(r) <= owedLeft(r.loan, i)));
   const ready = rows.length >= 2 && left === 0 && rows.every(rowOk);
 
@@ -184,7 +190,7 @@ function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose
                   </Select>
                 </label>
               ))}
-            {r.pot != null && homeOf(r) == null && accounts.length > 1 && (
+            {withPots && r.pot != null && homeOf(r) == null && accounts.length > 1 && (
               <label className="field">Which account is this part in?
                 <Select className="input" value={r.account ?? ''} onChange={(e) => set(i, { account: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">Choose an account</option>
@@ -192,11 +198,11 @@ function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose
                 </Select>
               </label>
             )}
-            {r.pot != null && homeOf(r) != null && accounts.length > 1 && (
+            {withPots && r.pot != null && homeOf(r) != null && accounts.length > 1 && (
               <div className="small muted">Kept in {accounts.find((a) => a.id === homeOf(r))?.name ?? 'its account'}{homeOf(r) !== t.account_id ? '. You will be reminded to move it there.' : '.'}</div>
             )}
             {r.loan != null && isLoan(r) && paisa(r) > owedLeft(r.loan, i) && <div className="small" style={{ color: 'var(--danger, #b3261e)' }}>That is more than is still owed on this loan.</div>}
-            <div>
+            {withPots && <div>
               <div className="small muted" style={{ marginBottom: 6 }}>{out ? 'Which pot?' : 'Into which pot?'}</div>
               <div className="chips">
                 {choices.map((p) => (
@@ -205,7 +211,7 @@ function SplitParts({ t, pots, onClose }: { t: Transaction; pots: Pot[]; onClose
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
         ))}
         {rows.length < MAX_PARTS && <button type="button" className="btn soft block" onClick={() => setRows([...rows, blank()])}><Plus size={16} /> Add a part</button>}

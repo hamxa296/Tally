@@ -12,7 +12,7 @@ from app.models import Notification, PushSubscription, User
 from app.schemas import (NotificationOut, NotificationsOut, NotifySettingsIn, NotifySettingsOut, PushSubIn,
                          PushUnsubIn, ReadIn)
 from app.security import RateLimiter
-from app.services import notify
+from app.services import features, notify
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 _test_limit = RateLimiter(limit=3, window=60)
@@ -22,7 +22,7 @@ def _settings_out(user: User, settings: Settings, db: Session) -> NotifySettings
     off = [k for k in (user.push_off or "").split(",") if k]
     devices = db.scalar(select(func.count()).select_from(PushSubscription).where(PushSubscription.user_id == user.id))
     return NotifySettingsOut(push_key=settings.vapid_public_key or None, devices=devices or 0,
-                             kinds=[{"kind": k, "label": v, "push": k not in off} for k, v in notify.KINDS.items()])
+                             kinds=[{"kind": k, "label": v, "push": k not in off} for k, v in notify.kinds_for(user).items()])
 
 
 @router.get("", response_model=NotificationsOut)
@@ -30,7 +30,8 @@ def list_(limit: int = 50, user: User = Depends(current_user), db: Session = Dep
     unread = notify.unread_count(db, user.id)
     rows = db.scalars(select(Notification).where(Notification.user_id == user.id)
                       .order_by(Notification.created_at.desc(), Notification.id.desc()).limit(max(1, min(limit, 100))))
-    return NotificationsOut(unread=unread, items=[NotificationOut.model_validate(n, from_attributes=True) for n in rows])
+    return NotificationsOut(unread=unread, items=[NotificationOut.model_validate(n, from_attributes=True) for n in rows
+                                                  if features.shows(user, n.link)])
 
 
 @router.get("/unread")
@@ -70,7 +71,9 @@ def set_settings(body: NotifySettingsIn, user: User = Depends(current_user), db:
     unknown = set(body.push_off) - set(notify.KINDS)
     if unknown:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown kind: {', '.join(sorted(unknown))}")
-    user.push_off = ",".join(sorted(set(body.push_off)))
+    # Settings lists only the kinds in this person's Tally, so an earlier choice about a hidden one is kept.
+    hidden = {k for k in (user.push_off or "").split(",") if k} - set(notify.kinds_for(user))
+    user.push_off = ",".join(sorted(set(body.push_off) | hidden))
     db.commit()
     return _settings_out(user, settings, db)
 

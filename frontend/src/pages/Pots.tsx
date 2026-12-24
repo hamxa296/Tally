@@ -6,6 +6,7 @@ import { refresh, useLoad } from '../lib/data';
 import { ApiError } from '../api/client';
 import { pkr, toPaisa } from '../lib/money';
 import { MovesBanner } from '../components/Moves';
+import { useFeatures } from '../lib/features';
 import { potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 import { HomeAccountField, MoveMoneySheet, NewPotSheet } from '../components/forms';
@@ -23,7 +24,8 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const sys = pot.kind !== 'user';
   const [limits, setLimits] = useState(false);
-  const { data: limitData } = useLoad(api.limits, [], 'limits');
+  const { has } = useFeatures();
+  const { data: limitData } = useLoad(api.limits, [], 'limits', { skip: !has('plan') });
   const save = async (patch: Parameters<typeof api.updatePot>[1], msg: string) => {
     setBusy(true);
     try { await api.updatePot(pot.id, patch); refresh('data'); toast(msg); onClose(); } catch (e) { setError(e); setBusy(false); }
@@ -39,7 +41,7 @@ function EditPot({ pot, onClose }: { pot: Pot; onClose: () => void }) {
           <div className="row"><span className="grow">Protected<div className="small muted">Ask before money leaves this pot</div></span><Switch checked={prot} onChange={setProt} label="Protected" /></div>
           <ErrorNote error={error} />
           <button className="btn primary block" disabled={busy || !name.trim()} onClick={() => save({ name: name.trim(), protected: prot, account_id: home }, 'Pot updated')}>Save</button>
-          <button className="btn block" onClick={() => setLimits(true)}>Spending limits</button>
+          {has('plan') && <button className="btn block" onClick={() => setLimits(true)}>Spending limits</button>}
           {limits && limitData && <LimitSheet pot={pot} limits={limitData} onClose={() => { setLimits(false); onClose(); }} />}
           <button className="btn block" disabled={busy || toPaisa(pot.balance) !== 0} onClick={() => save({ archived: true }, `${pot.name} archived`)}>
             Archive pot
@@ -137,9 +139,10 @@ export function groupPots(pots: Pot[], accounts: Account[]): PotGroup[] {
 }
 
 export default function Pots() {
+  const { has } = useFeatures();
   const pots = useLoad(api.pots, [], 'pots');
   const s = useLoad(api.summary, [], 'summary');
-  const limits = useLoad(api.limits, [], 'limits');
+  const limits = useLoad(api.limits, [], 'limits', { skip: !has('plan') });
   const [sheet, setSheet] = useState<null | 'new' | { new: number | null } | { move: number } | { edit: Pot }
     | { set: PotGroup }>(null);
   const toast = useToast();
@@ -169,7 +172,7 @@ export default function Pots() {
   const card = (p: Pot) => {
     const out = toPaisa(p.spent_month ?? '0');   // totalled by the server
     const bal = toPaisa(p.balance);
-    const owed = toPaisa(p.owed ?? '0');
+    const owed = has('loans') ? toPaisa(p.owed ?? '0') : 0;
     const used = out + Math.max(bal, 0) > 0 ? Math.min(100, Math.round((out / (out + Math.max(bal, 0))) * 100)) : 0;
     return (
       <button key={p.id} type="button" className="item pot-row" aria-label={`${p.name} options`} onClick={() => setSheet({ edit: p })}>

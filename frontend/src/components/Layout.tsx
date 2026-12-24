@@ -1,14 +1,15 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2, CircleUser } from 'lucide-react';
+import { ArrowLeftRight, Bell, CalendarClock, HandCoins, Home, Inbox, Landmark, Layers, MoreHorizontal, Settings, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
+import { shows, tabsFor, useFeatures } from '../lib/features';
 import { useHome } from '../lib/home';
 import { refresh } from '../lib/data';
 import { ConnectionStatus } from './Loading';
 import { useSession } from '../lib/session';
 import { Avatar, Skeleton } from './ui';
 import Tour from './Tour';
-import TabBar, { type Tab } from './TabBar';
+import TabBar from './TabBar';
 import { GlassFilter } from './LiquidGlass';
 
 const SIDE = [
@@ -22,14 +23,6 @@ const SIDE = [
   { to: '/rules', label: 'Rules', icon: Wand2 },
   { to: '/settings', label: 'Settings', icon: Settings },
   { to: '/more', label: 'More', icon: MoreHorizontal },
-];
-
-const TABS: Tab[] = [
-  { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/review', label: 'Review', icon: Inbox, badge: true },
-  { to: '/pots', label: 'Pots', icon: Layers },
-  { to: '/loans', label: 'Loans', icon: HandCoins },
-  { to: '/more', label: 'You', icon: CircleUser, also: ['/accounts', '/transactions', '/rules', '/summaries', '/plan', '/afford', '/settings'] },
 ];
 
 /** The bell's number and the app icon's: unread notifications (REQ-NOT-02). Shown at once from the last
@@ -123,6 +116,7 @@ function useScrolled() {
 
 export default function Layout() {
   const { user } = useSession();
+  const { parts } = useFeatures();
   const { data: home } = useHome();
   const count = home?.to_review ?? 0;
   const unread = useUnread(home?.unread);
@@ -130,7 +124,7 @@ export default function Layout() {
   const compact = useCompactBar(here.pathname);
   const scrolled = useScrolled();
   // Entrance motion plays on the first screen only; from the first page change on, pages just fade in (styles.css, .settled).
-  const first = useRef(here.pathname);
+  const first = useRef(here.pathname === '/' && !shows(parts, '/') ? '/loans' : here.pathname);
   useEffect(() => { if (here.pathname !== first.current) document.documentElement.classList.add('settled'); }, [here.pathname]);
   // A new page opens at the top, before it paints. Without this it inherited the last page's
   // scroll, so content jumped and the tab bar sprang back from compact mid-switch.
@@ -141,9 +135,9 @@ export default function Layout() {
       <aside className="sidebar" aria-label="Main">
         <div className="brand"><img className="logo" src="/favicon.svg" alt="" />Tally</div>
         <nav className="nav">
-          {SIDE.map(({ to, label, icon: I, end, badge }) => (
+          {SIDE.filter((x) => shows(parts, x.to)).map(({ to, label, icon: I, end, badge }) => (
             <NavLink key={to} to={to} end={end}>
-              <I size={18} /> {label}
+              <I size={18} /> {to === '/transactions' && !parts.has('pots') ? 'Payments' : label}
               {badge && count > 0 && <span className="count" aria-label={`${count} to review`}>{count}</span>}
             </NavLink>
           ))}
@@ -168,7 +162,7 @@ export default function Layout() {
       </main>
       <div className={`top-glass${scrolled ? ' on' : ''}`} aria-hidden />
       <ConnectionStatus />
-      <TabBar tabs={TABS} compact={compact} count={count} />
+      <TabBar tabs={tabsFor(parts)} compact={compact} count={count} />
       <Tour />
       <GlassFilter />
     </div>

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /** Synthetic data only. Each test registers a fresh user. */
-async function register(page: Page, tour = false) {
+async function register(page: Page, tour = false, everything = true) {
   // The guided tour opens for every new user; the other flows switch it off.
   if (!tour) await page.addInitScript(() => localStorage.setItem('tally.tour.off', '1'));
   const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
@@ -12,9 +12,26 @@ async function register(page: Page, tour = false) {
   await expect(page.getByText('Please accept the privacy notice')).toBeVisible();
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+  // A few questions first. Most flows want the whole app.
+  await expect(page.getByRole('heading', { name: 'What do you want Tally for?' })).toBeVisible();
+  if (everything) {
+    await page.getByRole('button', { name: 'Start with everything' }).click();
+    await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
+  }
   return email;
 }
+
+/** Leave the questions with what is picked. The last one only comes when this API has Ask Tally. */
+async function openMyTally(page: Page) {
+  if ((await apiAs(page, 'GET', '/assistant/status')).available) {
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('radio', { name: /No thanks/ }).click();
+  }
+  await page.getByRole('button', { name: 'Open my Tally' }).click();
+}
+
+/** The menu this screen size shows: the tab bar on a phone, the sidebar on a desktop. */
+const menu = (page: Page) => page.getByRole('navigation').filter({ visible: true }).first();
 
 /** Choose an option in a dropdown, or a tile in a group of tiles (Move money uses tiles). */
 async function pick(target: Locator, pattern: string | { label: string }) {
@@ -1163,4 +1180,98 @@ test('in Review, saying what a payment was sorts it, split and loan included, in
   await expect(page.getByText(/Split into/)).toBeVisible();
   await page.goto('/loans');
   await expect(page.getByText('Ali').first()).toBeVisible();
+});
+
+test('someone who only wants loans gets only loans, and can add the rest later', async ({ page }) => {
+  await register(page, false, false);
+  await expect(page.getByRole('button', { name: /^(Continue|Open my Tally)$/ })).toBeDisabled();   // at least one thing
+  await page.getByRole('checkbox', { name: /Loans with friends/ }).click();
+  await openMyTally(page);
+
+  // Loans is the front page, and nothing about accounts, pots or the bank is on the menu
+  await expect(page).toHaveURL(/\/loans$/);
+  await expect(menu(page).getByRole('link', { name: 'Loans' })).toBeVisible();
+  for (const gone of ['Home', 'Review', 'Pots', 'Payments', 'Accounts']) await expect(menu(page).getByRole('link', { name: gone })).toHaveCount(0);
+
+  // a loan needs no account and no pot
+  await page.getByRole('button', { name: 'New loan' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByRole('radio', { name: 'I lent' }).click();
+  await expect(d.getByText(/pot/i)).toHaveCount(0);
+  await d.getByLabel('Lent to').fill('Ali');
+  await d.getByRole('button', { name: 'Add “Ali” as a new person' }).click();
+  await d.getByLabel('Amount (PKR)').fill('1500');
+  await d.getByRole('button', { name: 'Add loan' }).click();
+  await expect(page.getByText('Recorded: Ali owes you PKR 1,500')).toBeVisible();
+  await page.getByRole('button', { name: /^Ali/ }).click();
+  await page.getByRole('button', { name: /You lent PKR 1,500/ }).click();
+  await d.getByLabel('Amount', { exact: true }).fill('500');
+  await d.getByRole('button', { name: 'Record repayment' }).click();
+  await expect(page.getByText('Repayment recorded')).toBeVisible();
+
+  // the questions don't come back, and an old link to a hidden screen says so
+  await page.goto('/welcome');
+  await expect(page).toHaveURL(/\/loans$/);
+  await page.goto('/pots');
+  await expect(page.getByRole('heading', { name: 'Pots are off' })).toBeVisible();
+
+  // turning things on in Your Tally brings them back
+  await page.goto('/settings/yours');
+  await page.getByRole('switch', { name: 'My own money' }).click();
+  await expect(menu(page).getByRole('link', { name: 'Home' })).toBeVisible();
+  await expect(menu(page).getByRole('link', { name: 'Pots' })).toHaveCount(0);
+  await page.getByRole('switch', { name: 'Pots' }).click();
+  await expect(menu(page).getByRole('link', { name: 'Pots' })).toBeVisible();
+});
+
+test('hiding a part keeps what was in it, and Undo brings it straight back', async ({ page }) => {
+  await register(page);
+  await setUp(page);
+  await page.goto('/settings/yours');
+  await page.getByRole('switch', { name: 'Pots' }).click();
+  await expect(menu(page).getByRole('link', { name: 'Pots' })).toHaveCount(0);
+  await expect(menu(page).getByRole('link', { name: 'Payments' })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(menu(page).getByRole('link', { name: 'Pots' })).toBeVisible();
+
+  // without pots, a payment is recorded in one go and needs no pot
+  await page.getByRole('switch', { name: 'Pots' }).click();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add a payment' }).click();
+  const d = page.getByRole('dialog');
+  await expect(d.getByText(/pot/i)).toHaveCount(0);
+  await d.getByLabel(/^Amount/).fill('300');
+  await d.getByLabel('Paid to').fill('Tuck Shop');
+  await d.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect(page.getByText('19,700').first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /Tuck Shop/ })).toBeVisible();
+
+  // the pot and its money are still there
+  await page.goto('/settings/yours');
+  await page.getByRole('switch', { name: 'Pots' }).click();
+  await menu(page).getByRole('link', { name: 'Pots' }).click();
+  await expect(page.getByRole('button', { name: 'Mess options' })).toContainText('5,000');
+});
+
+test('a friend who joins from a loan link starts with loans picked and lands on the link', async ({ page, browser }) => {
+  await register(page);
+  await apiAs(page, 'POST', '/loans', { direction: 'lent', person: 'Sara', amount: '900' });
+  await page.goto('/loans');
+  await page.getByRole('button', { name: /^Sara/ }).click();
+  await page.getByRole('button', { name: 'Manage Sara' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Get link and QR code' }).click();
+  const link = new URL(await page.getByRole('dialog').getByLabel('Link for them').inputValue()).pathname;
+
+  const ctx = await browser.newContext();
+  const sara = await ctx.newPage();
+  await sara.goto(link);
+  await expect(sara).toHaveURL(/\/(login|register)/);
+  await register(sara, false, false);
+  await expect(sara.getByRole('checkbox', { name: /Loans with friends/ })).toBeChecked();
+  await openMyTally(sara);
+  await expect(sara.getByTestId('pair-title')).toContainText('wants to keep your loans in step');
+  await sara.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(sara.getByLabel('To review').getByText(/you owe them PKR 900/)).toBeVisible();
+  await ctx.close();
 });

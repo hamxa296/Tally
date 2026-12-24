@@ -4,8 +4,9 @@ import { ArrowDown, ArrowUp, Plus, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import type { Account, Intent, Pot, Rule, RuleInput } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
+import { useFeatures } from '../lib/features';
 import { parseAmount, pkr } from '../lib/money';
-import { INTENT_LABEL, potColor, potLabel } from '../lib/pots';
+import { INTENT_LABEL, onlyPot, potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Sheet, Skeleton, Switch, useToast } from '../components/ui';
 
 const SOURCES: Record<string, string> = { email: 'Bank alert emails', 'email:meezan': 'Meezan alerts', 'email:nayapay': 'NayaPay alerts', 'email:askari': 'Askari alerts', 'email:hbl': 'HBL alerts', 'email:easypaisa': 'Easypaisa alerts', csv: 'CSV imports', manual: 'Added by hand' };
@@ -30,6 +31,8 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
   pots: Pot[]; accounts: Account[]; initial?: Partial<RuleInput>; rule?: Rule; onClose: () => void;
 }) {
   const toast = useToast();
+  const { has } = useFeatures();
+  const withPots = has('pots');
   const base = rule ?? initial ?? {};
   const [who, setWho] = useState(base.counterparty_text ?? '');
   const [dir, setDir] = useState<string>(rule ? rule.direction ?? '' : initial?.direction ?? 'debit');
@@ -38,7 +41,7 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
   const [min, setMin] = useState(base.min_amount ?? '');
   const [max, setMax] = useState(base.max_amount ?? '');
   const [intent, setIntent] = useState<Intent>(base.intent ?? 'purchase');
-  const [pot, setPot] = useState<number | null>(base.pot_id ?? null);
+  const [pot, setPot] = useState<number | null>(base.pot_id ?? (withPots ? null : onlyPot(pots)));
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const noPot = intent === 'own_transfer' || intent === 'reversal';
@@ -82,7 +85,7 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
           <label className="field">Came from
             <Select className="input" value={source} onChange={(e) => setSource(e.target.value)}>
               <option value="">Anywhere</option>
-              {Object.entries(SOURCES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {Object.entries(SOURCES).filter(([v]) => has('bank') || !v.startsWith('email')).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </Select>
           </label>
           <label className="field">Amount from (PKR)<input className="input" inputMode="decimal" value={min ?? ''} onChange={(e) => setMin(e.target.value)} placeholder="Any" /></label>
@@ -90,7 +93,7 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
         </div>
         <b className="small" style={{ marginTop: 6 }}>…sort it as</b>
         <div className="chips">{RULE_INTENTS.map((i) => <button key={i} className={`chip${intent === i ? ' on' : ''}`} onClick={() => setIntent(i)}>{INTENT_LABEL[i]}</button>)}</div>
-        {!noPot && (
+        {!noPot && withPots && (
           <div className="chips">{choices.map((p) => (
             <button key={p.id} className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
               <span className="swatch" style={{ background: pot === p.id ? 'var(--bg)' : potColor(p, pots) }} />{potLabel(p)}
@@ -110,6 +113,7 @@ export function RuleSheet({ pots, accounts, initial, rule, onClose }: {
 }
 
 export default function Rules() {
+  const withPots = useFeatures().has('pots');
   const toast = useToast();
   const rules = useLoad(api.rules, [], 'rules');
   const pots = useLoad(api.pots, [], 'pots');
@@ -144,8 +148,9 @@ export default function Rules() {
       ) : (
         <div className="card list">
           {list.map((r, i) => {
-            const d = describeRule(r, pots.data!, accounts.data!);
-            const pot = pots.data!.find((p) => p.id === r.pot_id);
+            const shown = withPots ? pots.data! : [];
+            const d = describeRule(r, shown, accounts.data!);
+            const pot = shown.find((p) => p.id === r.pot_id);
             return (
               <div key={r.id} className="item" style={{ opacity: r.enabled ? 1 : 0.55 }}>
                 <span className="stack" style={{ gap: 2 }}>

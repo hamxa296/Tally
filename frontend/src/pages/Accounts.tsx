@@ -6,6 +6,7 @@ import { api } from '../api/client';
 import type { Account } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { relative } from '../lib/dates';
+import { useFeatures } from '../lib/features';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { Avatar, ErrorNote, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 import { AddAccountSheet, ImportCsvSheet } from '../components/forms';
@@ -122,8 +123,9 @@ function EditAccountSheet({ account, onClose }: { account: Account; onClose: () 
 const SUB: Record<string, string> = { meezan: 'Meezan Bank', nayapay: 'NayaPay', askari: 'Askari Bank', hbl: 'HBL', easypaisa: 'Easypaisa', other: 'Bank' };
 
 export default function Accounts() {
+  const bank = useFeatures().has('bank');
   const accounts = useLoad(api.accounts, [], 'accounts');
-  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'], skip: !bank });
   const [sheet, setSheet] = useState<null | 'add' | 'csv'>(null);
   const [editing, setEditing] = useState<Account | null>(null);
   const list = (accounts.data ?? []).filter((a) => !a.archived);
@@ -148,7 +150,7 @@ export default function Accounts() {
                   <Avatar name={a.name} light />
                   <span className="grow"><b>{a.name}</b>
                     <div className="sub">{a.identifier ? `..${a.identifier} · ` : ''}{a.kind === 'cash' ? 'Added by hand' : a.institution ? SUB[a.institution] ?? 'Bank' : a.kind === 'wallet' ? 'Wallet' : 'Bank'}</div></span>
-                  {a.institution && a.institution !== 'other' && <span className={`pill ${fwdOn ? 'ok' : ''} desktop-only`}>{fwdOn ? 'Email alerts' : 'Alerts not set up'}</span>}
+                  {bank && a.institution && a.institution !== 'other' && <span className={`pill ${fwdOn ? 'ok' : ''} desktop-only`}>{fwdOn ? 'Email alerts' : 'Alerts not set up'}</span>}
                   <span className="amt" style={toPaisa(a.balance) < 0 ? { color: 'var(--danger)' } : undefined}>{pkr(a.balance)}</span>
                 </button>
               ))}
@@ -160,13 +162,13 @@ export default function Accounts() {
               )}
             </div>
 
-            <h2>How money gets in</h2>
+            <h2>{bank ? 'How money gets in' : 'Add many at once'}</h2>
             <div className="grid cols-2">
-              <Link to="/settings/forwarding" className="card item">
+              {bank && <Link to="/settings/forwarding" className="card item">
                 <span className="tile-icon"><Mail size={18} /></span>
                 <span className="grow"><b>Bank alert emails</b><div className="sub">{fwdOn ? `Last alert ${relative(fwd.data?.last_alert_at)}` : 'Not set up yet'}</div></span>
                 <span className={`pill ${fwdOn ? 'ok' : 'warn'}`}>{fwdOn ? 'Working' : 'Set up'}</span>
-              </Link>
+              </Link>}
               <button className="card item" onClick={() => setSheet('csv')}>
                 <span className="tile-icon"><Download size={18} /></span>
                 <span className="grow"><b>Import a statement</b><div className="sub">CSV from your bank, any time</div></span>

@@ -11,7 +11,7 @@ from app.db import SessionLocal, get_db
 from app.deps import current_user
 from app.models import User
 from app.schemas import _utc
-from app.services import autosort, gmail_push, mailbox, notify
+from app.services import autosort, features, gmail_push, mailbox, notify
 
 router = APIRouter()
 log = logging.getLogger("tally.inbox")
@@ -121,7 +121,8 @@ def poll_inbox(x_cron_secret: str = Header(default=""), settings: Settings = Dep
     db = SessionLocal()  # REQ-SUG-09: apply unanswered suggestions for users who asked for that
     try:
         for u in db.scalars(select(User).where(User.sort_mode.in_(("auto", "unsure")))):
-            autosort.apply_due(db, u)
+            if features.has(u, features.MONEY):
+                autosort.apply_due(db, u)
     except Exception as exc:  # noqa: BLE001 - never let this break mail polling
         db.rollback()
         log.warning("auto-sort failed: %s", exc)

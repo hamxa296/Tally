@@ -87,6 +87,8 @@ class UserPatch(BaseModel):
     next_income_on: date | None = Field(default=None, description="When money that isn't monthly next arrives; null clears it")
     digests: list[Literal["day", "week", "month"]] | None = Field(default=None, max_length=3,
                                                                 description="Spending reviews to get as notifications")
+    features: list[Literal["loans", "money", "pots", "plan", "bank"]] | None = Field(
+        default=None, max_length=5, description="The parts of Tally to show. Nothing is deleted when one is left out")
 
 
 class TokenOut(BaseModel):
@@ -110,6 +112,8 @@ class UserOut(BaseModel):
     income_day: int | None = None
     next_income_on: date | None = None
     digests: list[str] = []
+    features: list[str] = []   # the parts of Tally this person has on
+    setup_done: bool = True    # False until the questionnaire is answered
 
 
 class DeleteAccountIn(BaseModel):
