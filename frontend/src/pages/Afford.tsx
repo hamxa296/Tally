@@ -3,13 +3,15 @@ import { Check, Lock, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { SpendPreview } from '../api/types';
 import { useLoad } from '../lib/data';
+import { useFeatures } from '../lib/features';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
-import { potColor, potLabel } from '../lib/pots';
+import { onlyPot, potColor, potLabel } from '../lib/pots';
 import { ErrorNote, PageHead, Skeleton } from '../components/ui';
 import { dueLabel, LimitBar } from './Plan';
 import { LabelPicker, useLabels } from '../components/Labels';
 
 export default function Afford() {
+  const withPots = useFeatures().has('pots');
   const pots = useLoad(api.pots, [], 'pots');
   const s = useLoad(api.summary, [], 'summary');
   const choices = (pots.data ?? []).filter((p) => p.kind !== 'pending' && !p.archived);
@@ -20,8 +22,9 @@ export default function Afford() {
   const [res, setRes] = useState<SpendPreview | null>(null);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
-  const selected = pot ?? choices.find((p) => p.kind === 'user')?.id ?? choices[0]?.id;
+  const selected = !withPots ? onlyPot(pots.data) : pot ?? choices.find((p) => p.kind === 'user')?.id ?? choices[0]?.id;
   const sel = choices.find((p) => p.id === selected);
+  const from = withPots ? sel?.name : 'Your money';
 
   const check = async () => {
     const a = parseAmount(amount);
@@ -42,7 +45,7 @@ export default function Afford() {
             <input className="input money" inputMode="decimal" placeholder="PKR 0" value={amount} autoFocus
               onChange={(e) => { setAmount(e.target.value); setRes(null); }} onKeyDown={(e) => e.key === 'Enter' && check()} />
           </label>
-          <div>
+          {withPots && <div>
             <div className="small muted" style={{ marginBottom: 6 }}>From which pot?</div>
             <div className="chips">
               {choices.map((p) => (
@@ -51,7 +54,7 @@ export default function Afford() {
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           <LabelPicker value={label} onChange={(v) => { setLabel(v); setRes(null); }} title="What's it for? (optional)" />
           <button className="btn primary block" disabled={busy || !amount} onClick={check}>Check</button>
           <ErrorNote error={error} />
@@ -62,8 +65,8 @@ export default function Afford() {
                   {res.fits_in_pot ? <Check size={20} /> : <X size={20} />}
                 </span>
                 <div className="grow">
-                  <b style={{ fontSize: 20, color: res.fits_in_pot ? 'var(--pos)' : 'var(--danger)' }}>{res.fits_in_pot ? 'Yes, it fits' : 'Not from this pot'}</b>
-                  <div className="small muted">{sel.name} goes from {pkr(res.pot_balance)} to {pkr(res.pot_balance_after)}</div>
+                  <b style={{ fontSize: 20, color: res.fits_in_pot ? 'var(--pos)' : 'var(--danger)' }}>{res.fits_in_pot ? 'Yes, it fits' : withPots ? 'Not from this pot' : 'Not right now'}</b>
+                  <div className="small muted">{from} goes from {pkr(res.pot_balance)} to {pkr(res.pot_balance_after)}</div>
                 </div>
               </div>
               <div className="bar" style={{ height: 8 }}>
@@ -73,7 +76,7 @@ export default function Afford() {
               {res.limits_after.map((l) => <LimitBar key={l.id} l={l} label={`${l.label_id ? labels.data?.find((x) => x.id === l.label_id)?.name ?? 'Label' : l.pot_id ? sel.name : 'All spending'} ${({ day: 'today', week: 'this week', month: 'this month' } as const)[l.period]}, with this`} />)}
               {res.commitments_due.length > 0 && (
                 <div className="warn small stack" style={{ gap: 4 }}>
-                  <b>Bills due from {sel.name} in the next 30 days</b>
+                  <b>Bills due{withPots ? ` from ${sel.name}` : ''} in the next 30 days</b>
                   {res.commitments_due.map((c) => <div key={c.id} className="row"><span className="grow">{c.name} · {dueLabel(c.due_date)}</span><b>{pkr(c.amount)}</b></div>)}
                   {res.pot_after_commitments && (
                     <div style={toPaisa(res.pot_after_commitments) < 0 ? { color: 'var(--danger)', fontWeight: 700 } : undefined}>
@@ -82,13 +85,13 @@ export default function Afford() {
                   )}
                 </div>
               )}
-              {!res.fits_in_pot && toPaisa(res.available_total) >= toPaisa(parseAmount(amount) ?? '0') && (
+              {withPots && !res.fits_in_pot && toPaisa(res.available_total) >= toPaisa(parseAmount(amount) ?? '0') && (
                 <div className="small muted">You could move money in from another pot first.</div>
               )}
             </div>
           )}
           {s.data && (
-            <div className="soft row"><Lock size={16} /><span><span className="small">Free outside protected pots</span><div className="amt" style={{ fontSize: 18 }}>{pkr(s.data.available)}</div></span></div>
+            <div className="soft row">{withPots && <Lock size={16} />}<span><span className="small">{withPots ? 'Free outside protected pots' : 'Your money now'}</span><div className="amt" style={{ fontSize: 18 }}>{pkr(s.data.available)}</div></span></div>
           )}
         </div>
       )}

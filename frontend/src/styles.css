@@ -126,7 +126,7 @@ main.content { padding: 20px 16px calc(var(--tabbar) + env(safe-area-inset-botto
   position: fixed; left: 0; right: 0; margin-inline: auto; z-index: 20;
   bottom: max(10px, calc(env(safe-area-inset-bottom) - 6px));
   width: min(560px, calc(100% - 20px)); height: var(--tabbar);
-  display: grid; grid-template-columns: repeat(5, 1fr); padding: 0 4px;
+  display: grid; grid-template-columns: repeat(var(--tabs, 5), 1fr); padding: 0 4px;
   border-radius: 32px; background: var(--glass);
   -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
   box-shadow: 0 0 0 1px var(--line);
@@ -156,7 +156,7 @@ main.content { padding: 20px 16px calc(var(--tabbar) + env(safe-area-inset-botto
 /* The soft glass lens behind the current tab. It is one element that slides between tabs,
    and follows your finger when you drag across the bar (see TabBar.tsx). */
 .tab-lens {
-  position: absolute; z-index: 0; left: 4px; top: 6px; bottom: 6px; width: calc((100% - 8px) / 5);
+  position: absolute; z-index: 0; left: 4px; top: 6px; bottom: 6px; width: calc((100% - 8px) / var(--tabs, 5));
   pointer-events: none; transition: transform .3s var(--spring), opacity .2s, top .38s var(--spring), bottom .38s var(--spring);
 }
 .tab-lens::before {
@@ -909,7 +909,8 @@ select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Cs
 
 /* ---------- floating black tab bar ---------- */
 .tabbar, [data-theme="dark"] .tabbar { --glass: #111; background: #111; box-shadow: 0 10px 30px rgba(0, 0, 0, .22); -webkit-backdrop-filter: none; backdrop-filter: none;
-  width: min(420px, calc(100% - 32px)); border-radius: 999px; height: 66px; bottom: max(14px, calc(env(safe-area-inset-bottom) - 4px)); }
+  /* As wide as this person's tabs need: two tabs make a small pill, not a bar with holes in it. */
+  width: min(calc(var(--tabs, 5) * 84px), calc(100% - 32px)); border-radius: 999px; height: 66px; bottom: max(14px, calc(env(safe-area-inset-bottom) - 4px)); }
 [data-theme="dark"] .tabbar { background: #1A1A1A; box-shadow: 0 0 0 1px #262626; }
 .tabbar a { color: #8C8C88; font-weight: 600; font-size: 10px; border-radius: 999px; }
 .tabbar a.active, .tabbar a.lensed { color: #fff; font-weight: 650; }
@@ -919,7 +920,7 @@ select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Cs
 .tabbar.dragging .tab-lens::before { background: var(--cta); box-shadow: none; transform: scale(1.08, 1.1); }
 .tabbar .dot { background: #fff; color: #111; border: 2px solid #111; }
 .tabbar a.active .dot { background: #111; color: #fff; border-color: var(--cta); }
-.tabbar.compact { width: min(300px, calc(100% - 80px)); height: 48px; }
+.tabbar.compact { width: min(calc(var(--tabs, 5) * 60px), calc(100% - 80px)); height: 48px; }
 .tabbar.compact .tab-lens { top: 5px; bottom: 5px; }
 .top-glass { display: none; }
 
@@ -1282,7 +1283,7 @@ select.input, .input.select-btn { background-image: url("data:image/svg+xml,%3Cs
 [data-theme="dark"] .review-box { background: color-mix(in srgb, var(--cta) 9%, #0E0E0E); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cta) 30%, transparent); }
 .review-head { display: flex; align-items: center; gap: 10px; padding: 10px 0 8px; font-size: 15px; }
 .review-bell { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--cta); color: #fff; }
-.review-count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; display: grid; place-items: center;
+.review-head .review-count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; display: grid; place-items: center;
   background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 700; }
 .review-list > * + * { border-top: 1px solid color-mix(in srgb, var(--cta) 16%, var(--line)); }
 .review-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 8px; padding: 10px 0; }
@@ -1428,3 +1429,37 @@ div.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; co
 .input[type="datetime-local"], .input[type="date"], .input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; display: flex; align-items: center; text-align: left; }
 .input::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .day-bar.later small { opacity: .35; }
+
+/* ---------- Setting up your own Tally (pages/Welcome.tsx) ----------
+   One question a screen, and the person's own tab bar taking shape where the real one will be. */
+.setup { min-height: 100dvh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 112px); }
+.setup-head { display: flex; align-items: center; min-height: 46px; }
+.setup-body { flex: 1; padding: clamp(28px, 7dvh, 72px) 0 28px; animation: setup-in .24s var(--spring); }
+.setup-body h1 { font-size: clamp(30px, 8.4vw, 38px); font-weight: 650; letter-spacing: -.04em; line-height: 1.08; margin: 0 0 12px; text-wrap: balance; }
+.setup-body > p { font-size: 16px; margin: 0 0 28px; max-width: 40ch; }
+@keyframes setup-in { from { opacity: 0; transform: translateX(14px); } }
+.choices { display: grid; gap: 12px; }
+.choice { display: flex; align-items: center; gap: 14px; width: 100%; padding: 18px; border: 0; border-radius: 24px; background: var(--surface);
+  color: var(--ink); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color .2s, box-shadow .2s, transform .2s var(--spring); }
+.choice:active { transform: scale(.985); }
+.choice.on { box-shadow: inset 0 0 0 2px var(--ink); }
+.choice b { display: block; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.choice .small { display: block; margin-top: 2px; }
+.choice-icon { width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--tile); transition: background-color .2s, color .2s; }
+.choice.on .choice-icon { background: var(--ink); color: var(--bg); }
+.choice-tick { width: 24px; height: 24px; border-radius: 50%; flex: none; display: grid; place-items: center; box-shadow: inset 0 0 0 2px var(--line); color: #fff; transition: background-color .2s; }
+.choice.on .choice-tick { background: var(--cta); box-shadow: none; }
+.setup-foot { display: grid; gap: 6px; }
+.setup-foot .btn { min-height: 54px; font-size: 16px; }
+.setup-all { border: 0; background: none; color: var(--muted); font-weight: 600; padding: 12px; cursor: pointer; }
+.tabbar.preview { display: flex; pointer-events: none; }
+.tabbar.preview .tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  position: relative; z-index: 1; color: #8C8C88; font-weight: 600; font-size: 10px; white-space: nowrap; overflow: hidden;
+  transition: flex-grow .38s var(--spring), opacity .2s, color .2s; }
+.tabbar.preview .tab.off { flex-grow: 0; opacity: 0; }
+.tabbar.preview .tab.active { color: #fff; font-weight: 650; }
+.tabbar.preview .tab-lens { transition: width .38s var(--spring), opacity .2s; }
+.tabbar.preview.bare .tab-lens { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .setup-body { animation: none; } .choice, .choice *, .tabbar.preview .tab, .tabbar.preview .tab-lens { transition: none; } }

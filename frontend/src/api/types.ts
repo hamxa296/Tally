@@ -4,7 +4,10 @@ export type Direction = 'debit' | 'credit';
 export type Intent = 'purchase' | 'own_transfer' | 'reversal' | 'income' | 'loan_given' | 'loan_repayment' | 'other';
 export type Institution = 'meezan' | 'nayapay' | 'askari' | 'hbl' | 'easypaisa' | 'other';
 
-export interface User { id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'unsure' | 'auto' | 'off'; income_day: number | null; next_income_on?: string | null; digests: Period[]; ask_voice?: boolean | null; ask_first?: boolean; features?: string[] }
+/** The parts of Tally a person can have on or off (lib/features.ts). */
+export type Part = 'loans' | 'money' | 'pots' | 'plan' | 'bank';
+/** `features` and `setup_done` can be missing on a user saved on the phone by an older version: see partsOf. */
+export interface User { ask_voice?: boolean | null; ask_first?: boolean; features?: Part[]; setup_done?: boolean; id: number; email: string; full_name: string | null; llm_opt_in: boolean; security_discards: number; sort_mode: 'ask' | 'unsure' | 'auto' | 'off'; income_day: number | null; next_income_on?: string | null; digests: Period[] }
 export interface Account { id: number; name: string; kind: AccountKind; identifier: string | null; institution: string | null; archived: boolean; balance: string; unsorted?: string }
 export interface Pot { id: number; name: string; kind: PotKind; protected: boolean; archived: boolean; balance: string; account_id: number | null; owed: string; free: string; spent_month?: string }
 export interface Summary { combined_balance: string; reserved: string; available: string; pending: string; unsorted_out?: string; review_items: number }

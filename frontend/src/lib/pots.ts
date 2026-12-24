@@ -14,6 +14,9 @@ export function potColor(pot: Pot | undefined, all: Pot[] = []): string {
 /** What the user sees: the system pot for money in no pot is called "Not in a pot yet" (REQ-LED-16). */
 export const potLabel = (p: Pot | undefined) => (p?.kind === 'unallocated' ? 'Not in a pot yet' : p?.name ?? '');
 
+/** Where everything sits for someone whose Tally has no pots: they never see or choose it. */
+export const onlyPot = (pots: Pot[] | undefined) => pots?.find((p) => p.kind === 'unallocated')?.id ?? null;
+
 export const potSubtitle = (p: Pot) =>
   p.kind === 'pending' ? 'Waiting for review' : p.kind === 'unallocated' ? 'Not given a job yet' : p.protected ? 'Protected' : 'Spending pot';
 

@@ -120,7 +120,7 @@ export const api = {
     request<Account>('PATCH', `/accounts/${id}`, patch),
   login: (email: string, password: string) => request<{ access_token: string }>('POST', '/auth/login', { email, password }),
   me: () => request<User>('GET', '/auth/me'),
-  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day' | 'next_income_on' | 'digests'>>) => request<User>('PATCH', '/auth/me', patch),
+  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day' | 'next_income_on' | 'digests' | 'features' | 'ask_voice' | 'ask_first'>>) => request<User>('PATCH', '/auth/me', patch),
   deleteMe: () => request<void>('DELETE', '/auth/me', { confirm: 'DELETE' }),
 
   summary: () => request<Summary>('GET', '/summary'),

@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Bell, CalendarClock, Check, Download, ChevronRight, CircleHelp, Landmark, LineChart, LogOut, Mail, Minus, Moon, Settings as Cog, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Bell, CalendarClock, Check, Download, ChevronRight, CircleHelp, Landmark, LineChart, LogOut, Mail, Minus, Moon, Settings as Cog, SlidersHorizontal, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { refresh, useLoad } from '../lib/data';
+import { shows, useFeatures } from '../lib/features';
 import { useSession } from '../lib/session';
 import { Avatar, ErrorNote, InfoTip, PageHead, Sheet, Switch, useToast } from '../components/ui';
 import { startTour } from '../components/Tour';
+import { AskSettings } from '../components/AskSettings';
 import { IncomeDaySheet } from './Home';
 import { nextIncomeFor, shortDate } from '../lib/allowance';
 import { useTheme } from '../lib/theme';
@@ -160,7 +162,7 @@ function DeleteSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Delete my data" onClose={onClose}>
       <div className="stack">
-        <p className="muted" style={{ margin: 0 }}>This permanently deletes your account, accounts, pots and every transaction. It cannot be undone.</p>
+        <p className="muted" style={{ margin: 0 }}>This permanently deletes your account and everything in it, including anything you’ve hidden. It cannot be undone.</p>
         <label className="field">Type DELETE to confirm<input className="input" value={text} onChange={(e) => setText(e.target.value)} autoCapitalize="characters" /></label>
         <ErrorNote error={error} />
         <button className="btn danger block" disabled={text !== 'DELETE'} onClick={async () => {
@@ -172,9 +174,10 @@ function DeleteSheet({ onClose }: { onClose: () => void }) {
 }
 
 export default function Settings() {
+  const { has } = useFeatures();
   const { user, setUser, signOut } = useSession();
   const toast = useToast();
-  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'], skip: !has('bank') });
   const [name, setName] = useState(user?.full_name ?? '');
   const [del, setDel] = useState(false);
   const [income, setIncome] = useState(false);
@@ -182,6 +185,7 @@ export default function Settings() {
   if (!user) return null;
   const next = nextIncomeFor(user);
   const fwdOn = fwd.data?.status === 'active';
+  const sorts = has('pots') || has('bank');   // something for Tally to sort
 
   const patch = async (p: Parameters<typeof api.updateMe>[0], msg: string) => {
     try { setUser(await api.updateMe(p)); toast(msg); } catch (e) { setError(e); }
@@ -193,26 +197,32 @@ export default function Settings() {
       <ErrorNote error={error} />
       <div className="split">
         <div className="stack">
-          <Link to="/settings/forwarding" className="card pad row">
+          <Link to="/settings/yours" className="card pad row">
+            <span className="tile-icon"><SlidersHorizontal size={19} /></span>
+            <span className="grow"><b>Your Tally</b><div className="small muted">Choose what you see</div></span>
+            <ChevronRight size={18} className="muted" />
+          </Link>
+          {has('bank') && <Link to="/settings/forwarding" className="card pad row">
             <span className="tile-icon"><Mail size={19} /></span>
             <span className="grow"><b>Email forwarding</b></span>
             {fwd.data && <span className={`pill ${fwdOn ? 'ok' : 'warn'}`}>{fwdOn ? 'Working' : fwd.data?.status === 'awaiting_confirmation' ? 'Confirm in Gmail' : 'Set up'}</span>}
             <ChevronRight size={18} className="muted" />
-          </Link>
+          </Link>}
 
           <InstallSection />
           <DarkModeSection />
           <NotifySection />
-          <LabelsSection />
+          {has('money') && <LabelsSection />}
 
           <section className="card pad row" style={{ alignItems: 'flex-start' }}>
             <span className="tile-icon"><Sparkles size={19} /></span>
-            <span className="grow"><b>AI help</b><InfoTip>Turns on Ask Tally and AI pot suggestions. The AI gets your words, the names of your accounts, pots and people, and your totals (pot and account balances, spending, loans) so it can answer properly; never account numbers or emails. Nothing is saved until you confirm.</InfoTip>
+            <span className="grow"><b>AI help</b><InfoTip>Turns on Ask Tally and AI pot suggestions. The AI gets your words, the names of your accounts, pots and people, and your totals (pot and account balances, spending, loans) so it can answer properly; never account numbers or emails.</InfoTip>
               <div className="small muted">Ask Tally and smarter suggestions</div></span>
             <Switch checked={user.llm_opt_in} label="AI help" onChange={(v) => patch({ llm_opt_in: v }, v ? 'AI help on' : 'AI help off')} />
           </section>
+          {user.llm_opt_in && <AskSettings user={user} patch={patch} />}
 
-          <section className="card pad stack" aria-label="How much Tally decides">
+          {sorts && <section className="card pad stack" aria-label="How much Tally decides">
             <div><b>How much Tally decides</b><InfoTip>Your own rules always apply. This is about Tally's suggestions for everything else. Protected pots, loans and transfers always wait for you.</InfoTip></div>
             {([
               ['ask', 'Always ask me', ''],
@@ -226,19 +236,19 @@ export default function Settings() {
                 <span><b style={{ fontWeight: 600 }}>{label}</b>{sub && <div className="small muted">{sub}</div>}</span>
               </label>
             ))}
-          </section>
+          </section>}
 
-          <section className="card pad row">
+          {has('money') && <section className="card pad row">
             <span className="grow"><b>Payday</b><InfoTip>When your allowance, pay or scholarship comes in. Home then shows what you can spend per day until then.</InfoTip></span>
             <button className="btn sm" aria-label="When your money arrives" onClick={() => setIncome(true)}>
               {!next ? 'Not set' : user.next_income_on && next.date.toISOString().slice(0, 10) === user.next_income_on ? shortDate(next.date) : `Every ${ordinal(user.income_day!)}`}
             </button>
             {income && <IncomeDaySheet day={user.income_day} on={user.next_income_on ?? null} onClose={() => setIncome(false)}
               onSave={async (p) => { setUser(await api.updateMe(p)); toast('Saved'); setIncome(false); }} />}
-          </section>
+          </section>}
 
           <section className="card pad stack">
-            <div><b>Your name, as your bank shows it</b><InfoTip>Used to recognise transfers between your own accounts.</InfoTip></div>
+            <div><b>{has('bank') ? 'Your name, as your bank shows it' : 'Your name'}</b><InfoTip>{[has('bank') && 'Used to recognise transfers between your own accounts.', has('loans') && 'Friends you link loans with see it.'].filter(Boolean).join(' ') || 'What Tally calls you.'}</InfoTip></div>
             <div className="row">
               <input className="input grow" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} aria-label="Full name" />
               <button className="btn" disabled={name.trim() === (user.full_name ?? '')} onClick={() => patch({ full_name: name.trim() || null }, 'Name saved')}>Save</button>
@@ -253,7 +263,7 @@ export default function Settings() {
           </section>
           <section className="card pad stack" style={{ gap: 6 }}>
             <b>What Tally keeps</b>
-            {['Amounts, dates and merchants', 'Last 4 to 6 digits of accounts', 'Your pots, rules and notes'].map((x) => (
+            {(has('money') ? ['Amounts, dates and merchants', 'Last 4 to 6 digits of accounts', 'Your pots, rules and notes'] : ['Your loans, dates and notes', 'The names you add']).map((x) => (
               <div key={x} className="row small" style={{ gap: 8 }}><Check size={15} style={{ color: 'var(--pos)' }} />{x}</div>))}
             <b style={{ marginTop: 10 }}>Never kept</b>
             {['OTP codes and passwords', 'Full account or card numbers', 'Your bank login'].map((x) => (
@@ -283,11 +293,12 @@ export default function Settings() {
 }
 
 export function More() {
+  const { parts, has } = useFeatures();
   const { user, signOut } = useSession();
   const nav = useNavigate();
-  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'] });
-  const rules = useLoad(api.rules, [], 'rules');
-  const Row = ({ to, icon: I, label, extra }: { to: string; icon: typeof Mail; label: string; extra?: ReactNode }) => (
+  const fwd = useLoad(api.forwarding, [], 'forwarding', { on: ['forwarding'], skip: !has('bank') });
+  const rules = useLoad(api.rules, [], 'rules', { skip: !shows(parts, '/rules') });
+  const Row = ({ to, icon: I, label, extra }: { to: string; icon: typeof Mail; label: string; extra?: ReactNode }) => !shows(parts, to) ? null : (
     <Link to={to} className="item"><span className="tile-icon"><I size={18} /></span><span className="grow">{label}</span>{extra}<ChevronRight size={18} className="muted" /></Link>
   );
   return (
@@ -299,17 +310,18 @@ export function More() {
           <span className="grow ellipsis"><b>{user?.full_name || 'You'}</b><div className="sub ellipsis">{user?.email}</div></span>
           <ChevronRight size={18} className="muted" />
         </Link>
-        <div className="group-label" style={{ padding: '6px 4px 0' }}>Money</div>
+        {has('money') && <><div className="group-label" style={{ padding: '6px 4px 0' }}>Money</div>
         <div className="card list">
           <Row to="/accounts" icon={Landmark} label="Accounts" />
-          <Row to="/transactions" icon={ArrowLeftRight} label="Transactions" />
+          {has('pots') && <Row to="/transactions" icon={ArrowLeftRight} label="Transactions" />}
           <Row to="/rules" icon={Wand2} label="Rules" extra={rules.data?.length ? <span className="pill">{rules.data.length} rule{rules.data.length === 1 ? '' : 's'}</span> : undefined} />
           <Row to="/summaries" icon={LineChart} label="Spending" />
           <Row to="/plan" icon={CalendarClock} label="Bills & limits" />
           <Row to="/afford" icon={CircleHelp} label="Can I afford it?" />
-        </div>
+        </div></>}
         <div className="group-label" style={{ padding: '6px 4px 0' }}>Setup</div>
         <div className="card list">
+          <Row to="/settings/yours" icon={SlidersHorizontal} label="Your Tally" />
           <Row to="/settings/forwarding" icon={Mail} label="Email forwarding" extra={fwd.data && <span className={`pill ${fwd.data.status === 'active' ? 'ok' : 'warn'}`}>{fwd.data.status === 'active' ? 'On' : 'Off'}</span>} />
           <Row to="/settings" icon={Cog} label="Settings and privacy" />
         </div>

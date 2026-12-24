@@ -4,11 +4,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Link2 } from 'lucide-react';
 import { api } from '../api/client';
 import { refresh, useLoad } from '../lib/data';
+import { toggled, useFeatures, useSaveParts } from '../lib/features';
 import { ErrorNote, PageHead, Skeleton, useToast } from '../components/ui';
 
 /** REQ-P2P-01: open a link once to pair with a friend; after that your loans with them stay in step. */
 export default function PairLink() {
   const { token = '' } = useParams();
+  const { parts, has } = useFeatures();
+  const saveParts = useSaveParts();
   const toast = useToast();
   const nav = useNavigate();
   const view = useLoad(() => api.openPair(token), [token]);
@@ -37,13 +40,13 @@ export default function PairLink() {
               </label>
               <button className="btn primary block" disabled={busy} onClick={async () => {
                 setBusy(true); setError(undefined);
-                try { await api.acceptPair(token, who === '' ? null : who); refresh('data'); toast(`Linked with ${v.owner_name}`); nav('/loans'); }
+                try { await api.acceptPair(token, who === '' ? null : who); if (!has('loans')) await saveParts(toggled(parts, 'loans', true)!); refresh('data'); toast(`Linked with ${v.owner_name}`); nav('/loans'); }
                 catch (e) { setError(e); setBusy(false); }
               }}>Link</button>
             </>
           )}
           <ErrorNote error={error} />
-          <Link className="btn" to="/loans">Back to Loans</Link>
+          {has('loans') ? <Link className="btn" to="/loans">Back to Loans</Link> : <Link className="btn" to="/">Not now</Link>}
         </section>
       )}
     </div>

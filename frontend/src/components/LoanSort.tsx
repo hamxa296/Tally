@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { LoanAction, RegisteredLoan, Suggestion, Transaction } from '../api/types';
 import { useLoad } from '../lib/data';
+import { useFeatures } from '../lib/features';
 import { pkr, toPaisa } from '../lib/money';
 import { potLabel } from '../lib/pots';
 import { PersonPicker, type PersonPick } from './PersonPicker';
@@ -53,8 +54,9 @@ export function sortLoan(t: Transaction, c: LoanChoice, potId: number) {
 
 export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; onChange: (c: LoanChoice) => void }) {
   const out = t.direction === 'debit';
+  const withPots = useFeatures().has('pots');
   const all = useLoad(api.loans, [], 'loans');
-  const pots = useLoad(api.pots, [], 'pots');
+  const pots = useLoad(api.pots, [], 'pots', { skip: !withPots });
   const keepPots = (pots.data ?? []).filter((p) => p.kind !== 'pending' && !p.archived);
   const amount = toPaisa(t.amount) - toPaisa(t.fee || '0');
   // money out repays what you borrowed; money in is someone repaying what you lent
@@ -112,9 +114,9 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
                     <button type="button" role="radio" aria-checked={!keep} className={`chip${!keep ? ' on' : ''}`} onClick={() => onChange({ ...c, extra: 'owe' })}>
                       {out ? `${l.person} owes it back` : `I owe it back`}</button>
                     <button type="button" role="radio" aria-checked={keep} className={`chip${keep ? ' on' : ''}`} onClick={() => onChange({ ...c, extra: 'keep' })}>
-                      {out ? `${l.person} keeps it` : 'Keep it in a pot'}</button>
+                      {out ? `${l.person} keeps it` : withPots ? 'Keep it in a pot' : 'I keep it'}</button>
                   </div>
-                  {keep && !out && (
+                  {keep && !out && withPots && (
                     <label className="field">Put the {x} in
                       <Select className="input" value={c.extraPot ?? ''} onChange={(e) => onChange({ ...c, extraPot: e.target.value ? +e.target.value : null })}>
                         <option value="">Same pot as the repayment</option>
@@ -123,7 +125,7 @@ export function LoanFields({ t, c, onChange }: { t: Transaction; c: LoanChoice; 
                     </label>
                   )}
                   <span className="tiny muted">{keep
-                    ? (out ? `The ${x} counts as spent from the same pot. Nothing is owed back.` : `It goes in as other money in. Nothing is owed back.`)
+                    ? (out ? `The ${x} counts as spent${withPots ? ' from the same pot' : ''}. Nothing is owed back.` : `It goes in as other money in. Nothing is owed back.`)
                     : `The ${x} shows as ${out ? `${l.person} owing you` : `what you owe ${l.person}`} until you settle it.`}</span>
                 </div>); })()}
           </>

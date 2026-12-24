@@ -3,10 +3,11 @@ import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } fr
 import { ArrowRightLeft, ArrowUp, ChevronRight, Keyboard, Mic, RotateCw, SquarePen, Undo2, Volume2, VolumeX, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { Account, AskCard, AskDone, AskReply, ChatTurn, Draft, Label, Pot, User } from '../api/types';
+import type { Account, AskCard, AskDone, AskReply, ChatTurn, Draft, Label, Part, Pot } from '../api/types';
 import { AskCards, RichText } from './AskRich';
 import { LabelPicker, useLabels } from './Labels';
 import { refresh } from '../lib/data';
+import { useFeatures } from '../lib/features';
 import { useRecorder, wakeEars } from '../lib/mic';
 import { pkr } from '../lib/money';
 import { useSession } from '../lib/session';
@@ -16,8 +17,7 @@ import { InfoTip, Sheet } from './ui';
 const MAX_CHARS = 500;
 
 /** Starter ideas that use the user's own names and only the parts of Tally they have, so the first try just works. */
-export function suggestions(accounts: Account[], pots: Pot[], features?: string[]): string[] {
-  const has = (f: string) => !features || features.includes(f);
+export function suggestions(accounts: Account[], pots: Pot[], has: (p: Part) => boolean): string[] {
   const acct = accounts.find((a) => !a.archived)?.name;
   if (!has('money') || !acct) return ['Lent Ali 500', 'Who owes me money?', 'Ali paid me back 200'];
   const pot = has('pots') ? pots.find((p) => p.kind === 'user' && !p.archived)?.name : undefined;
@@ -203,6 +203,7 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
   const { user, setUser } = useSession();
   const nav = useNavigate();
   const labels = useLabels();
+  const { has } = useFeatures();
   const before = kept && kept.user === user?.id ? kept : null;
   const [text, setText] = useState('');
   const [msgs, setMsgs] = useState<Msg[]>(before?.msgs ?? []);
@@ -230,7 +231,7 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
 
   const say = (m: Omit<Msg, 'id'>) => { const id = ++msgSeq; setMsgs((ms) => [...ms, { ...m, id }]); return id; };
   const remember = (...turns: ChatTurn[]) => setHistory((h) => [...h, ...turns].slice(-8));
-  const patchUser = useCallback(async (p: Partial<User>) => { setUser(await api.updateMe(p)); }, [setUser]);
+  const patchUser = useCallback(async (p: Parameters<typeof api.updateMe>[0]) => { setUser(await api.updateMe(p)); }, [setUser]);
 
   /** Show one answer; returns true when the chat goes on in the same mode. */
   function took(asked: string, r: AskReply): boolean {
@@ -439,7 +440,7 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
             <div className="chat-empty">
               <p className="muted small" style={{ margin: '0 0 10px' }}>Tell Tally what happened, what to change, or ask about your money.<InfoTip>When you clearly ask for something, Tally does it and you can undo it. It checks with you first when something can’t be undone. What you type or say, the names of your accounts, pots and people, and your totals (balances, spending, loans) go to Groq’s AI so it can answer. Account numbers and emails never do, and voice notes aren’t kept.</InfoTip></p>
               <ul className="suggest">
-                {suggestions(accounts, pots, user?.features).map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
+                {suggestions(accounts, pots, has).map((x) => <li key={x}><button type="button" onClick={() => void send(x)}>{x}</button></li>)}
               </ul>
             </div>
           )}

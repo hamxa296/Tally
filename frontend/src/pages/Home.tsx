@@ -2,18 +2,20 @@ import { Select } from '../components/Select';
 import { DateField, isoIn } from '../components/DateField';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronRight, Eye, EyeOff, Gauge, Mic, Plus, Search } from 'lucide-react';
+import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronRight, Gauge, Mic, Plus, Search } from 'lucide-react';
 import { api } from '../api/client';
 import { QuickCashSheet } from '../components/QuickCash';
-import { AskTallySheet } from '../components/AskTally';
+import { AskSheets, HomeHead, useHidden } from '../components/HomeHead';
 import { MovesBanner } from '../components/Moves';
 import { nextIncomeFor, perDay, shortDate } from '../lib/allowance';
+import { useLoad } from '../lib/data';
+import { dayLabel } from '../lib/dates';
+import { useFeatures } from '../lib/features';
 import { useHome } from '../lib/home';
-import { refresh } from '../lib/data';
 import { pkr, toPaisa } from '../lib/money';
 import { potColor, potLabel } from '../lib/pots';
 import { useSession } from '../lib/session';
-import { ErrorNote, Money, Sheet, Skeleton, TallyMark } from '../components/ui';
+import { Avatar, ErrorNote, Money, Sheet, Skeleton } from '../components/ui';
 import { dueLabel, todayISO } from './Plan';
 import { AddAccountSheet, AddTransactionSheet, MoveMoneySheet, NewPotSheet } from '../components/forms';
 
@@ -60,24 +62,6 @@ export function IncomeDaySheet({ day, on, onClose, onSave }: { day: number | nul
   );
 }
 
-/** This week at a glance: what was spent and on what, with a way into the full review (SRS 4.20). */
-/** First tap on Ask Tally with AI help off: say what the AI sees, then turn it on (REQ-AI-01 opt-in). */
-function AiOptInSheet({ onClose, onOn }: { onClose: () => void; onOn: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<unknown>(null);
-  return (
-    <Sheet title="Turn on AI help?" onClose={onClose}>
-      <div className="stack">
-        <p style={{ margin: 0 }}>Ask Tally turns a sentence like "paid 450 for lunch" into a draft you check and save.</p>
-        <p className="small muted" style={{ margin: 0 }}>The AI sees your words and the names of your accounts, pots and people. It never sees balances, account numbers or emails. Nothing is saved until you confirm. You can turn this off any time in Settings.</p>
-        <ErrorNote error={err} />
-        <button className="btn primary" disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { await onOn(); } catch (e) { setErr(e); setBusy(false); } }}>Turn on AI help</button>
-        <button className="btn" onClick={onClose}>Not now</button>
-      </div>
-    </Sheet>
-  );
-}
-
 /** Days until money arrives, as a ring of ticks: one per day of a 30-day month, the gone ones dark. */
 function PaydayDial({ days }: { days: number | null }) {
   const N = 30, left = days == null ? N : Math.min(days, N), gone = N - left;
@@ -105,73 +89,60 @@ export default function Home() {
   const accounts = { data: h?.accounts };
   const limits = { data: h?.limits };
   const bills = { data: h?.bills };
-  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask' | 'voice' | 'aioptin'>(null);
+  const { has } = useFeatures();
+  const withPots = has('pots');
+  const recent = useLoad(() => api.transactions(undefined, 5), [], 'txns:all:5', { skip: withPots });
+  const [sheet, setSheet] = useState<null | 'account' | 'pot' | 'move' | 'txn' | 'cash' | 'income' | 'ask'>(null);
   // Home-screen shortcuts of the installed app (REQ-PWA-01): /?open=ask or /?open=cash
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     const o = params.get('open');
-    if (o === 'ask' || o === 'cash') { setSheet(o); params.delete('open'); setParams(params, { replace: true }); }
-  }, [params, setParams]);
+    if (o === 'ask' || o === 'cash') { setSheet(o === 'cash' && !withPots ? 'txn' : o); params.delete('open'); setParams(params, { replace: true }); }
+  }, [params, setParams, withPots]);
   const ai = { data: h?.assistant };
 
   const userPots = (pots.data ?? []).filter((p) => p.kind === 'user' && !p.archived);
   const toReview = h?.to_review ?? 0;
-  const setup = [
+  const setup: { done: boolean; label: string; act?: () => void; to?: string }[] = [
     { done: (accounts.data?.length ?? 0) > 0, label: 'Add an account', act: () => setSheet('account') },
-    { done: userPots.length > 0, label: 'Create a pot', act: () => setSheet('pot') },
-    { done: h?.forwarding_status === 'active', label: 'Turn on email forwarding', to: '/settings/forwarding' },
+    ...(withPots ? [{ done: userPots.length > 0, label: 'Create a pot', act: () => setSheet('pot') }] : []),
+    ...(has('bank') ? [{ done: h?.forwarding_status === 'active', label: 'Turn on email forwarding', to: '/settings/forwarding' }] : []),
   ];
   const setupLeft = setup.filter((x) => !x.done).length;
   const loaded = s.data && pots.data && accounts.data;
 
-  const greeting = (() => {
-    const h24 = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Asia/Karachi' }));
-    const part = h24 < 5 ? 'Evening' : h24 < 12 ? 'Morning' : h24 < 17 ? 'Afternoon' : 'Evening';
-    const first = user?.full_name?.trim().split(/\s+/)[0];
-    return first ? `${part}, ${first}` : `Good ${part.toLowerCase()}`;
-  })();
-  const today = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
   const live = (pots.data ?? []).filter((p) => !p.archived && p.kind !== 'pending');
   const inPots = userPots.filter((p) => toPaisa(p.balance) > 0);
   const unplanned = live.find((p) => p.kind === 'unallocated');
   const potTotal = inPots.reduce((a, p) => a + toPaisa(p.balance), 0);
-  const askOpen = (voice?: boolean) => setSheet(ai.data!.allowed ? (voice ? 'voice' : 'ask') : 'aioptin');
   const alerts = (limits.data ?? []).filter((l) => l.level !== 'ok');
   const dueSoon = (bills.data ?? []).filter((c) => c.due_date <= addDays(7));
   const next = user ? nextIncomeFor(user) : null;
-  const [hide, setHide] = useState(() => { try { return localStorage.getItem('tally.hide') === '1'; } catch { return false; } });
-  const toggleHide = () => setHide((v) => { try { localStorage.setItem('tally.hide', v ? '0' : '1'); } catch { /* private mode */ } return !v; });
+  const { hide, button: hideButton } = useHidden();
   const hasTodo = toReview > 0 || alerts.length > 0 || dueSoon.length > 0 || setupLeft > 0;
   const topPots = [...userPots].sort((a, b) => toPaisa(b.balance) - toPaisa(a.balance)).slice(0, 3);
 
   return (
     <div className="page home">
       <h1 className="sr-only">Home</h1>
-      <header className="home-head">
-        <span className="home-avatar" aria-hidden><TallyMark size={24} color="var(--cta)" /></span>
-        <div className="grow">
-          <div className="eyebrow-caps">{today}</div>
-          <div className="home-hello">{greeting}</div>
-        </div>
+      <HomeHead>
         <Link to="/transactions" className="round-btn mobile-only" aria-label="Search payments"><Search size={19} /></Link>
-        <div className="head-actions desktop-only">
+        {withPots && <div className="head-actions desktop-only">
           <button className="btn" onClick={() => setSheet('txn')}><Plus size={17} /> Add transaction</button>
           <button className="btn primary" onClick={() => setSheet('move')}><ArrowLeftRight size={17} /> Move money</button>
-        </div>
-      </header>
+        </div>}
+      </HomeHead>
 
       <ErrorNote error={s.error} />
-      <MovesBanner />
+      {withPots && <MovesBanner />}
       {!loaded ? <Skeleton h={190} n={2} /> : (
         <div className={`home-col stack${hasTodo ? '' : ' no-todo'}`} style={{ gap: 14 }}>
           <div className="home-main">
           <section className="balance-card" data-tour="home-balance">
             <div className="stack" style={{ gap: 4 }}>
               <div className="bc-top">
-                <span className="bc-label">Free to spend</span>
-                <button className="bc-eye" aria-label={hide ? 'Show amounts' : 'Hide amounts'} aria-pressed={hide} onClick={toggleHide}>
-                  {hide ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
+                <span className="bc-label">{withPots ? 'Free to spend' : 'Your money'}</span>
+                {hideButton}
                 <span className="bc-pill">{(() => { const n = (accounts.data ?? []).filter((a) => !a.archived).length; return `${n} ${n === 1 ? 'account' : 'accounts'}`; })()}</span>
               </div>
               <Money value={s.data!.available} className={`bc-amount${hide ? ' hidden' : ''}`} count />
@@ -185,7 +156,7 @@ export default function Home() {
                 );
               })()}
             </div>
-            {(potTotal > 0 || toPaisa(s.data!.reserved) > 0) && (
+            {withPots && (potTotal > 0 || toPaisa(s.data!.reserved) > 0) && (
               <div className="stack" style={{ gap: 10 }}>
                 <div className="bc-split" aria-hidden>
                   {inPots.map((p) => <span key={p.id} style={{ flex: toPaisa(p.balance), background: potColor(p, pots.data) }} />)}
@@ -201,10 +172,10 @@ export default function Home() {
             )}
           </section>
 
-          <div className={`home-actions${ai.data?.available ? '' : ' two'}`} data-tour="home-quick">
-            <button onClick={() => setSheet('cash')} aria-label="Add cash spending" title="Add spending"><span className="ha-icon cta"><Plus size={28} strokeWidth={2.4} /></span></button>
-            {ai.data?.available && <button onClick={() => askOpen()} aria-label="Ask Tally" title="Ask Tally"><span className="ha-icon"><Mic size={26} /></span></button>}
-            <button onClick={() => setSheet('move')} aria-label="Move money" title="Move money"><span className="ha-icon"><ArrowLeftRight size={26} /></span></button>
+          <div className="home-actions" data-tour="home-quick">
+            <button onClick={() => setSheet(withPots ? 'cash' : 'txn')} aria-label={withPots ? 'Add cash spending' : 'Add a payment'} title={withPots ? 'Add spending' : 'Add a payment'}><span className="ha-icon cta"><Plus size={28} strokeWidth={2.4} /></span></button>
+            {ai.data?.available && <button onClick={() => setSheet('ask')} aria-label="Ask Tally" title="Ask Tally"><span className="ha-icon"><Mic size={26} /></span></button>}
+            {withPots && <button onClick={() => setSheet('move')} aria-label="Move money" title="Move money"><span className="ha-icon"><ArrowLeftRight size={26} /></span></button>}
           </div>
 
           {hasTodo && (
@@ -263,7 +234,7 @@ export default function Home() {
               const change = prev > 0 ? Math.round(((spent - prev) / prev) * 100) : null;
               const fill = Math.round((spent / Math.max(spent, prev, 1)) * 14);
               return (
-                <Link to="/summaries?period=week" className="tile" aria-label="Spending this week">
+                <Link to="/summaries?period=week" className={`tile${has('loans') ? '' : ' span2'}`} aria-label="Spending this week">
                   <span className="tile-label">This week</span>
                   <Money value={h.week.spent} className="tile-amt" />
                   <span className="tile-sub ellipsis">{top ? <>mostly {top.name}</> : spent > 0 ? 'spent so far' : 'nothing spent yet'}</span>
@@ -272,7 +243,7 @@ export default function Home() {
                 </Link>
               );
             })()}
-            {h && (
+            {h && has('loans') && (
               <Link to="/loans" className="tile dark" aria-label="Loans">
                 <span className="tile-label">People owe you</span>
                 <Money value={h.loans.owed_to_me} className="tile-amt" />
@@ -281,7 +252,7 @@ export default function Home() {
             )}
           </div>
 
-          <section className="home-pots" data-tour="home-pots">
+          {withPots ? <section className="home-pots" data-tour="home-pots">
             <div className="section-head">
               <span className="section-title">Pots</span>
               <Link to="/pots" className="link-btn">See all</Link>
@@ -301,7 +272,25 @@ export default function Home() {
                 </button>
               )}
             </div>
-          </section>
+          </section> : (
+            <section className="home-pots" data-tour="home-recent">
+              <div className="section-head">
+                <span className="section-title">Latest payments</span>
+                {!!recent.data?.length && <Link to="/transactions" className="link-btn">See all</Link>}
+              </div>
+              <div className="plain-list">
+                {recent.data?.map((t) => (
+                  <Link key={t.id} to="/transactions" className="plain-row">
+                    <Avatar name={t.counterparty || (t.direction === 'debit' ? 'Out' : 'In')} size={34} />
+                    <span className="grow" style={{ minWidth: 0 }}><span className="ellipsis" style={{ display: 'block' }}>{t.counterparty || (t.direction === 'debit' ? 'Money out' : 'Money in')}</span>
+                      <span className="tiny muted">{dayLabel(t.occurred_at)}</span></span>
+                    <span className="num" style={t.direction === 'credit' ? { color: 'var(--pos)' } : undefined}>{pkr(t.amount, { sign: t.direction === 'credit' ? '+' : '' }).replace('PKR ', '')}</span>
+                  </Link>
+                ))}
+                {recent.data?.length === 0 && <div className="plain-row muted">Nothing yet. Tap + to add your first.</div>}
+              </div>
+            </section>
+          )}
           </div>
         </div>
       )}
@@ -310,8 +299,7 @@ export default function Home() {
       {sheet === 'pot' && <NewPotSheet onClose={() => setSheet(null)} />}
       {sheet === 'move' && pots.data && <MoveMoneySheet pots={pots.data} onClose={() => setSheet(null)} />}
       {sheet === 'txn' && accounts.data && <AddTransactionSheet accounts={accounts.data} onClose={() => setSheet(null)} />}
-      {(sheet === 'ask' || sheet === 'voice') && accounts.data && pots.data && <AskTallySheet accounts={accounts.data} pots={pots.data} voice={sheet === 'voice'} onClose={() => setSheet(null)} />}
-      {sheet === 'aioptin' && <AiOptInSheet onClose={() => setSheet(null)} onOn={async () => { setUser(await api.updateMe({ llm_opt_in: true })); refresh('data'); setSheet('ask'); }} />}
+      {sheet === 'ask' && h && <AskSheets home={h} onClose={() => setSheet(null)} />}
       {sheet === 'cash' && accounts.data && pots.data && <QuickCashSheet accounts={accounts.data} pots={pots.data} onClose={() => setSheet(null)} onMore={() => setSheet('txn')} />}
       {sheet === 'income' && user && <IncomeDaySheet day={user.income_day} on={user.next_income_on ?? null} onClose={() => setSheet(null)} onSave={async (p) => { setUser(await api.updateMe(p)); setSheet(null); }} />}
     </div>
