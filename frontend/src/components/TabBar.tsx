@@ -1,8 +1,6 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import type { LucideIcon } from 'lucide-react';
-
-export interface Tab { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: boolean; also?: string[] }
+import type { Tab } from '../lib/features';
 
 const PAD = 4; // the bar's side padding, matches .tabbar padding
 
@@ -66,7 +64,7 @@ export default function TabBar({ tabs, compact, count }: { tabs: Tab[]; compact:
   const cls = ['tabbar', compact && 'compact', pos !== null && 'dragging'].filter(Boolean).join(' ');
   return (
     <nav
-      ref={bar} className={cls} aria-label="Main"
+      ref={bar} className={cls} aria-label="Main" style={{ ['--tabs' as string]: tabs.length }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onClickCapture={(e) => { if (swallowClick.current) { e.preventDefault(); e.stopPropagation(); } }}
     >

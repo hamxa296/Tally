@@ -5,6 +5,7 @@ import { CalendarClock, Check, Gauge, Plus, Repeat as RepeatIcon, Trash2 } from 
 import { api } from '../api/client';
 import type { Commitment, Label, Limit, LimitPeriod, Pot, Repeat, SpottedBill } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
+import { useFeatures } from '../lib/features';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor, potLabel } from '../lib/pots';
 import { ErrorNote, InfoTip, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
@@ -81,11 +82,12 @@ export function LimitSheet({ pot, label, limits, onClose }: { pot: Pot | null; l
 
 function CommitmentSheet({ pots, c, onClose }: { pots: Pot[]; c?: Commitment; onClose: () => void }) {
   const toast = useToast();
+  const withPots = useFeatures().has('pots');
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
   const [name, setName] = useState(c?.name ?? '');
   const [amount, setAmount] = useState(c?.amount ?? '');
   const [due, setDue] = useState(c?.due_date ?? todayISO());
-  const [pot, setPot] = useState<string>(c?.pot_id ? String(c.pot_id) : String(choices.find((p) => p.kind === 'user')?.id ?? ''));
+  const [pot, setPot] = useState<string>(c?.pot_id ? String(c.pot_id) : !withPots ? '' : String(choices.find((p) => p.kind === 'user')?.id ?? ''));
   const [repeat, setRepeat] = useState<Repeat | ''>(c?.repeat ?? '');
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
@@ -112,12 +114,12 @@ function CommitmentSheet({ pots, c, onClose }: { pots: Pot[]; c?: Commitment; on
             <option value="year">Every year</option>
           </Select>
         </label>
-        <label className="field">Paid from
+        {withPots && <label className="field">Paid from
           <Select className="input" value={pot} onChange={(e) => setPot(e.target.value)}>
             <option value="">No pot</option>
             {choices.map((p) => <option key={p.id} value={p.id}>{potLabel(p)}</option>)}
           </Select>
-        </label>
+        </label>}
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy || !name.trim()} onClick={save}>{c ? 'Save' : 'Add bill'}</button>
         {c && <button className="btn danger block" disabled={busy} onClick={async () => { await api.deleteCommitment(c.id); refresh('data'); toast('Bill deleted'); onClose(); }}><Trash2 size={16} /> Delete</button>}
@@ -153,6 +155,7 @@ function SpottedRow({ b }: { b: SpottedBill }) {
 }
 
 export default function Plan() {
+  const withPots = useFeatures().has('pots');
   const toast = useToast();
   const limits = useLoad(api.limits, [], 'limits');
   const bills = useLoad(() => api.commitments(), [], 'commitments');
@@ -165,7 +168,7 @@ export default function Plan() {
   const perLabel = (limits.data ?? []).filter((l) => !!l.label_id);
   const limitedLabels = (labels.data ?? []).filter((x) => perLabel.some((l) => l.label_id === x.id));
   const freeLabels = (labels.data ?? []).filter((x) => !x.archived && !perLabel.some((l) => l.label_id === x.id));
-  const userPots = (pots.data ?? []).filter((p) => p.kind === 'user' && !p.archived);
+  const userPots = (withPots ? pots.data ?? [] : []).filter((p) => p.kind === 'user' && !p.archived);
   const totalDue = (bills.data ?? []).reduce((s, c) => s + toPaisa(c.amount), 0) / 100;
 
   return (
@@ -187,7 +190,7 @@ export default function Plan() {
             )}
             <div className="list">
               {bills.data.map((c) => {
-                const p = pots.data!.find((x) => x.id === c.pot_id);
+                const p = withPots ? pots.data!.find((x) => x.id === c.pot_id) : undefined;
                 const overdue = c.due_date < todayISO();
                 return (
                   <div key={c.id} className="item">
@@ -215,7 +218,7 @@ export default function Plan() {
             </div>
             {overall.map((l) => <LimitBar key={l.id} l={l} label={`All spending ${PERIOD_NOW[l.period].toLowerCase()}`} />)}
             {overall.length === 0 && <p className="small muted" style={{ margin: 0 }}>No overall limit yet.</p>}
-            <div className="list" style={{ borderTop: '1px solid var(--line)', marginTop: 4 }}>
+            {withPots && <div className="list" style={{ borderTop: '1px solid var(--line)', marginTop: 4 }}>
               {userPots.map((p) => {
                 const ls = perPot.filter((l) => l.pot_id === p.id);
                 return (
@@ -225,7 +228,7 @@ export default function Plan() {
                   </button>
                 );
               })}
-            </div>
+            </div>}
             <div className="list" aria-label="Label limits" style={{ borderTop: '1px solid var(--line)' }}>
               {limitedLabels.map((x) => (
                 <button key={x.id} className="item" style={{ padding: '12px 0', display: 'block' }} onClick={() => setSheet({ limit: null, label: x })}>

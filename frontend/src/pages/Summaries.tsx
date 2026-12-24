@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Download, Inbox } from 'lucide-react';
 import { api } from '../api/client';
 import type { Period, Report } from '../api/types';
 import { useLoad } from '../lib/data';
+import { useFeatures } from '../lib/features';
 import { pkr, toPaisa } from '../lib/money';
 import { useSession } from '../lib/session';
 import { ExportSheet } from '../components/Export';
@@ -87,6 +88,8 @@ function DigestSettings() {
 
 /** Spending review (SRS 4.20): where the money went in a day, week or month, and what's left. */
 export default function Summaries() {
+  const { has } = useFeatures();
+  const withPots = has('pots');
   const [params, setParams] = useSearchParams();
   const period = (['day', 'week', 'month'].includes(params.get('period') ?? '') ? params.get('period') : 'week') as Period;
   const date = params.get('date') ?? today();
@@ -127,7 +130,7 @@ export default function Summaries() {
             <div className="totals-row">
               <span><small className="muted">Came in</small><b className="amt in">{pkr(data.money_in)}</b></span>
               <span><small className="muted">{pk(data.net) >= 0 ? 'Saved' : 'More out than in'}</small><b className="amt">{pkr(String(Math.abs(Number(data.net))))}</b></span>
-              {data.free_now && <span><small className="muted">Free to spend now</small><b className="amt">{pkr(data.free_now)}</b></span>}
+              {data.free_now && <span><small className="muted">{withPots ? 'Free to spend now' : 'Your money now'}</small><b className="amt">{pkr(data.free_now)}</b></span>}
             </div>
           </section>
 
@@ -172,13 +175,13 @@ export default function Summaries() {
             </section>
             <div className="stack">
               <Days r={data} />
-              <section className="card pad stack" aria-label="By pot">
+              {withPots && <section className="card pad stack" aria-label="By pot">
                 <b>Which pots paid</b>
                 {data.by_pot.length === 0 && <p className="muted small" style={{ margin: 0 }}>Nothing yet.</p>}
                 {data.by_pot.map((x) => (
                   <div key={x.pot_id ?? 'none'} className="row small"><span className="grow">{x.name}</span><b>{pkr(x.amount)}</b></div>
                 ))}
-              </section>
+              </section>}
             </div>
           </div>
 
@@ -193,12 +196,12 @@ export default function Summaries() {
               </div>
             </section>
             <section className="card pad stack" style={{ gap: 8 }} aria-label="Also">
-              <div><b>Also</b><InfoTip>Transfers between your own accounts and reversed payments aren’t spending, so they’re left out. Loans are shown here, not in Spent.</InfoTip></div>
+              <div><b>Also</b><InfoTip>Transfers between your own accounts and reversed payments aren’t spending, so they’re left out.{has('loans') && ' Loans are shown here, not in Spent.'}</InfoTip></div>
               {data.biggest && <div className="row small"><span className="grow ellipsis">Biggest: {data.biggest.payee || 'cash'}</span><b>{pkr(data.biggest.amount)}</b></div>}
-              {data.loans.lent && <div className="row small"><span className="grow">Lent to people</span><b>{pkr(data.loans.lent)}</b></div>}
-              {data.loans.paid_back_to_you && <div className="row small"><span className="grow">Paid back to you</span><b>{pkr(data.loans.paid_back_to_you)}</b></div>}
-              {data.loans.borrowed && <div className="row small"><span className="grow">Borrowed</span><b>{pkr(data.loans.borrowed)}</b></div>}
-              {data.loans.you_paid_back && <div className="row small"><span className="grow">You paid back</span><b>{pkr(data.loans.you_paid_back)}</b></div>}
+              {has('loans') && data.loans.lent && <div className="row small"><span className="grow">Lent to people</span><b>{pkr(data.loans.lent)}</b></div>}
+              {has('loans') && data.loans.paid_back_to_you && <div className="row small"><span className="grow">Paid back to you</span><b>{pkr(data.loans.paid_back_to_you)}</b></div>}
+              {has('loans') && data.loans.borrowed && <div className="row small"><span className="grow">Borrowed</span><b>{pkr(data.loans.borrowed)}</b></div>}
+              {has('loans') && data.loans.you_paid_back && <div className="row small"><span className="grow">You paid back</span><b>{pkr(data.loans.you_paid_back)}</b></div>}
               {pk(data.fees) > 0 && <div className="row small"><span className="grow">Bank fees</span><b>{pkr(data.fees)}</b></div>}
             </section>
           </div>

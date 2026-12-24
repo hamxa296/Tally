@@ -16,6 +16,7 @@ import Auth from './pages/Auth';
 import Home from './pages/Home';
 import { prefetch, setCacheOwner } from './lib/data';
 import { loadHome } from './lib/home';
+import { partOfScreen, shows, useFeatures } from './lib/features';
 import { savedUser } from './lib/session';
 import { auth, ping } from './api/client';
 import { Loader } from './components/Loading';
@@ -38,6 +39,9 @@ const More = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Mor
 const Summaries = lazy(() => import('./pages/Summaries'));
 const Transactions = lazy(() => import('./pages/Transactions'));
 const Notifications = lazy(() => import('./pages/Notifications'));
+const Welcome = lazy(() => import('./pages/Welcome'));
+const YourTally = lazy(() => import('./pages/YourTally'));
+const NotInYours = lazy(() => import('./pages/YourTally').then((m) => ({ default: m.NotInYours })));
 
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
@@ -53,6 +57,29 @@ function Public({ children }: { children: ReactNode }) {
   let back = '/';
   if (user) { try { back = sessionStorage.getItem('tally.after') || '/'; } catch { /* private mode */ } }
   return user ? <Navigate to={back} replace /> : <>{children}</>;
+}
+
+/** Someone new answers a few questions before the app opens, so it opens as their own (pages/Welcome.tsx). */
+function SetUp({ children }: { children: ReactNode }) {
+  const { user } = useSession();
+  const here = useLocation();
+  if (user?.setup_done !== false) return <>{children}</>;
+  if (here.pathname.startsWith('/pair/')) { try { sessionStorage.setItem('tally.after', here.pathname); } catch { /* private mode */ } }
+  return <Navigate to="/welcome" replace />;
+}
+
+/** A screen that belongs to a part of Tally: opened when that part is on, a way to turn it on when it isn't. */
+function Mine({ children }: { children: ReactNode }) {
+  const { has } = useFeatures();
+  const part = partOfScreen(useLocation().pathname);
+  return part && !has(part) ? <NotInYours part={part} /> : <>{children}</>;
+}
+
+/** Home, or Loans for someone whose Tally has no accounts. */
+function Front() {
+  const { parts } = useFeatures();
+  const { search } = useLocation();
+  return shows(parts, '/') ? <Home /> : <Navigate to={`/loans${search}`} replace />;
 }
 
 /**
@@ -81,22 +108,23 @@ export function App() {
             <Route path="/login" element={<Public><Auth mode="login" /></Public>} />
             <Route path="/register" element={<Public><Auth mode="register" /></Public>} />
             <Route path="/reset" element={<Public><Reset /></Public>} />
-            <Route element={<Private><Layout /></Private>}>
-              <Route index element={<Home />} />
-              <Route path="welcome" element={<Navigate to="/" replace />} />
-              <Route path="review" element={<Review />} />
-              <Route path="pots" element={<Pots />} />
-              <Route path="accounts" element={<Accounts />} />
-              <Route path="transactions" element={<Transactions />} />
-              <Route path="summaries" element={<Summaries />} />
-              <Route path="afford" element={<Afford />} />
-              <Route path="check-balance" element={<CheckBalancePage />} />
+            <Route path="/welcome" element={<Private><Welcome /></Private>} />
+            <Route element={<Private><SetUp><Layout /></SetUp></Private>}>
+              <Route index element={<Front />} />
+              <Route path="review" element={<Mine><Review /></Mine>} />
+              <Route path="pots" element={<Mine><Pots /></Mine>} />
+              <Route path="accounts" element={<Mine><Accounts /></Mine>} />
+              <Route path="transactions" element={<Mine><Transactions /></Mine>} />
+              <Route path="summaries" element={<Mine><Summaries /></Mine>} />
+              <Route path="afford" element={<Mine><Afford /></Mine>} />
+              <Route path="check-balance" element={<Mine><CheckBalancePage /></Mine>} />
               <Route path="settings" element={<Settings />} />
-              <Route path="settings/forwarding" element={<Forwarding />} />
+              <Route path="settings/yours" element={<YourTally />} />
+              <Route path="settings/forwarding" element={<Mine><Forwarding /></Mine>} />
               <Route path="more" element={<More />} />
-              <Route path="rules" element={<Rules />} />
-              <Route path="plan" element={<Plan />} />
-              <Route path="loans" element={<Loans />} />
+              <Route path="rules" element={<Mine><Rules /></Mine>} />
+              <Route path="plan" element={<Mine><Plan /></Mine>} />
+              <Route path="loans" element={<Mine><Loans /></Mine>} />
               <Route path="pair/:token" element={<PairLink />} />
               <Route path="notifications" element={<Notifications />} />
             </Route>

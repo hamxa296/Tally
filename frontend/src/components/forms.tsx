@@ -2,6 +2,7 @@ import { Select } from './Select';
 import { LabelPicker } from './Labels';
 import { useState, type FormEvent, useEffect } from 'react';
 import { potColor, potLabel } from '../lib/pots';
+import { useFeatures } from '../lib/features';
 import { Lock } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import type { Account, Pot } from '../api/types';
@@ -41,6 +42,7 @@ const BANKS = [
 ] as const;
 
 export function AddAccountSheet({ onClose }: { onClose: () => void }) {
+  const { has } = useFeatures();
   const toast = useToast();
   const [bank, setBank] = useState<(typeof BANKS)[number]['v']>('meezan');
   const [name, setName] = useState('');
@@ -70,11 +72,11 @@ export function AddAccountSheet({ onClose }: { onClose: () => void }) {
         {bank !== 'cash' && (
           <label className="field">Last 4 digits of the account
             <input className="input" inputMode="numeric" value={digits} onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="1234" />
-            <span className="tiny">Matches bank alerts to this account. Never enter the full number.</span>
+            <span className="tiny">{has('bank') ? 'Matches bank alerts to this account. Never' : 'Optional, to tell your accounts apart. Never'} enter the full number.</span>
           </label>
         )}
         <label className="field">Balance right now (PKR)<input className="input" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0" /></label>
-        <p className="small muted" style={{ margin: 0 }}>This money starts as <b>not in a pot yet</b>. Move it into pots to give it a job.</p>
+        {has('pots') && <p className="small muted" style={{ margin: 0 }}>This money starts as <b>not in a pot yet</b>. Move it into pots to give it a job.</p>}
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy}>Add account</button>
       </form>
@@ -214,7 +216,7 @@ export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]
   const [who, setWho] = useState('');
   const [label, setLabel] = useState<number | null>(null);
   const [when, setWhen] = useState(nowLocalInput());
-  const msg = 'Added. Give it a pot in Review.';
+  const withPots = useFeatures().has('pots');
   const { busy, error, setError, run } = useSubmit(() => onClose());
 
   if (!active.length) {
@@ -227,7 +229,9 @@ export function AddTransactionSheet({ accounts, onClose }: { accounts: Account[]
         if (!a) { e.preventDefault(); setError(new Error('Enter an amount greater than zero.')); return; }
         run(e, async () => {
           const r = await api.addTransaction({ account_id: acct, amount: a, direction: dir, occurred_at: `${when}:00+05:00`, counterparty: who.trim() || undefined, label_id: dir === 'debit' ? label : null });
-          toast(r.duplicate ? 'Already recorded, so nothing was added.' : r.transaction.status === 'assigned' ? 'Added and sorted by a rule.' : msg);
+          toast(r.duplicate ? 'Already recorded, so nothing was added.' : r.transaction.status === 'assigned' ? 'Added and sorted by a rule.' : withPots ? 'Added. Give it a pot in Review.' : 'Added');
+          // Without pots there is nothing left to ask, so it doesn't wait in Review.
+          if (!withPots && !r.duplicate && r.transaction.status === 'pending') await api.assign(r.transaction.id, dir === 'debit' ? 'purchase' : 'income', null);
         });
       }}>
         <div className="chips">
