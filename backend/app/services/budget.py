@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Commitment, Direction, Intent, Label, LimitPeriod, Pot, PotKind, SpendingLimit, Transaction, TxnStatus,
 )
-from app.services import ledger
+from app.services import features, ledger
 from app.services.ledger import InvalidOperation, NotFound
 
 PKT = ZoneInfo("Asia/Karachi")
@@ -103,6 +103,12 @@ def limit_statuses(db: Session, user_id: int, extra: int = 0, extra_pot: int | N
             s += extra
         out.append(LimitStatus(lim.id, lim.pot_id, lim.period, lim.amount, s, lim.label_id))
     return out
+
+
+def shown_limits(db: Session, user_id: int) -> list[LimitStatus]:
+    """The limits this person can see and be warned about: none on a pot while their Tally has no pots."""
+    pots = features.POTS in features.of_id(db, user_id)
+    return [x for x in limit_statuses(db, user_id) if pots or x.pot_id is None]
 
 
 def _check_pot(db: Session, user_id: int, pot_id: int | None) -> None:

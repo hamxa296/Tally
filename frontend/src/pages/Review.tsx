@@ -7,8 +7,9 @@ import { useSession } from '../lib/session';
 import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel, time } from '../lib/dates';
+import { useFeatures } from '../lib/features';
 import { pkr, toPaisa } from '../lib/money';
-import { INTENT_LABEL, potColor, potLabel } from '../lib/pots';
+import { INTENT_LABEL, onlyPot, potColor, potLabel } from '../lib/pots';
 import { Avatar, ErrorNote, InfoTip, Money, Skeleton, TallyMark, TallyProgress, useToast } from '../components/ui';
 import { NewPotSheet } from '../components/forms';
 import { TransferPotsCard } from '../components/TransferPots';
@@ -71,8 +72,10 @@ const sugKey = (s?: Suggestion) => (s ? `${s.intent}|${s.pot_id}|${s.loan_action
 function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; pots: Pot[]; accounts: Account[]; sug?: Suggestion; onSkip?: () => void; ai?: boolean }) {
   const toast = useToast();
   const out = t.direction === 'debit';
+  const { has } = useFeatures();
+  const withPots = has('pots');
   const [intent, setIntentRaw] = useState<Intent>(sug?.intent ?? (out ? 'purchase' : 'income'));
-  const [pot, setPotRaw] = useState<number | null>(sug?.pot_id ?? null);
+  const [pot, setPotRaw] = useState<number | null>(withPots ? sug?.pot_id ?? null : onlyPot(pots));
   const following = !!sug && intent === sug.intent && pot === sug.pot_id;
   const [busy, setBusy] = useState(false);
   const [splitting, setSplitting] = useState(false);
@@ -89,7 +92,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
   const sk = sugKey(sug);
   useEffect(() => {
     if (!sug || touched.current) return;
-    setIntentRaw(sug.intent); setPotRaw(sug.pot_id); setLoanRaw(loanChoiceFrom(t, sug));
+    setIntentRaw(sug.intent); setPotRaw(withPots ? sug.pot_id : onlyPot(pots)); setLoanRaw(loanChoiceFrom(t, sug));
   }, [sk]); // eslint-disable-line react-hooks/exhaustive-deps
   const isTransfer = intent === 'own_transfer';
   const [otherAcct, setOtherAcct] = useState<number | null>(null);
@@ -98,7 +101,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
 
   const chosen = choices.find((p) => p.id === pot);
   // REQ-LED-17: money out has to come from a pot that holds it
-  const short = (p: Pot) => out && toPaisa(p.balance) < toPaisa(t.amount);
+  const short = (p: Pot) => withPots && out && toPaisa(p.balance) < toPaisa(t.amount);
   const anyShort = choices.some(short);
   useEffect(() => { if (chosen && short(chosen)) setPotRaw(null); }, [chosen?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const unalloc = pots.find((p) => p.kind === 'unallocated');
@@ -119,7 +122,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
     setBusy(true);
     setError(undefined);
     try {
-      const where = needsPot ? chosen?.name : INTENT_LABEL[intent];
+      const where = needsPot && withPots ? chosen?.name : INTENT_LABEL[intent];
       if (asRule) {
         const r = await api.createRule({ counterparty_text: t.counterparty, direction: t.direction, intent, pot_id: needsPot ? pot : null, apply_now: true });
         refresh('data');
@@ -147,7 +150,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
       }
       await api.assign(t.id, intent, needsPot ? pot : null, undefined, labelled ? label : undefined);
       refresh('data');
-      toast(`Sorted into ${where}`, {
+      toast(withPots ? `Sorted into ${where}` : `Marked as ${INTENT_LABEL[intent].toLowerCase()}`, {
         label: 'Undo',
         run: async () => { await api.unassign(t.id); refresh('data'); },
       });
@@ -164,7 +167,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
     : isLoan && !loanReady(loan) ? 'Add the loan details'
     : needsPot && pot === null ? 'Choose a pot'
     : isLoan ? 'Record loan'
-    : needsPot && chosen ? `Sort into ${potLabel(chosen)}`
+    : needsPot && withPots && chosen ? `Sort into ${potLabel(chosen)}`
     : `Sort as ${INTENT_LABEL[intent].toLowerCase()}`;
 
   return (
@@ -191,7 +194,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
       <div className="stack" style={{ gap: 10 }}>
         <div className="ro-q">{ai ? 'Or sort it yourself: what was it?' : 'What was it?'}</div>
         <div className="ro-intents" role="group" aria-label="What was it?">
-          {(out ? OUT_INTENTS : IN_INTENTS).filter((i) => i !== 'reversal' || t.related_txn_id != null).map((i) => (
+          {(out ? OUT_INTENTS : IN_INTENTS).filter((i) => (i !== 'reversal' || t.related_txn_id != null) && (has('loans') || !i.startsWith('loan'))).map((i) => (
             <button key={i} type="button" aria-pressed={intent === i} className={intent === i ? 'on' : ''} onClick={() => setIntent(i)}>
               {INTENT_LABEL[i]}
             </button>
@@ -201,7 +204,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
 
       {isLoan && <LoanFields t={t} c={loan} onChange={setLoan} />}
 
-      {needsPot ? (
+      {needsPot && !withPots ? null : needsPot ? (
         <div className="stack" style={{ gap: 10 }}>
           <div className="ro-q">{out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
           <div className="ro-pots">
@@ -225,7 +228,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
         </div>
       ) : (
         isTransfer ? <OtherAccountField t={t} accounts={accounts} value={otherAcct} onChange={setOtherAcct} />
-          : <div className="small muted">No pot changes.</div>
+          : withPots ? <div className="small muted">No pot changes.</div> : null
       )}
 
       {labelled && <LabelPicker value={label} onChange={setLabel} title="What was it for?" compact />}
@@ -237,7 +240,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
             <Wand2 size={14} /> Save as rule
           </button>
         )}
-        {!isTransfer && intent !== 'reversal' && (
+        {!isTransfer && intent !== 'reversal' && (withPots || has('loans')) && (
           <button type="button" className="link-btn" disabled={busy} onClick={() => setSplitting(true)}><Scissors size={14} /> Split it</button>
         )}
         <button type="button" className="link-btn quiet" disabled={busy}
@@ -288,6 +291,7 @@ function EmailCopy({ id }: { id: number }) {
 }
 
 export default function Review() {
+  const withPots = useFeatures().has('pots');
   const { user } = useSession();
   const pending = useLoad(() => api.transactions('pending', 500), [], 'txns:pending:500');
   const items = useLoad(api.review, [], 'review-items');
@@ -295,7 +299,7 @@ export default function Review() {
   const accounts = useLoad(api.accounts, [], 'accounts');
   const recent = useLoad(() => api.transactions('assigned', 5), [], 'txns:assigned:5');
   const sugs = useLoad(api.suggestions, [], 'suggestions');
-  const transfers = useLoad(api.transfersNeedingPots, [], 'transfers-pots');
+  const transfers = useLoad(api.transfersNeedingPots, [], 'transfers-pots', { skip: !withPots });
   const unpaired = useLoad(api.transfersUnpaired, [], 'transfers-unpaired');
   const suspected = useLoad(api.transfersSuspected, [], 'transfers-suspected');
   const [hidden, setHidden] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(SUSPECT_HIDE) || '[]'); } catch { return []; } });
@@ -317,7 +321,7 @@ export default function Review() {
   const most = useRef(0);
   most.current = Math.max(most.current, list.length);
   const doneHere = most.current - list.length;
-  const total = list.length + (items.data?.length ?? 0) + (transfers.data?.length ?? 0) + (unpaired.data?.length ?? 0) + suspects.length;
+  const total = list.length + (items.data?.length ?? 0) + (withPots ? transfers.data?.length ?? 0 : 0) + (unpaired.data?.length ?? 0) + suspects.length;
   const ready = pending.data && pots.data && accounts.data && items.data;
   useEffect(() => { document.title = total ? `(${total}) Review · Tally` : 'Review · Tally'; return () => { document.title = 'Tally'; }; }, [total]);
 
@@ -358,7 +362,7 @@ export default function Review() {
 
           {(unpaired.data ?? []).map((t) => <MissingSideCard key={t.id} t={t} accounts={accounts.data!} />)}
 
-          {(transfers.data ?? []).map((t) => <TransferPotsCard key={t.transaction_id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
+          {withPots && (transfers.data ?? []).map((t) => <TransferPotsCard key={t.transaction_id} t={t} pots={pots.data!} accounts={accounts.data!} />)}
 
           {current && (
             <ReviewCard key={current.id} t={current} pots={pots.data!} accounts={accounts.data!} ai={!!user?.llm_opt_in}
@@ -373,7 +377,7 @@ export default function Review() {
             <div className="empty">
               <div className="ring"><TallyMark size={44} /></div>
               <h2 style={{ fontSize: 22, margin: '0 0 6px' }}>All caught up</h2>
-              <p className="muted small" style={{ margin: 0 }}>Every transaction is in a pot.</p>
+              <p className="muted small" style={{ margin: 0 }}>{withPots ? 'Every transaction is in a pot.' : 'Every payment is sorted.'}</p>
               <Link to="/summaries" className="btn soft" style={{ marginTop: 16 }}><LineChart size={17} /> See this month’s spending</Link>
             </div>
           )}
@@ -388,7 +392,7 @@ export default function Review() {
                     <div key={t.id} className="item">
                       <Avatar name={t.counterparty} />
                       <span className="grow"><b className="ellipsis" style={{ display: 'block' }}>{t.counterparty || 'Transaction'}</b>
-                        <span className="sub">{INTENT_LABEL[t.intent ?? 'other']}{p ? ` · ${potLabel(p)}` : ''}{t.auto_sorted ? ' · sorted by Tally' : ''}</span></span>
+                        <span className="sub">{INTENT_LABEL[t.intent ?? 'other']}{p && withPots ? ` · ${potLabel(p)}` : ''}{t.auto_sorted ? ' · sorted by Tally' : ''}</span></span>
                       {t.auto_sorted && <button className="btn sm" aria-label={`Undo ${t.counterparty || 'transaction'}`} onClick={async () => { await api.unassign(t.id); refresh('data'); }}>Undo</button>}
                       <span className={`amt${t.direction === 'credit' ? ' in' : ''}`}>{pkr(t.amount, { sign: t.direction === 'debit' ? '-' : '+' })}</span>
                     </div>
@@ -399,7 +403,7 @@ export default function Review() {
           )}
         </div>
       )}
-      {pots.data && <div className="review-newpot"><button className="link-btn" onClick={() => setNewPot(true)}><Plus size={14} /> New pot</button></div>}
+      {withPots && pots.data && <div className="review-newpot"><button className="link-btn" onClick={() => setNewPot(true)}><Plus size={14} /> New pot</button></div>}
       {newPot && <NewPotSheet onClose={() => setNewPot(false)} />}
     </div>
   );

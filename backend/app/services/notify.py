@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.models import (Commitment, Loan, LoanDirection, Notification, PushSubscription, ReviewItem, Transaction,
                         TxnStatus, User)
+from app.services import features
 
 log = logging.getLogger(__name__)
 PKT = timezone(timedelta(hours=5))
@@ -35,7 +36,22 @@ KINDS = {
     "due": "Bills and loans due",
     "digest": "Spending reviews",
 }
+_KIND_PART = {"money": features.BANK, "review": features.BANK, "limit": features.PLAN, "friend": features.LOANS,
+              "digest": features.MONEY}
 DIGEST_HOUR = 21  # 9 pm Pakistan time: the day is mostly over
+
+
+def kinds_for(user: User) -> dict[str, str]:
+    """The kinds this person can get, so Settings doesn't list switches for parts they don't use."""
+    on = features.of(user)
+    out = {k: v for k, v in KINDS.items() if k not in _KIND_PART or _KIND_PART[k] in on}
+    if features.PLAN not in on:
+        out["due"] = "Loans due"
+        if features.LOANS not in on:
+            del out["due"]
+    elif features.LOANS not in on:
+        out["due"] = "Bills due"
+    return out
 
 
 def _money(paisa: int) -> str:
@@ -54,7 +70,10 @@ class _Out:
 
 def notify(db: Session, user_id: int, kind: str, title: str, body: str | None = None,
            link: str | None = None, key: str | None = None) -> Notification | None:
-    """Record one notification (and queue its push). Returns None when this key was already used."""
+    """Record one notification (and queue its push). Returns None when this key was already used, or when it
+    is about a part of Tally this person has turned off: a loans-only Tally never talks about bills."""
+    if not features.shows(db.get(User, user_id), link):
+        return None
     key = (key or f"{kind}:{datetime.now(timezone.utc).timestamp()}")[:100]
     if db.scalar(select(Notification.id).where(Notification.user_id == user_id, Notification.key == key)):
         return None
@@ -130,8 +149,13 @@ def settle(db: Session, user_id: int) -> int:
 def unread_count(db: Session, user_id: int) -> int:
     """The bell and the app icon number: unread notifications, after clearing the ones already done."""
     settle(db, user_id)
-    return db.scalar(select(func.count()).select_from(Notification).where(
-        Notification.user_id == user_id, Notification.read_at.is_(None))) or 0
+    return _unread(db, db.get(User, user_id))
+
+
+def _unread(db: Session, user: User) -> int:
+    """Unread notifications this person can act on: ones about a part they turned off since don't count."""
+    links = db.execute(select(Notification.link).where(Notification.user_id == user.id, Notification.read_at.is_(None)))
+    return sum(features.shows(user, link) for (link,) in links)
 
 
 # ---------------------------------------------------------------- push, after commit
@@ -188,8 +212,7 @@ def deliver(bind, pending: list[_Out], settings: Settings | None = None) -> int:
             if user is None or out.kind in (user.push_off or "").split(","):
                 continue
             # The number for the app icon, so it changes the moment the push lands, not when the app is next opened.
-            badge = s.scalar(select(func.count()).select_from(Notification).where(
-                Notification.user_id == out.user_id, Notification.read_at.is_(None))) or 0
+            badge = _unread(s, user)
             payload = json.dumps({"title": out.title, "body": out.body or "", "url": out.link or "/notifications",
                                   "tag": f"tally-{out.kind}", "id": out.id, "badge": badge}).encode()
             for sub in s.scalars(select(PushSubscription).where(PushSubscription.user_id == out.user_id)):
@@ -221,14 +244,16 @@ def after_alert(db: Session, user_id: int, result) -> None:
                 db.refresh(t)
         out = t.direction.value == "debit"
         who = (t.counterparty or "").strip()
+        pots = features.POTS in features.of_id(db, user_id)
         title = f"{'Spent' if out else 'Received'} {_money(t.amount)}" + (f" · {who[:40]}" if who else "")
         if result.paired_with:
             title, body, link = f"Moved {_money(t.amount)} between your accounts", "Matched both sides of the transfer.", "/transactions"
         elif t.status == TxnStatus.pending:
-            body, link = "Tap to choose which pot it came from." if out else "Tap to choose where it goes.", "/review"
+            body, link = ("Tap to say what it was." if not pots else "Tap to choose which pot it came from." if out
+                          else "Tap to choose where it goes."), "/review"
         else:
             from app.models import Pot
-            pot = db.get(Pot, t.pot_id) if t.pot_id else None
+            pot = db.get(Pot, t.pot_id) if t.pot_id and pots else None
             body, link = (f"Sorted into {pot.name}." if pot else "Sorted by your rule."), "/transactions"
             if t.auto_sorted:
                 body = f"Sorted into {pot.name} like last time. Tap to change." if pot else body
@@ -245,7 +270,7 @@ def check_limits(db: Session, user_id: int) -> None:
     """Once per limit, period and level: at 80% and when it's gone over (REQ-NOT-06)."""
     from app.models import Pot
     from app.services import budget
-    for st in budget.limit_statuses(db, user_id):
+    for st in budget.shown_limits(db, user_id):
         level = st.level
         if level not in ("warn", "over"):
             continue

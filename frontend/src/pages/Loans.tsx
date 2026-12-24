@@ -1,15 +1,19 @@
 import { Select } from '../components/Select';
 import { DateField } from '../components/DateField';
-import { useMemo, useState, type FormEvent } from 'react';
-import { ChevronDown, ChevronUp, Bell, Plus, Share2, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronUp, Bell, Mic, Plus, Share2, Trash2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../api/client';
 import type { LoanDirection, LoanPayment, Person, ReviewAction, Pot, RegisteredLoan, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel } from '../lib/dates';
+import { useFeatures } from '../lib/features';
+import { useHome } from '../lib/home';
 import { parseAmount, pkr, toPaisa } from '../lib/money';
 import { potColor } from '../lib/pots';
 import { Avatar, ConfirmSheet, ErrorNote, InfoTip, Money, Sheet, Skeleton, TallyMark, useToast } from '../components/ui';
+import { AskSheets, HomeHead, useHidden } from '../components/HomeHead';
 import { dueLabel, todayISO } from './Plan';
 import { PersonPicker, looksLike, nameWords, type PersonPick } from '../components/PersonPicker';
 
@@ -41,6 +45,7 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
   const [claim, setClaim] = useState(false);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
+  const withPots = useFeatures().has('pots');
   const w = WORDS[direction];
   const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
 
@@ -84,12 +89,12 @@ function LoanForm({ loan, pots, onClose }: { loan?: RegisteredLoan; pots: Pot[];
           {!loan && <div className="field grow">Date<DateField value={started} onChange={setStarted} max={todayISO()} label="Date" /></div>}
           <div className="field grow">Due (optional)<DateField value={due} onChange={setDue} placeholder="No due date" label="Due" clearable /></div>
         </div>
-        <label className="field">{w.pot} (optional)
+        {withPots && <label className="field">{w.pot} (optional)
           <Select className="input" value={pot} onChange={(e) => setPot(e.target.value ? +e.target.value : '')}>
             <option value="">No pot</option>
             {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
-        </label>
+        </label>}
         <label className="field">Note (optional)<input className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For the trip, books…" /></label>
         <ErrorNote error={error} />
         <button className="btn primary block" disabled={busy || !person.trim() || !amount}>{loan ? 'Save' : 'Add loan'}</button>
@@ -213,8 +218,10 @@ function ReviewCard({ it }: { it: ReviewItem }) {
 
 function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[]; onClose: () => void }) {
   const toast = useToast();
+  const { has } = useFeatures();
+  const money = has('money');
   const w = WORDS[loan.direction];
-  const txns = useLoad(() => api.transactions(undefined, 200), [], 'txns:all:200');
+  const txns = useLoad(() => api.transactions(undefined, 200), [], 'txns:all:200', { skip: !money });
   const [amount, setAmount] = useState(loan.outstanding);
   const [day, setDay] = useState(todayISO());
   const [txn, setTxn] = useState<number | ''>('');
@@ -247,7 +254,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
   if (confirmDelete) return <DeleteLoanSheet loan={loan} onClose={() => setConfirmDelete(false)} onDone={onClose} />;
   if (offline) return (
     <ConfirmSheet title="Mark as settled?" action="Mark settled" onClose={() => setOffline(false)}
-      body={<>The {pkr(loan.outstanding)} {loan.direction === 'lent' ? `${loan.person} still owes` : `you still owe ${loan.person}`} is marked as paid outside Tally, in cash or somewhere Tally doesn’t track. Your pots and accounts don’t change.</>}
+      body={<>The {pkr(loan.outstanding)} {loan.direction === 'lent' ? `${loan.person} still owes` : `you still owe ${loan.person}`} is marked as paid outside Tally, in cash or somewhere Tally doesn’t track. Your {has('pots') ? 'pots and accounts' : 'accounts'} don’t change.</>}
       onConfirm={async () => { await api.addLoanPayment(loan.id, { amount: loan.outstanding, paid_at: startOfDay(todayISO()), note: OFFLINE_NOTE }); refresh('data'); toast('Marked as settled'); onClose(); }} />
   );
   return (
@@ -255,7 +262,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
       <div className="stack">
         <div className="row">
           <span className="grow"><span className="small muted">{w.tag}</span><div className="amt" style={{ fontSize: 24 }}>{pkr(loan.outstanding)}</div></span>
-          <span className="small muted" style={{ textAlign: 'right' }}>of {pkr(loan.amount)}<br />{loan.pot_name ? `Pot: ${loan.pot_name}` : ''}</span>
+          <span className="small muted" style={{ textAlign: 'right' }}>of {pkr(loan.amount)}<br />{loan.pot_name && has('pots') ? `Pot: ${loan.pot_name}` : ''}</span>
         </div>
         {loan.note && <div className="small muted">{loan.note}</div>}
         {loan.payments.length > 0 && (
@@ -271,12 +278,12 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
         {!loan.settled && (
           <form className="stack card pad" onSubmit={pay}>
             <b>{w.repay}</b>
-            <label className="field">Match a transaction (optional)
+            {money && <label className="field">Match a transaction (optional)
               <Select className="input" value={txn} onChange={(e) => { const v = e.target.value ? +e.target.value : ''; setTxn(v); const t = matching.find((x) => x.id === v); if (t) setAmount(fromPaisa(toPaisa(t.amount) - toPaisa(t.fee || '0'))); }}>
                 <option value="">Type it in instead</option>
                 {matching.map((t) => <option key={t.id} value={t.id}>{dayLabel(t.occurred_at)} · {t.counterparty ?? 'Transaction'} · {pkr(t.amount)}</option>)}
               </Select>
-            </label>
+            </label>}
             <div className="row wrap" style={{ gap: 12 }}>
               <label className="field grow">Amount<input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
               {txn === '' && <div className="field grow">Date<DateField value={day} onChange={setDay} max={todayISO()} label="Date" /></div>}
@@ -286,7 +293,7 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
             <label className="field">Label (optional)<input className="input" maxLength={300} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Burger at Tuck, rent share…" /></label>
             <ErrorNote error={error} />
             <button className="btn primary block" disabled={busy}>Record repayment</button>
-            <button type="button" className="link-btn" style={{ alignSelf: 'center' }} onClick={() => setOffline(true)}>Settled outside Tally? Mark it settled</button>
+            {money && <button type="button" className="link-btn" style={{ alignSelf: 'center' }} onClick={() => setOffline(true)}>Settled outside Tally? Mark it settled</button>}
           </form>
         )}
         <div className="row" style={{ gap: 8 }}>
@@ -301,9 +308,10 @@ function LoanSheet({ loan, pots, onClose }: { loan: RegisteredLoan; pots: Pot[];
 /** Asks before a loan goes, in the app's own sheet. Repayments recorded against it go with it. */
 function DeleteLoanSheet({ loan, onClose, onDone }: { loan: RegisteredLoan; onClose: () => void; onDone?: () => void }) {
   const toast = useToast();
+  const money = useFeatures().has('money');
   return (
     <ConfirmSheet title={`Delete this loan?`} action="Delete loan" onClose={onClose}
-      body={<>{loan.direction === 'borrowed' ? 'You borrowed' : 'You lent'} {pkr(loan.amount)} {loan.direction === 'borrowed' ? 'from' : 'to'} {loan.person}{loan.payments.length ? `, with ${loan.payments.length} repayment${loan.payments.length === 1 ? '' : 's'}` : ''}. It comes off your loans{loan.transaction_id || loan.payments.some((p) => p.transaction_id) ? ', and the payments sorted as it go back to Review to sort again' : ''}.</>}
+      body={<>{loan.direction === 'borrowed' ? 'You borrowed' : 'You lent'} {pkr(loan.amount)} {loan.direction === 'borrowed' ? 'from' : 'to'} {loan.person}{loan.payments.length ? `, with ${loan.payments.length} repayment${loan.payments.length === 1 ? '' : 's'}` : ''}. It comes off your loans{money && (loan.transaction_id || loan.payments.some((p) => p.transaction_id)) ? ', and the payments sorted as it go back to Review to sort again' : ''}.</>}
       onConfirm={async () => { await api.deleteLoan(loan.id); refresh('data'); toast('Loan deleted'); (onDone ?? onClose)(); }} />
   );
 }
@@ -353,6 +361,7 @@ function groupByPerson(all: RegisteredLoan[]): Group[] {
 
 function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClose: () => void }) {
   const toast = useToast();
+  const money = useFeatures().has('money');
   const me = people.find((x) => `p${x.id}` === g.key);
   const [name, setName] = useState(g.name);
   const [into, setInto] = useState<number | ''>('');
@@ -386,9 +395,9 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
         <LinkBox me={me} />
         {!me.linked && (
           <div className="card pad stack">
-            <b>Not a loan at all?</b>
-            <span className="small muted">For a shop, a fee or a mistake. {me.name}’s loans are removed, and payments sorted as them go back to Review to sort again.</span>
-            <button className="btn danger block" disabled={busy} onClick={() => setClearing(true)}>Not a loan</button>
+            <b>{money ? 'Not a loan at all?' : `Remove ${me.name}?`}</b>
+            <span className="small muted">{money ? `For a shop, a fee or a mistake. ${me.name}’s loans are removed, and payments sorted as them go back to Review to sort again.` : 'Added by mistake? Their loans go too.'}</span>
+            <button className="btn danger block" disabled={busy} onClick={() => setClearing(true)}>{money ? 'Not a loan' : 'Remove'}</button>
           </div>
         )}
         <ErrorNote error={error} />
@@ -400,14 +409,15 @@ function PersonSheet({ g, people, onClose }: { g: Group; people: Person[]; onClo
 /** "Not a loan": removes the person and their loans, and sends their payments back to Review. */
 function NotLoansSheet({ person, onClose, onDone }: { person: { id: number; name: string }; onClose: () => void; onDone?: () => void }) {
   const toast = useToast();
+  const money = useFeatures().has('money');
   return (
-    <ConfirmSheet title={`${person.name} isn’t a loan?`} action="Remove and send back"
-      body={<>{person.name} and their loans come off this page. Payments sorted as them go back to Review, where you can sort them as spending or income.</>}
+    <ConfirmSheet title={money ? `${person.name} isn’t a loan?` : `Remove ${person.name}?`} action={money ? 'Remove and send back' : 'Remove'}
+      body={money ? <>{person.name} and their loans come off this page. Payments sorted as them go back to Review, where you can sort them as spending or income.</> : <>{person.name} and all their loans are deleted.</>}
       onClose={onClose}
       onConfirm={async () => {
         const r = await api.notLoans(person.id);
         refresh('data');
-        toast(r.sent_to_review ? `${r.sent_to_review} payment${r.sent_to_review === 1 ? '' : 's'} back in Review` : `${person.name} removed`);
+        toast(r.sent_to_review && money ? `${r.sent_to_review} payment${r.sent_to_review === 1 ? '' : 's'} back in Review` : `${person.name} removed`);
         (onDone ?? onClose)();
       }} />
   );
@@ -480,6 +490,7 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
     : [g.open ? `${openLoans.length} open ${openLoans.length === 1 ? 'loan' : 'loans'}` : `${g.loans.length} ${g.loans.length === 1 ? 'loan' : 'loans'}`, latest ? dayLabel(latest.started_at) : null].filter(Boolean).join(' · ');
   const amount = pkr(fromPaisa(Math.abs(g.net))).replace('PKR ', '');
   const toast = useToast();
+  const { has } = useFeatures();
   const [settling, setSettling] = useState(false);
   const personId = g.loans.find((l) => l.person_id != null)?.person_id ?? null;
   // Settled loans fold away under the open ones, so a person with history doesn't fill the page.
@@ -490,7 +501,7 @@ function PersonCard({ g, pots, open, toggle, onOpen, onEdit, onDelete }: { g: Gr
     <div className={`person${open ? ' open' : ''}`} data-testid="person-card">
       {settling && personId != null && (
         <ConfirmSheet title={`Settle everything with ${g.name}?`} action="Mark all settled" onClose={() => setSettling(false)}
-          body={<>{both ? `They owe ${pkr(fromPaisa(g.owed))} and you owe ${pkr(fromPaisa(g.owe))}` : g.owed > 0 ? `They owe ${pkr(fromPaisa(g.owed))}` : `You owe ${pkr(fromPaisa(g.owe))}`}. All of it is marked as paid outside Tally, in cash or somewhere Tally doesn’t track. Your pots and accounts don’t change.</>}
+          body={<>{both ? `They owe ${pkr(fromPaisa(g.owed))} and you owe ${pkr(fromPaisa(g.owe))}` : g.owed > 0 ? `They owe ${pkr(fromPaisa(g.owed))}` : `You owe ${pkr(fromPaisa(g.owe))}`}. All of it is marked as paid{has('money') ? ` outside Tally, in cash or somewhere Tally doesn’t track. Your ${has('pots') ? 'pots and accounts' : 'accounts'} don’t change.` : ' back.'}</>}
           onConfirm={async () => { const r = await api.settleOffline(personId); refresh('data'); toast(`Settled with ${g.name}${r.cleared > 1 ? ` · ${r.cleared} loans cleared` : ''}`); setSettling(false); }} />
       )}
       <button type="button" className="person-row" aria-expanded={open} onClick={toggle}>
@@ -686,10 +697,55 @@ function AdoptSheet({ row, onClose }: { row: OldRow; onClose: () => void }) {
   );
 }
 
+/** Loans as the front page, for someone who only uses Tally for loans: Home's greeting and black card,
+ * with the one number that matters to them. */
+function LoansFront({ owed, owe, onNew }: { owed: string; owe: string; onNew: () => void }) {
+  const home = useHome();
+  const { hide, button } = useHidden();
+  const [ask, setAsk] = useState(false);
+  const [params, setParams] = useSearchParams();
+  // The installed app's shortcuts (REQ-PWA-01) land here instead of on Home.
+  useEffect(() => {
+    const o = params.get('open');
+    if (!o) return;
+    if (o === 'ask') setAsk(true); else if (o === 'cash') onNew();
+    params.delete('open'); setParams(params, { replace: true });
+  }, [params, setParams, onNew]);
+  const a = toPaisa(owed), b = toPaisa(owe), net = a - b;
+  const canAsk = !!home.data?.assistant.available;
+  return (
+    <>
+      <section className="balance-card" data-tour="loans-balance">
+        <div className="stack" style={{ gap: 4 }}>
+          <div className="bc-top"><span className="bc-label">{net > 0 ? 'You’re owed' : net < 0 ? 'You owe' : 'All square'}</span>{button}</div>
+          <Money value={fromPaisa(Math.abs(net))} className={`bc-amount${hide ? ' hidden' : ''}`} count />
+        </div>
+        {a > 0 && b > 0 && (
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="bc-split" aria-hidden><span style={{ flex: a, background: '#F5F5F2' }} /><span style={{ flex: b, background: 'var(--cta)' }} /></div>
+            <div className="bc-foot"><span>Owed to you {pkr(owed)}</span><span>You owe {pkr(owe)}</span></div>
+          </div>
+        )}
+      </section>
+      <div className="home-actions" data-tour="loans-new">
+        <button onClick={onNew} aria-label="New loan" title="New loan"><span className="ha-icon cta"><Plus size={28} strokeWidth={2.4} /></span></button>
+        {canAsk && <button onClick={() => setAsk(true)} aria-label="Ask Tally" title="Ask Tally"><span className="ha-icon"><Mic size={26} /></span></button>}
+      </div>
+      {ask && home.data && <AskSheets home={home.data} onClose={() => setAsk(false)} />}
+    </>
+  );
+}
+
+const NO_POTS: Pot[] = [];
+
 export default function Loans() {
+  const { has } = useFeatures();
+  const front = !has('money');
   const loans = useLoad(api.loans, [], 'loans');
-  const pots = useLoad(api.pots, [], 'pots');
-  const legacy = useLoad(api.loansFromTransactions, [], 'loans-legacy');
+  const potList = useLoad(api.pots, [], 'pots', { skip: !has('pots') });
+  const pots = { data: has('pots') ? potList.data : NO_POTS };
+  const legacy = useLoad(api.loansFromTransactions, [], 'loans-legacy', { skip: front });
+  const openNew = useCallback(() => setSheet('new'), []);
   const [sheet, setSheet] = useState<null | 'new' | { open: RegisteredLoan } | { del: RegisteredLoan }>(null);
   const all = loans.data?.loans ?? [];
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -702,11 +758,13 @@ export default function Loans() {
   const groups = useMemo(() => groupByPerson(all).map((g) => ({ ...g, linked: linked.has(g.key) })), [all, linked]);
 
   return (
-    <div className="page">
-      <header className="page-head" style={{ alignItems: 'center' }}>
-        <div className="titles"><h1>Loans</h1></div>
-        <button className="fab-sm" aria-label="New loan" onClick={() => setSheet('new')}><Plus size={22} strokeWidth={2.2} /></button>
-      </header>
+    <div className={front ? 'page home loans-front' : 'page'}>
+      {front ? <><h1 className="sr-only">Loans</h1><HomeHead /></> : (
+        <header className="page-head" style={{ alignItems: 'center' }}>
+          <div className="titles"><h1>Loans</h1></div>
+          <button className="fab-sm" aria-label="New loan" onClick={openNew}><Plus size={22} strokeWidth={2.2} /></button>
+        </header>
+      )}
       {toReview.length > 0 && (
         <section className="review-box" aria-label="To review">
           <div className="review-head">
@@ -720,10 +778,12 @@ export default function Loans() {
       <ErrorNote error={loans.error} />
       {!loans.data || !pots.data ? <Skeleton h={120} n={2} /> : (
         <div className="stack">
-          <div className="loan-sum">
-            <div><span className="loan-sum-label">Owed to you</span><Money value={loans.data.owed_to_me} className="loan-sum-amt pos" /></div>
-            <div><span className="loan-sum-label">You owe</span><Money value={loans.data.i_owe} className="loan-sum-amt" /></div>
-          </div>
+          {front ? <LoansFront owed={loans.data.owed_to_me} owe={loans.data.i_owe} onNew={openNew} /> : (
+            <div className="loan-sum">
+              <div><span className="loan-sum-label">Owed to you</span><Money value={loans.data.owed_to_me} className="loan-sum-amt pos" /></div>
+              <div><span className="loan-sum-label">You owe</span><Money value={loans.data.i_owe} className="loan-sum-amt" /></div>
+            </div>
+          )}
 
           {people.data && <TidyUp people={people.data} />}
 
@@ -758,7 +818,7 @@ export default function Loans() {
             );
           })}
 
-          {(legacy.data?.length ?? 0) > 0 && <OldLoans rows={legacy.data!} />}
+          {!front && (legacy.data?.length ?? 0) > 0 && <OldLoans rows={legacy.data!} />}
         </div>
       )}
       {editing && people.data && <PersonSheet g={editing} people={people.data} onClose={() => setEditing(null)} />}

@@ -17,6 +17,7 @@ const OUTCOME: Record<string, [string, 'ok' | 'warn' | '']> = {
   discarded: ['Not kept: looked like a code or password', ''],
   ignored: ['Not a transaction', ''],
   unsupported: ['Bank not supported yet', 'warn'],
+  paused: ['Skipped while bank alerts were off', ''],
   rejected_forwarder: ['Refused: from an inbox you haven’t approved', 'warn'],
   needs_approval: ['Waiting for your OK on this inbox', 'warn'],
   rejected_unverified: ["Refused: couldn't confirm it came from the bank", 'warn'],

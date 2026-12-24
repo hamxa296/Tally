@@ -87,6 +87,10 @@ class UserPatch(BaseModel):
     next_income_on: date | None = Field(default=None, description="When money that isn't monthly next arrives; null clears it")
     digests: list[Literal["day", "week", "month"]] | None = Field(default=None, max_length=3,
                                                                 description="Spending reviews to get as notifications")
+    ask_voice: bool | None = Field(default=None, description="Ask Tally replies out loud when spoken to")
+    ask_first: bool | None = Field(default=None, description="Ask Tally checks before every change")
+    features: list[Literal["loans", "money", "pots", "plan", "bank"]] | None = Field(
+        default=None, max_length=5, description="The parts of Tally to show. Nothing is deleted when one is left out")
 
 
 class TokenOut(BaseModel):
@@ -110,6 +114,10 @@ class UserOut(BaseModel):
     income_day: int | None = None
     next_income_on: date | None = None
     digests: list[str] = []
+    ask_voice: bool | None = None   # None = never asked: the app offers it the first time they speak
+    ask_first: bool = False
+    features: list[str] = []   # the parts of Tally this person has on
+    setup_done: bool = True    # False until the questionnaire is answered
 
 
 class DeleteAccountIn(BaseModel):
@@ -789,9 +797,34 @@ class AssistantIn(BaseModel):
     history: list[ChatTurn] = Field(default_factory=list, max_length=8)
 
 
+class ChangeIO(BaseModel):
+    """A change to something already in Tally, with every name already matched to an id (services/actions.py).
+    The app only shows it and sends it back; ownership and every ledger rule are checked again when it is done."""
+    do: str = Field(max_length=20)
+    ids: list[int] = Field(default_factory=list, max_length=40)
+    items: list[dict] = Field(default_factory=list, max_length=40)
+    pot_id: int | None = None
+    account_id: int | None = None
+    label_id: int | None = None
+    person_id: int | None = None
+    loan_id: int | None = None
+    bill_id: int | None = None
+    limit_id: int | None = None
+    rule_id: int | None = None
+    move_id: int | None = None
+    name: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=300)
+    amount: str | None = Field(default=None, max_length=20)
+    date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    day: int | None = Field(default=None, ge=1, le=31)
+    period: str | None = Field(default=None, pattern="^(day|week|month)$")
+    repeat: str | None = Field(default=None, pattern="^(month|year)$")
+    on: bool | None = None
+
+
 class DraftIO(BaseModel):
     """One proposed change. The client may edit any field before confirming; the server checks again."""
-    kind: str = Field(pattern="^(spend|income|loan|repayment|move|transfer|sort)$")
+    kind: str = Field(pattern="^(spend|income|loan|repayment|move|transfer|sort|change)$")
     amount: str | None = Field(default=None, max_length=20)
     account_id: int | None = None
     to_account_id: int | None = None
@@ -806,6 +839,10 @@ class DraftIO(BaseModel):
     label_id: int | None = None
     missing: list[str] = []
     warnings: list[str] = []
+    ask: str | None = Field(default=None, max_length=300)      # why Tally checks before doing this
+    title: str | None = Field(default=None, max_length=200)    # kind "change": what it does, in words
+    detail: str | None = Field(default=None, max_length=600)
+    change: ChangeIO | None = None
 
 
 class CardRow(BaseModel):
@@ -832,6 +869,53 @@ class AssistantOut(BaseModel):
     heard: str | None = None  # voice notes: what Tally heard, shown in the box so it can be corrected
 
 
+class AskIn(BaseModel):
+    """One message to Ask Tally, typed (`text`) or spoken (`audio`), with what the chat left open."""
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+    audio: str | None = Field(default=None, max_length=1_300_000, description="A voice note, base64")
+    audio_type: str = Field(default="", max_length=60)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=8)
+    waiting: list[DraftIO] = Field(default_factory=list, max_length=8)
+    choices: list[DraftIO] = Field(default_factory=list, max_length=8)
+    request_id: str = Field(min_length=8, max_length=60, description="Sending the same message again does nothing twice")
+    spoken: bool = Field(default=False, description="The reply will be read out loud: keep it short")
+
+
+class DoneIO(BaseModel):
+    ids: list[int]          # what to send to /assistant/undo
+    text: str
+    undoable: bool
+
+
+class AskOut(BaseModel):
+    reply: str | None = None
+    say: str | None = None                 # the reply as it should be read out loud
+    lang: str = "en"                       # "ur" for Roman Urdu: the natural voice only speaks English
+    drafts: list[DraftIO] = []             # waiting for a yes or a missing detail
+    choices: list[DraftIO] = []            # "which one?": send the tapped one to /assistant/apply
+    done: list[DoneIO] = []
+    cards: list[Card] = []
+    open: str | None = None
+    memo: str | None = None                # a note the app keeps with this turn and sends back as history
+    heard: str | None = None
+    voice: bool | None = None
+    end: bool = False
+
+
+class UndoIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=60)
+
+
+class UndoOut(BaseModel):
+    undone: list[int]
+    text: str
+    problems: list[str] = []
+
+
+class SpeakIn(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
 class ApplyIn(BaseModel):
     drafts: list[DraftIO] = Field(min_length=1, max_length=8)
     operation_id: str = Field(min_length=8, max_length=64)
@@ -840,6 +924,7 @@ class ApplyIn(BaseModel):
 class ApplyResult(BaseModel):
     done: list[str]
     failed: list[str]
+    actions: list[DoneIO] = []
 
 
 # ---- notifications (SRS 4.17)

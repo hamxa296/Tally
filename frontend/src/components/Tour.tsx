@@ -1,29 +1,41 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import type { Part } from '../api/types';
+import { shows, useFeatures } from '../lib/features';
 import { useSession } from '../lib/session';
 
-/** One stop on the guided tour: the page to be on, what to highlight there, and what to say about it. */
-interface Step { route: string; target?: string; title: string; body: string[] }
+/** One stop on the guided tour: the page to be on, what to highlight there, and what to say about it.
+ * A step about a screen that isn't in this person's Tally is left out; `needs` says so for the rest. */
+interface Step { route: string; target?: string; title: string; body: string[]; needs?: Part }
 
 const nav = (to: string) => `.tabbar a[href="${to}"], .sidebar a[href="${to}"]`;
 
-export const TOUR: Step[] = [
-  { route: '/', title: 'Welcome to Tally', body: [
+/** Loans only: five stops, because that is all there is. */
+const LOANS_TOUR: Step[] = [
+  { route: '/loans', title: 'Welcome to Tally', body: ['Tally remembers who owes who, so nobody has to. Here is a quick look around.'] },
+  { route: '/loans', target: '[data-tour="loans-balance"]', title: 'Where you stand', body: ['Everything you’re owed, less everything you owe.'] },
+  { route: '/loans', target: '[data-tour="loans-new"]', title: 'Add a loan', body: ['Say who, how much and which way. It lands on that person’s card, where you also record what’s been paid back.'] },
+  { route: '/loans', title: 'Friends on Tally', body: ['Open a person, tap Manage and send them a link. After that, loans and repayments between you show up on both phones for the other to confirm.'] },
+  { route: '/more', target: nav('/more'), title: 'Your Tally', body: ['Settings are here. If you ever want your own money, pots or bills in Tally too, turn them on in Your Tally.'] },
+];
+
+const TOUR: Step[] = [
+  { route: '/', title: 'Welcome to Tally', needs: 'pots', body: [
     'Tally keeps two things in step: your accounts (where your money is) and your pots (what it is for).',
     'This tour walks through every part of the app. It takes about two minutes, and you can skip it and replay it later from Settings.'] },
-  { route: '/', target: '[data-tour="home-balance"]', title: 'Free to spend', body: [
+  { route: '/', target: '[data-tour="home-balance"]', title: 'Free to spend', needs: 'pots', body: [
     'The big number is what you can spend without touching money you have protected, such as rent or someone else’s funds.',
     'Tell Tally when your allowance arrives and it shows what you can spend per day until then. The bar splits your money across your pots.'] },
-  { route: '/', target: '[data-tour="home-pots"]', title: 'Your pots', body: [
+  { route: '/', target: '[data-tour="home-pots"]', title: 'Your pots', needs: 'pots', body: [
     'A pot is money set aside for one purpose: food, fees, savings, a trip home. Your pots always add up to exactly what is in your accounts.'] },
-  { route: '/', target: '[data-tour="home-quick"]', title: 'Quick actions', body: [
+  { route: '/', target: '[data-tour="home-quick"]', title: 'Quick actions', needs: 'pots', body: [
     'Shortcuts for the things you do most: add cash spending, ask Tally, and move money between pots.'] },
-  { route: '/', target: nav('/review'), title: 'Review', body: [
+  { route: '/', target: nav('/review'), title: 'Review', needs: 'pots', body: [
     'Every new transaction lands here first. The number shows how many are waiting for you.'] },
-  { route: '/review', target: '.page-head', title: 'Sorting a transaction', body: [
-    'One payment at a time: say what it was (spending, income, a loan, a transfer between your own accounts) and which pot it belongs to. Skip any you are not sure about.',
+  { route: '/review', target: '.page-head', title: 'Sorting a transaction', needs: 'pots', body: [
+    'One payment at a time: say what it was (spending, income, a transfer between your own accounts) and which pot it belongs to. Skip any you are not sure about.',
     'Tally suggests an answer from how you sorted similar ones before. “Save as rule” saves it, so next time it is sorted for you.',
-    'Transfers between your own accounts ask for the other account, and loans ask who and how much, so nothing is half recorded.'] },
+    'Transfers between your own accounts ask for the other account, so nothing is half recorded.'] },
   { route: '/pots', target: '.head-actions, .page-head', title: 'Pots', body: [
     'Create a pot for anything you want to set money aside for, and move money between pots whenever plans change. Moving money between pots never touches your bank.'] },
   { route: '/pots', target: '.pot-card, .pot-new', title: 'A pot', body: [
@@ -31,7 +43,7 @@ export const TOUR: Step[] = [
     'A pot can be kept in one bank account, so you can see which account holds which money.'] },
   { route: '/accounts', target: '.head-actions, .page-head', title: 'Accounts', body: [
     'Add every bank account, wallet and your cash. Tally only records balances and transactions; it can never move your money.'] },
-  { route: '/accounts', target: 'a.card[href="/settings/forwarding"]', title: 'How money gets in', body: [
+  { route: '/accounts', target: 'a.card[href="/settings/forwarding"]', title: 'How money gets in', needs: 'bank', body: [
     'Set up bank alert emails once and Tally records your transactions within seconds. You can also import a statement, or add things by hand.'] },
   { route: '/transactions', target: '.page-head', title: 'Transactions', body: [
     'Everything Tally has recorded. Search, filter by month, tap any transaction to change how it was sorted, or add one the bank did not email you about.'] },
@@ -39,19 +51,35 @@ export const TOUR: Step[] = [
     'Record money you borrowed or lent, even from before you used Tally. Add repayments as they happen and see what is still owed.',
     'When a matching amount arrives from the same person, Tally suggests it as a repayment for you to confirm.'] },
   { route: '/plan', target: '.head-actions, .page-head', title: 'Bills and limits', body: [
-    'Add upcoming bills so they are counted before you spend, and set daily or monthly spending limits, overall or per pot.'] },
-  { route: '/rules', target: '.head-actions, .page-head', title: 'Rules', body: [
+    'Add upcoming bills so they are counted before you spend, and set daily or monthly spending limits, overall or for one kind of spending.'] },
+  { route: '/rules', target: '.head-actions, .page-head', title: 'Rules', needs: 'pots', body: [
     'Rules sort transactions for you: “anything from this shop goes to Food”. The first matching rule wins, and you can switch any rule off.'] },
   { route: '/summaries', target: '.page-head', title: 'Spending', body: [
-    'Where your money went today, this week or this month: by label, by pot and by shop, and compared with the period before.',
+    'Where your money went today, this week or this month: by label and by shop, and compared with the period before.',
     'Choose to get it as a notification every evening, every Sunday or at the end of the month.'] },
   { route: '/settings/forwarding', target: '.page-head', title: 'Email forwarding', body: [
     'Three guided steps connect your bank’s alert emails. Only transaction alerts are forwarded; codes and passwords are thrown away unread.'] },
   { route: '/settings', target: '.page-head', title: 'Settings and privacy', body: [
-    'Install Tally on your phone, turn on notifications, manage your labels, choose how much Tally decides by itself, see what Tally keeps, delete your data, or replay this tour (at the bottom).'] },
-  { route: '/', title: 'That’s everything', body: [
+    'Choose which parts of Tally you see, install it on your phone, turn on notifications, manage your labels, choose how much Tally decides by itself, see what Tally keeps, delete your data, or replay this tour (at the bottom).'] },
+  { route: '/', title: 'That’s everything', needs: 'pots', body: [
     'Start by adding your bank accounts and a couple of pots. Then set up email forwarding so new transactions arrive by themselves.'] },
 ];
+
+/** What the full tour says differently to someone whose Tally has no pots. */
+const NO_POTS_TOUR: Step[] = [
+  { route: '/', title: 'Welcome to Tally', body: ['Tally keeps track of your money: what you have, and where it goes. Here is a quick look around.'] },
+  { route: '/', target: '[data-tour="home-balance"]', title: 'Your money', body: ['All your accounts added up. Set your payday to see what that is per day until money next arrives.'] },
+  { route: '/', target: '[data-tour="home-quick"]', title: 'Add a payment', body: ['Tap + for anything you spend or get. It comes off your balance straight away.'] },
+  { route: '/review', target: '.page-head', title: 'Review', needs: 'bank', body: ['Payments from your bank land here first. Say what each one was, once: Tally learns, and suggests the same next time.'] },
+];
+
+/** The stops for the parts this person has on, in order. */
+export function tourFor(parts: ReadonlySet<Part>): Step[] {
+  if (!parts.has('money')) return LOANS_TOUR;
+  const mine = (s: Step) => shows(parts, s.route) && (!s.needs || parts.has(s.needs));
+  if (parts.has('pots')) return TOUR.filter(mine);
+  return [...NO_POTS_TOUR, ...TOUR.map((s) => (s.route === '/transactions' ? { ...s, title: 'Payments' } : s))].filter(mine);   // that screen's name without pots
+}
 
 const doneKey = (id: number) => `tally.tour.${id}`;
 /** Ask the tour to start (used by the “Replay the tour” button). */
@@ -70,13 +98,15 @@ function visible(sel: string): HTMLElement | null {
 
 export default function Tour() {
   const { user } = useSession();
+  const { parts } = useFeatures();
+  const steps = useMemo(() => tourFor(parts), [parts]);
   const go = useNavigate();
   const { pathname } = useLocation();
   const [i, setI] = useState<number | null>(null);
   const [box, setBox] = useState<DOMRect | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const [cardH, setCardH] = useState(0);
-  const step = i === null ? null : TOUR[i];
+  const step = i === null ? null : steps[i];
 
   // First visit on this device: start by itself. `tally.tour.off` lets automated tests opt out.
   useEffect(() => {
@@ -100,7 +130,7 @@ export default function Tour() {
     const next = n + d;
     return next < 0 ? 0 : next;
   }), []);
-  useEffect(() => { if (i !== null && i >= TOUR.length) { end(); go('/'); } }, [i, end, go]);
+  useEffect(() => { if (i !== null && i >= steps.length) { end(); go('/'); } }, [i, end, go, steps]);
 
   // Go to the step's page, then keep the highlight on its target while the page loads, scrolls or resizes.
   useEffect(() => { if (step && pathname !== step.route) go(step.route); }, [step, pathname, go]);
@@ -157,14 +187,14 @@ export default function Tour() {
     if (fitsBelow || (!fitsAbove && below >= above)) style = { left, top: Math.min(box.bottom + pad + 10, Math.max(12, vh - cardH - 12)), width: w };
     else style = { left, top: Math.max(12, box.top - pad - 10 - cardH), width: w };
   } else style = { left: (vw - w) / 2, top: Math.max(12, (vh - cardH) / 2), width: w };
-  const last = i === TOUR.length - 1;
+  const last = i === steps.length - 1;
 
   return (
-    <div className={`tour${glide ? ' gliding' : ''}`} role="dialog" aria-modal="true" aria-label={`Tour, step ${i + 1} of ${TOUR.length}: ${step.title}`}>
+    <div className={`tour${glide ? ' gliding' : ''}`} role="dialog" aria-modal="true" aria-label={`Tour, step ${i + 1} of ${steps.length}: ${step.title}`}>
       <div className={`tour-block${box ? '' : ' dim'}`} />
       {box && <div className="tour-spot" style={{ top: box.top - pad, left: box.left - pad, width: box.width + pad * 2, height: box.height + pad * 2 }} />}
       <div className="tour-card" ref={card} style={style}>
-        <div className="tiny muted">Step {i + 1} of {TOUR.length}</div>
+        <div className="tiny muted">Step {i + 1} of {steps.length}</div>
         <h2>{step.title}</h2>
         {step.body.map((b) => <p key={b}>{b}</p>)}
         <div className="row tour-actions" style={{ gap: 8, marginTop: 14 }}>

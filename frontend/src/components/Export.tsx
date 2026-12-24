@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DateField } from './DateField';
 import { Download, Share } from 'lucide-react';
 import { downloadExport, type ExportKind } from '../api/client';
+import { useFeatures } from '../lib/features';
 import { ErrorNote, InfoTip, Sheet } from './ui';
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
@@ -12,7 +13,7 @@ const addDays = (d: string, n: number) => {
 };
 
 const FILES: [ExportKind, string][] = [
-  ['all', 'All four (zip)'], ['transactions', 'Payments'], ['by_label', 'By label'], ['by_pot', 'By pot'], ['by_month', 'By month'],
+  ['all', 'All of them (zip)'], ['transactions', 'Payments'], ['by_label', 'By label'], ['by_pot', 'By pot'], ['by_month', 'By month'],
 ];
 
 type Range = 'view' | '3m' | 'year' | 'all' | 'custom';
@@ -45,6 +46,7 @@ const viaShare = (f: File) =>
 
 /** Export spending as CSV (REQ-REP-07). `view` is the period on screen, both dates included. */
 export function ExportSheet({ view, viewName, onClose }: { view: [string, string]; viewName: string; onClose: () => void }) {
+  const withPots = useFeatures().has('pots');
   const [kind, setKind] = useState<ExportKind>('all');
   const [range, setRange] = useState<Range>('view');
   const [custom, setCustom] = useState<[string, string]>(view);
@@ -82,12 +84,12 @@ export function ExportSheet({ view, viewName, onClose }: { view: [string, string
         <div className="stack" style={{ gap: 6 }}>
           <div><b className="small">File</b>
             <InfoTip label="What's in each file?">
-              Payments: one row each, with account, pot, label and payee. By label, By pot, By month: totals spent.
+              Payments: one row each, with account, label and payee. {withPots ? 'By label, By pot' : 'By label'}, By month: totals spent.
               Amounts are in PKR and open as numbers in Excel or Google Sheets.
             </InfoTip>
           </div>
           <div className="chips" role="radiogroup" aria-label="File">
-            {FILES.map(([k, l]) => (
+            {FILES.filter(([k]) => withPots || k !== 'by_pot').map(([k, l]) => (
               <button key={k} type="button" role="radio" aria-checked={kind === k} className={`chip${kind === k ? ' on' : ''}`}
                 onClick={() => { setKind(k); setReady(null); }}>{l}</button>
             ))}

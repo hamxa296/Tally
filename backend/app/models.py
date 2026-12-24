@@ -12,7 +12,7 @@ import enum
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String,
+    BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Integer, String, Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -109,6 +109,13 @@ class User(Base):
     push_off: Mapped[str] = mapped_column(String(120), default="", server_default="")
     # Spending reviews the user wants as notifications (REQ-REP-05): any of day, week, month, comma-separated.
     digests: Mapped[str] = mapped_column(String(30), default="week,month", server_default="week,month")
+    # The parts of Tally this person uses, comma-separated. NULL = not asked yet, which counts
+    # as everything. Read it through services/features.py only.
+    features: Mapped[str | None] = mapped_column(String(60))
+    # Ask Tally replies out loud when spoken to (REQ-AI-17). None = never asked: the app offers it once.
+    ask_voice: Mapped[bool | None] = mapped_column(Boolean)
+    # Ask Tally checks with the user before every change, not only the ones it can't undo (REQ-AI-16).
+    ask_first: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class Account(Base):
@@ -573,3 +580,18 @@ class Label(Base):
     color: Mapped[str] = mapped_column(String(7))
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AssistantAction(Base):
+    """One thing Ask Tally changed for the user, and the steps that put it back (REQ-AI-16). `undo` is JSON
+    made by services/actions.py; None means it can't be undone (those are only done after the user says yes)."""
+    __tablename__ = "assistant_actions"
+    __table_args__ = (UniqueConstraint("user_id", "operation_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    operation_id: Mapped[str] = mapped_column(String(100))   # "<message id>:<n>": a retry never does it twice
+    text: Mapped[str] = mapped_column(String(300))
+    undo: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

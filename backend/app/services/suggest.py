@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Direction, Intent, Pot, PotKind, Transaction, TxnStatus
+from app.services import features
 from app.services.ledger import NO_POT_INTENTS
 
 LOAN_INTENTS = {Intent.loan_given, Intent.loan_repayment}
@@ -222,17 +223,34 @@ def validate(s: Suggestion, txn: Transaction, history_ids: set[int], pots: dict[
     return s
 
 
+_KIND_WORDS = {Intent.purchase: "spending", Intent.income: "money in", Intent.other: "something else",
+               Intent.loan_given: "a loan", Intent.loan_repayment: "a loan paid back"}
+
+
+def _without_pots(s: Suggestion, txn: Transaction, pots: dict[int, Pot]) -> Suggestion:
+    """The same guess for a Tally with no pots: what kind of payment it was, with nothing to choose or
+    explain about where it went. The money stays in the one place it all sits."""
+    if s.pot_id is None:
+        return s
+    s.pot_id = next((p.id for p in pots.values() if p.kind == PotKind.unallocated), None)
+    s.explanation = f"You marked {txn.counterparty or 'payments like this'} as {_KIND_WORDS.get(s.intent, 'this')} before."
+    return s
+
+
 def suggest_pending(db: Session, user_id: int, suggester: Suggester | None = None) -> list[Suggestion]:
     suggester = suggester or Combined()
     pending = list(db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.status == TxnStatus.pending)))
     if not pending:
         return []
+    on = features.of_id(db, user_id)
     history = history_for(db, user_id)
+    if features.LOANS not in on:   # an old loan is no reason to suggest one to somebody who hid loans
+        history = [h for h in history if h.intent not in LOAN_INTENTS]
     ids = {h.id for h in history}
     pots = {p.id: p for p in db.scalars(select(Pot).where(Pot.user_id == user_id))}
     out = []
-    open_loans = _open_loans(db, user_id)
+    open_loans = _open_loans(db, user_id) if features.LOANS in on else []
     for t in pending:
         if (ls := loan_repayment_guess(t, open_loans)) is not None:
             out.append(ls)
@@ -241,6 +259,8 @@ def suggest_pending(db: Session, user_id: int, suggester: Suggester | None = Non
             s = suggester.suggest(t, history, pots)
         except Exception:  # noqa: BLE001 - a broken model must never block review (REQ-SUG-03)
             s = None
+        if s is not None and features.POTS not in on:
+            s = _without_pots(s, t, pots)
         if s is not None and (s := validate(s, t, ids, pots)) is not None:
             out.append(s)
     return out

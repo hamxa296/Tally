@@ -1,4 +1,4 @@
-import type { AppNotification, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, AskCard, ChatTurn, Draft, PaymentPlan, PlanPart,
+import type { AppNotification, AskDone, AskMessage, AskReply, HomeData, Label, NotifySettings, Period, Report, PairPreview, ReviewAction, AlertLogRow, ChatTurn, Draft, PaymentPlan, PlanPart,
   Account, Commitment, Forwarding, Limit, Loan, LimitPeriod, Rule, RuleInput, Suggestion, ForwardingFilters, ImportResult, Intent, Pot, Reconciliation, ReviewItem,
   SpendPreview, SpottedBill, Repeat, LoanKind, Summary, Transaction, SplitPartIn, Person, AccountMove, User, PotMove, TransferPending, LoanSummary, RegisteredLoan, LoanDirection, LoanAction,
 } from './types';
@@ -120,7 +120,7 @@ export const api = {
     request<Account>('PATCH', `/accounts/${id}`, patch),
   login: (email: string, password: string) => request<{ access_token: string }>('POST', '/auth/login', { email, password }),
   me: () => request<User>('GET', '/auth/me'),
-  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day' | 'next_income_on' | 'digests'>>) => request<User>('PATCH', '/auth/me', patch),
+  updateMe: (patch: Partial<Pick<User, 'full_name' | 'llm_opt_in' | 'sort_mode' | 'income_day' | 'next_income_on' | 'digests' | 'features' | 'ask_voice' | 'ask_first'>>) => request<User>('PATCH', '/auth/me', patch),
   deleteMe: () => request<void>('DELETE', '/auth/me', { confirm: 'DELETE' }),
 
   summary: () => request<Summary>('GET', '/summary'),
@@ -162,12 +162,19 @@ export const api = {
   restore: (id: number) => request<Transaction>('POST', `/transactions/${id}/restore`),
 
   suggestions: () => request<Suggestion[]>('GET', '/suggestions'),
-  assistantStatus: () => request<{ available: boolean; allowed: boolean }>('GET', '/assistant/status'),
-  askTally: (text: string, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; cards?: AskCard[] }>('POST', '/assistant/parse', { text, history }),
-  // The body is the recording itself, so the chat so far rides in a header (base64url JSON).
-  askVoice: (audio: Blob, history: ChatTurn[] = []) => request<{ drafts: Draft[]; reply: string | null; cards?: AskCard[]; heard: string | null }>(
-    'POST', '/assistant/voice', audio, audio.type || 'audio/webm',
-    history.length ? { 'X-Ask-History': b64url(JSON.stringify(history)) } : undefined),
+  assistantStatus: () => request<{ available: boolean; allowed: boolean; voice?: boolean | null; ask_first?: boolean }>('GET', '/assistant/status'),
+  /** One turn with Ask Tally, typed or spoken. The same request_id sent again (weak signal) does nothing twice. */
+  ask: (m: AskMessage) => request<AskReply>('POST', '/assistant/ask', m),
+  undoAsk: (ids: number[]) => request<{ undone: number[]; text: string; problems: string[] }>('POST', '/assistant/undo', { ids }),
+  /** One short piece of a reply in a natural voice. Failing is normal (it has a daily limit): use the phone's voice. */
+  async speak(text: string, signal?: AbortSignal): Promise<Blob> {
+    const res = await fetch(`${BASE}/assistant/speak`, {
+      method: 'POST', signal, body: JSON.stringify({ text }),
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+    if (!res.ok) throw new ApiError(res.status, 'No voice');
+    return res.blob();
+  },
   // Review: describe one payment in your own words; Tally plans pot, label, split and loans for one-tap confirm.
   describePayment: (id: number, text: string, history: ChatTurn[] = [], default_pot_id: number | null = null) =>
     request<PaymentPlan>('POST', `/assistant/describe/${id}`, { text, history, default_pot_id }),
@@ -178,7 +185,7 @@ export const api = {
     }),
   applyPlan: (id: number, parts: PlanPart[], pot_id: number | null, operation_id: string) =>
     request<{ done: string }>('POST', `/assistant/describe/${id}/apply`, { parts, pot_id, operation_id }),
-  applyDrafts: (drafts: Draft[], operation_id: string) => request<{ done: string[]; failed: string[] }>('POST', '/assistant/apply', { drafts, operation_id }),
+  applyDrafts: (drafts: Draft[], operation_id: string) => request<{ done: string[]; failed: string[]; actions: AskDone[] }>('POST', '/assistant/apply', { drafts, operation_id }),
   notifications: () => request<{ unread: number; items: AppNotification[] }>('GET', '/notifications'),
   unread: () => request<{ unread: number }>('GET', '/notifications/unread'),
   markRead: (ids?: number[]) => request<{ unread: number } | undefined>('POST', '/notifications/read', ids ? { ids } : {}),
