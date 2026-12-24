@@ -601,3 +601,24 @@ def test_over_http(client, monkeypatch):
         assert me["ask_voice"] is True and me["ask_first"] is False
     finally:
         app.dependency_overrides.pop(get_settings, None)
+
+
+def test_a_change_only_reaches_your_own_things(client):
+    """The app sends held changes back with their ids, so every one is checked against the person sending it."""
+    h, mine = signup(client), signup(client, "other@example.com")
+    a, n, savings, everyday = setup_workspace(client, h)
+    t = client.post("/transactions", json={"account_id": a["id"], "amount": "300", "direction": "debit", "occurred_at": NOW.isoformat(),
+                                           "counterparty": "Chai"}, headers=h).json()["transaction"]
+    client.post(f"/transactions/{t['id']}/assign", json={"intent": "purchase", "pot_id": everyday["id"]}, headers=h)
+    loan = client.post("/loans", json={"direction": "lent", "person": "Hassan", "amount": "500"}, headers=h).json()
+    client.patch("/auth/me", json={"llm_opt_in": True}, headers=mine)
+    tries = [{"do": "unsort", "ids": [t["id"]]}, {"do": "remove", "ids": [t["id"]]}, {"do": "label", "ids": [t["id"]], "name": "Food"},
+             {"do": "pot_archive", "pot_id": everyday["id"]}, {"do": "limit", "period": "week", "pot_id": everyday["id"], "amount": "100"},
+             {"do": "rule_new", "name": "Chai", "pot_id": everyday["id"]}, {"do": "loan_off", "loan_id": loan["id"]},
+             {"do": "loan_edit", "loan_id": loan["id"], "amount": "1"}, {"do": "balance", "account_id": a["id"], "amount": "1"},
+             {"do": "bill_new", "name": "Net", "amount": "10", "pot_id": everyday["id"]}]
+    before = [client.get(p, headers=h).json() for p in ("/pots", "/accounts", "/loans", "/transactions")]
+    for i, c in enumerate(tries):
+        r = client.post("/assistant/apply", json={"operation_id": f"theirs-000{i}", "drafts": [{"kind": "change", "change": c}]}, headers=mine)
+        assert r.status_code == 200 and r.json()["done"] == [] and len(r.json()["failed"]) == 1, (c, r.text)
+    assert [client.get(p, headers=h).json() for p in ("/pots", "/accounts", "/loans", "/transactions")] == before

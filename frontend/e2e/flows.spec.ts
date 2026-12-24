@@ -920,6 +920,7 @@ test('Ask Tally does what you clearly ask for, and undoes it (REQ-AI-14, -15)', 
   await box.fill('spent 350 on chai from meezan, mess');
   await box.press('Enter');
   await expect(page.getByText('Spent PKR 350 on Chai from Mess. Mess has PKR 4,650 left.')).toBeVisible();
+  await expect(box).toBeFocused();   // the screens behind reload, and the keyboard stays up
   await box.fill('put my last payment back in review');
   await box.press('Enter');
   await expect(page.getByText('Sent PKR 350 to Chai back to Review.')).toBeVisible();

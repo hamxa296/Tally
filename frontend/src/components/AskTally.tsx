@@ -490,11 +490,10 @@ export function AskTallySheet({ accounts, pots, onClose, voice = false }: { acco
         {talking ? (
           <div className={`talk is-${phase}`}>
             <button type="button" className="icon-btn" aria-label="Type instead" onClick={type}><Keyboard size={19} /></button>
-            <button type="button" className="talk-main" onClick={tapTalk} disabled={phase === 'thinking'}
+            <button type="button" className="talk-main" autoFocus onClick={tapTalk} disabled={phase === 'thinking'}
               aria-label={mic.recording ? 'Stop recording' : phase === 'speaking' ? 'Interrupt and talk' : 'Talk'}>
               {phase === 'rest' ? <Mic size={24} /> : <span className="talk-bars" ref={bars} aria-hidden><i /><i /><i /><i /><i /></span>}
             </button>
-            <button type="button" className="icon-btn" aria-label="Stop talking" onClick={type}><X size={19} /></button>
             <div className="talk-text small muted" role="status">{PHASE_TEXT[phase]}</div>
           </div>
         ) : (

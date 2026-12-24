@@ -11,7 +11,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.config import Settings
-from app.services import assistant, describe
+from app.models import User
+from app.services import assistant, describe, talk
 from tests.test_api import client  # noqa: F401
 from tests.test_assistant import _close_sessions, _db, _uid, ws  # noqa: F401
 
@@ -86,3 +87,52 @@ def test_live_review_dictation(ws):
     print("\n", p.reply, [(x.kind, x.amount, x.person) for x in p.parts])
     lent = sorted((x.person, x.amount) for x in p.parts if x.kind == "lent")
     assert lent == [("Bilal", "375.00"), ("Usman", "375.00")] and p.missing == []
+
+
+def test_live_acts_and_converses(ws):
+    """The chat that acts: it does what is clearly asked, asks when it must, and undoes on request."""
+    client, h, a, n, savings, everyday = ws
+    db, user = _db(client), _db(client).get(User, _uid(client, h))
+    chat = {"history": [], "turn": talk.Turn(), "n": 0}
+
+    def sort(amount, who):
+        t = _yesterday(client, h, a, amount, who)
+        client.post(f"/transactions/{t['id']}/assign", json={"intent": "purchase", "pot_id": everyday["id"]}, headers=h)
+        return t["id"]
+
+    def status(tid):
+        return next(t for t in client.get("/transactions", headers=h).json() if t["id"] == tid)["status"]
+
+    def say(text, spoken=False):
+        chat["n"] += 1
+        last = chat["turn"]
+        t = chat["turn"] = talk.converse(db, _settings(), user, text, op=f"live-{chat['n']}", history=chat["history"],
+                                         waiting=last.drafts, choices=last.choices, spoken=spoken)
+        db.commit()
+        chat["history"] = [*chat["history"], {"role": "user", "content": text},
+                           {"role": "assistant", "content": " ".join(filter(None, [t.memo, t.reply])) or "(nothing)"}][-8:]
+        print(f"\n> {text}\n< {t.reply}\n  done: {[d['text'] for d in t.done]}  waiting: {[(d.kind, d.title or d.amount) for d in t.drafts]}"
+              f"  choices: {[c.title for c in t.choices]}  say: {t.say if spoken else '-'}")
+        return t
+
+    imtiaz, one, two = sort("900", "Imtiaz"), sort("200", "Careem"), sort("340", "Careem")
+    t = say("put the imtiaz payment back to review")
+    assert t.done and status(imtiaz) == "pending", "a clear request was not done"
+    assert say("undo that").done and status(imtiaz) == "assigned"
+
+    t = say("send the careem one back to review")
+    assert t.choices and not t.done, "two fit, so it should ask which one"
+    assert say("the 200 one").done and (status(one), status(two)) == ("pending", "assigned")
+
+    t = say("can you redo the 340 careem, it should come from savings")
+    assert t.drafts and not t.done, "protected money needs a yes"
+    say("no leave it")
+    assert status(two) == "assigned"
+
+    t = say("what would happen if I deleted the everyday pot?")
+    assert not t.done and t.reply, "a question must not change anything"
+
+    t = say("how much did I spend yesterday?", spoken=True)
+    assert t.reply and t.say and "**" not in t.say and not t.done
+    t = say("and what was the biggest one?", spoken=True)
+    assert re.search(r"imtiaz|900", f"{t.reply} {t.cards}", re.I), "lost the thread of the conversation"

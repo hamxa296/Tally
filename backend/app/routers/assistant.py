@@ -64,7 +64,8 @@ def ask(body: AskIn, user: User = Depends(current_user), db: Session = Depends(g
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     except assistant.AssistantUnavailable as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
-    return AskOut(reply=t.reply, say=t.say, lang="ur" if assistant._roman_urdu(t.say or "") else "en", drafts=_drafts_out(t.drafts), choices=_drafts_out(t.choices), done=[DoneIO(**d) for d in t.done],
+    return AskOut(reply=t.reply, say=t.say, lang="ur" if assistant._roman_urdu(t.say or "") else "en",
+                  drafts=_drafts_out(t.drafts), choices=_drafts_out(t.choices), done=[DoneIO(**d) for d in t.done],
                   cards=t.cards, open=t.open, memo=t.memo, heard=heard, voice=t.voice, end=t.end)
 
 

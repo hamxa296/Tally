@@ -37,13 +37,19 @@ export function Avatar({ name, light, square, size }: { name: string | null | un
 
 export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Read before autoFocus moves it, so closing hands focus back to what opened the sheet.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  // Kept in a ref: a parent that re-renders passes a new onClose, and that must not move the focus
+  // (it took the keyboard away while typing).
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     document.addEventListener('keydown', onKey);
-    const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>('input, select, textarea, button:not(.icon-btn)')?.focus();
-    return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
-  }, [onClose]);
+    const box = ref.current;
+    if (!box?.contains(document.activeElement)) box?.querySelector<HTMLElement>('input, select, textarea, button:not(.icon-btn)')?.focus();
+    return () => { document.removeEventListener('keydown', onKey); opener?.focus?.(); };
+  }, [opener]);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
