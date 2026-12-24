@@ -18,6 +18,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Direction, Intent, Label, Pot, Transaction, TxnStatus
+from app.services import features
 
 PKT = ZoneInfo("Asia/Karachi")
 SPEND = (Intent.purchase, Intent.other)
@@ -197,6 +198,8 @@ def free_to_spend(db: Session, user_id: int) -> int:
     from app.models import PotKind
     from app.services import ledger
     b = ledger.balances(db, user_id)
+    if features.POTS not in features.of_id(db, user_id):
+        return b.total_accounts   # one balance, nothing set aside
     pots = {p.id: p for p in db.scalars(select(Pot).where(Pot.user_id == user_id))}
     return sum(v for pid, v in b.pots.items() if pid in pots and not pots[pid].protected and pots[pid].kind != PotKind.pending) \
         - ledger.unsorted_spending(db, user_id)

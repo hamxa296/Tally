@@ -11,7 +11,7 @@ from app.deps import current_user
 from app.models import Forwarding, LoanDirection, Transaction, TxnStatus, User
 from app.money import to_pkr
 from app.schemas import HomeOut, LabelIn, LabelOut, LabelPatch, ReportOut, SetLabelIn, TransactionOut
-from app.services import budget, exports, labels, ledger, loans, notify, reports
+from app.services import budget, exports, features, labels, ledger, loans, notify, reports
 from app.services.ledger import InvalidOperation, NotFound
 
 router = APIRouter(tags=["labels and reviews"])
@@ -89,6 +89,8 @@ def get_report(period: str = Query("week", pattern="^(day|week|month)$"), on: da
 def to_review(db: Session, user_id: int) -> int:
     """The Review badge: unsorted payments, open review items and own transfers still needing a step."""
     from app.models import ReviewItem
+    if features.MONEY not in features.of_id(db, user_id):
+        return 0   # no Review in this Tally
     pending = db.scalar(select(func.count()).select_from(Transaction).where(
         Transaction.user_id == user_id, Transaction.status == TxnStatus.pending, Transaction.parent_id.is_(None))) or 0
     items = db.scalar(select(func.count()).select_from(ReviewItem).where(
@@ -104,6 +106,7 @@ def home(user: User = Depends(current_user), db: Session = Depends(get_db), sett
     from app.routers.auth import _user_out
     from app.routers.budget import commitment_out, limit_out
     from app.routers.money import accounts_out, pots_out, summary_out, user_pots
+    on = features.of(user)
     labs = labels.listing(db, user.id)
     fwd = db.scalar(select(Forwarding.status).where(Forwarding.user_id == user.id))
     # Balances, pots and loans are read once here and shared by the summary, accounts and pots below.
@@ -119,8 +122,9 @@ def home(user: User = Depends(current_user), db: Session = Depends(get_db), sett
         labels=[_label(x) for x in labs], to_review=to_review(db, user.id),
         unread=notify.unread_count(db, user.id),
         forwarding_status=fwd.value if fwd is not None else "not_set_up",
-        limits=[limit_out(x) for x in budget.limit_statuses(db, user.id) if x.level != "ok"],
-        bills=[commitment_out(c) for c in budget.upcoming(db, user.id, days=7)],
+        # Parts that are off stay out of the answer (and their queries out of the way).
+        limits=[] if features.PLAN not in on else [limit_out(x) for x in budget.shown_limits(db, user.id) if x.level != "ok"],
+        bills=[] if features.PLAN not in on else [commitment_out(c) for c in budget.upcoming(db, user.id, days=7)],
         loans={"owed_to_me": to_pkr(owed), "i_owe": to_pkr(owe)},
         assistant={"available": bool(settings.groq_api_key), "allowed": bool(user.llm_opt_in)},
         week={"title": week.title, "start": week.start.isoformat(), "spent": to_pkr(week.spent),

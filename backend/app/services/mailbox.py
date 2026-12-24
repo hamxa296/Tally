@@ -36,7 +36,7 @@ from app.config import Settings
 from app import sensitive
 from app.parsers.base import html_to_text
 from app.models import AlertLog, Forwarding, ForwardingSource, ForwardingStatus, ProcessedMail, ReviewReason, User
-from app.services import ingest, notify
+from app.services import features, ingest, notify
 
 log = logging.getLogger("tally.mailbox")
 
@@ -121,6 +121,9 @@ def handle(db: Session, raw: bytes, settings: Settings) -> str:
     fwd = db.scalar(select(Forwarding).where(Forwarding.token == mail.token))
     if fwd is None:
         return "unknown_token"
+    if not features.has(db.get(User, fwd.user_id), features.BANK):
+        # They turned bank alerts off but their inbox still forwards: nothing is read or recorded.
+        return _logged(db, fwd, mail.sender, "paused")
 
     if mail.sender == inbox.GMAIL_CONFIRM_SENDER:
         if not mail.is_gmail_confirmation or not mail.confirm_source:

@@ -109,6 +109,9 @@ class User(Base):
     push_off: Mapped[str] = mapped_column(String(120), default="", server_default="")
     # Spending reviews the user wants as notifications (REQ-REP-05): any of day, week, month, comma-separated.
     digests: Mapped[str] = mapped_column(String(30), default="week,month", server_default="week,month")
+    # The parts of Tally this person uses, comma-separated. NULL = not asked yet, which counts
+    # as everything. Read it through services/features.py only.
+    features: Mapped[str | None] = mapped_column(String(60))
 
 
 class Account(Base):

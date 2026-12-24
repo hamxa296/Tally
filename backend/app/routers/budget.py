@@ -26,7 +26,7 @@ def commitment_out(c: Commitment) -> CommitmentOut:
 @router.get("/limits", response_model=list[LimitOut])
 def list_limits(user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Every limit with this period's spending and a warning level: warn at 80%, over at 100% (REQ-PRT-05)."""
-    return [limit_out(x) for x in budget.limit_statuses(db, user.id)]
+    return [limit_out(x) for x in budget.shown_limits(db, user.id)]
 
 
 @router.put("/limits", response_model=LimitOut)

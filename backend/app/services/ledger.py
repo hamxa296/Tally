@@ -20,6 +20,7 @@ from app.models import (
     Reconciliation, ReviewItem, Transaction, TxnStatus, User, Forwarding, Rule, Commitment, SpendingLimit,
     Loan, LoanPayment, Person,
 )
+from app.services import features
 
 
 # ---------------------------------------------------------------- errors
@@ -426,6 +427,10 @@ def _signed(txn: Transaction) -> int:
 NO_POT_INTENTS = {Intent.own_transfer, Intent.reversal}
 
 
+def _uses_pots(db: Session, user_id: int) -> bool:
+    return features.POTS in features.of_id(db, user_id)
+
+
 def check_pots_cover(db: Session, user_id: int, out: dict[int, int], resorting: "Transaction | None" = None) -> None:
     """Money going out must come from pots that hold it (REQ-LED-17): a pot at PKR 0 can't pay PKR 140.
     `out` maps pot id to the paisa leaving it. When `resorting` is a transaction that is already sorted,
@@ -444,6 +449,8 @@ def check_pots_cover(db: Session, user_id: int, out: dict[int, int], resorting: 
             pot = db.get(Pot, pot_id)
             if pot is None or pot.user_id != user_id:
                 raise NotFound(f"Pot {pot_id} not found")
+            if pot.kind == PotKind.unallocated and not _uses_pots(db, user_id):
+                continue   # one balance, no pots to choose from: the bank already let the payment through
             name = "Not in a pot yet" if pot.kind == PotKind.unallocated else pot.name
             raise InvalidOperation(
                 f"{name} only has PKR {max(held, 0) / 100:,.0f}, so it can't pay PKR {amount / 100:,.0f}. "
@@ -477,6 +484,8 @@ def assign_transaction(
                     _pair_sorted_transfer(db, user_id, txn)
                 flag_transfer_pots(db, user_id, txn)
             return txn
+        if pot_id is None and not _uses_pots(db, user_id):
+            pot_id = system_pot(db, user_id, PotKind.unallocated).id   # no pots in this Tally: it all sits in one place
         if pot_id is None:
             raise InvalidOperation("A pot is required for this intent")
         pot = _owned(db, Pot, pot_id, user_id)
@@ -821,7 +830,7 @@ def flag_transfer_pots(db: Session, user_id: int, txn: Transaction) -> None:
         todo.done_at, todo.txn_id = _now(), out.id
         out.pot_move_pending = False
         return
-    out.pot_move_pending = _pots_homed_in(db, user_id, [out.account_id, inc.account_id])
+    out.pot_move_pending = _uses_pots(db, user_id) and _pots_homed_in(db, user_id, [out.account_id, inc.account_id])
 
 
 def _transfer_entries(db: Session, user_id: int, out_txn_id: int) -> list[JournalEntry]:
@@ -1092,6 +1101,8 @@ def check_unsort_cover(db: Session, user_id: int, txn: Transaction, keep: dict[i
         held = have.get(pot_id, 0)
         if amount > held:
             pot = db.get(Pot, pot_id)
+            if pot.kind == PotKind.unallocated and not _uses_pots(db, user_id):
+                continue
             name = "Not in a pot" if pot.kind == PotKind.unallocated else pot.name
             raise InvalidOperation(
                 f"PKR {amount / 100:,.0f} of this went into {name}, but {name} only has "
@@ -1273,6 +1284,8 @@ def preview_spend(db: Session, user_id: int, pot_id: int, amount: int) -> SpendP
     pots = {p.id: p for p in db.scalars(select(Pot).where(Pot.user_id == user_id))}
     available = sum(v for pid, v in b.pots.items() if not pots[pid].protected and pots[pid].kind != PotKind.pending)
     current = b.pots.get(pot.id, 0)
+    if pot.kind == PotKind.unallocated and not _uses_pots(db, user_id):
+        current = available = b.total_accounts   # no pots in this Tally: it is all one balance
     return SpendPreview(pot.id, current, current - amount, available, pot.protected)
 
 

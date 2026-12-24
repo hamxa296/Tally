@@ -11,7 +11,7 @@ from app.schemas import (
     AccountIn, AccountOut, AccountPatch, EntryOut, PotBalancesIn, PotIn, PotOut, PotPatch, ReallocationIn, ReconcileIn, ReconcileOut,
     SpendPreviewOut, SummaryOut, TransferIn,
 )
-from app.services import budget, ledger, loans, reports
+from app.services import budget, features, ledger, loans, reports
 from app.routers.budget import commitment_out, limit_out
 
 router = APIRouter(tags=["money"])
@@ -106,6 +106,10 @@ def summary_out(db: Session, user_id: int, b: ledger.Balances, pot_rows: list[Po
     open_reviews = db.scalar(select(func.count()).select_from(ReviewItem).where(
         ReviewItem.user_id == user_id, ReviewItem.resolved.is_(False)))
     unsorted = ledger.unsorted_spending(db, user_id)
+    if features.POTS not in features.of_id(db, user_id):   # one balance, nothing set aside
+        total = to_pkr(b.total_accounts)
+        return SummaryOut(combined_balance=total, reserved=to_pkr(0), available=total, pending=to_pkr(pending),
+                          unsorted_out=to_pkr(unsorted), review_items=open_reviews)
     return SummaryOut(combined_balance=to_pkr(b.total_accounts), reserved=to_pkr(reserved),
                       available=to_pkr(b.total_pots - reserved - pending - unsorted), pending=to_pkr(pending),
                       unsorted_out=to_pkr(unsorted), review_items=open_reviews)
@@ -149,7 +153,7 @@ def preview_spend(pot_id: int, amount: str = Query(examples=["3000"]), label_id:
     """Read-only affordability check (REQ-AFF-01/02)."""
     paisa = to_paisa(amount)
     p = ledger.preview_spend(db, user.id, pot_id, paisa)
-    due = budget.upcoming(db, user.id, 30, pot_id)
+    due = budget.upcoming(db, user.id, 30, pot_id if features.has(user, features.POTS) else None)
     after_due = p.pot_balance_after - sum(c.amount for c in due)
     return SpendPreviewOut(pot_id=p.pot_id, pot_balance=to_pkr(p.pot_balance),
                            pot_balance_after=to_pkr(p.pot_balance_after), available_total=to_pkr(p.available_total),
