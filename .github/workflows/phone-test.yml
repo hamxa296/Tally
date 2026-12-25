@@ -1,0 +1,82 @@
+# Puts the newest work on the phone test app: every push to a pull request, and every merge to main, replaces
+# the `phone-test` branch, which two separate Vercel projects deploy at a fixed address.
+# Setup and how it behaves: docs/05-deployment/Phone-Test-App.md
+name: Phone test app
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to put on the phone (empty = main)
+        required: false
+
+concurrency:          # the newest push wins
+  group: phone-test
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  publish:
+    name: Update the phone test app
+    # Only this repository's own branches: a fork's code never reaches the test app.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+      API_URL: ${{ vars.PHONE_TEST_API_URL }}
+    steps:
+      - name: Find what to publish
+        id: pick
+        run: |
+          if [ -n "$PR" ]; then
+            [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::Not a pull request number"; exit 1; }
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.repo.full_name)" = "$GITHUB_REPOSITORY" ] \
+              || { echo "::error::That pull request comes from a fork"; exit 1; }
+            echo "ref=refs/pull/$PR/merge" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=refs/heads/main" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4      # a pull request as it would look merged into main
+        with:
+          ref: ${{ steps.pick.outputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Make it the test app
+        run: |
+          if [ -n "$PR" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+            sha=$(jq -r .head.sha "$RUNNER_TEMP/pr.json")
+            BUILD_LABEL="PR $PR: $(jq -r .title "$RUNNER_TEMP/pr.json")"
+          else
+            sha=$(git rev-parse HEAD)
+            BUILD_LABEL="main: $(git log -1 --format=%s)"
+          fi
+          export BUILD_LABEL BUILD_ID="$sha"
+          # Without the setup this still proves the change can be turned into the test app.
+          PHONE_TEST_API_URL="${API_URL:-https://not-set-up.invalid}" node tools/phone-test/prepare.mjs
+          # Vercel's free plan only builds commits by an author it knows, so keep the real author.
+          gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.author.name > "$RUNNER_TEMP/name"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.author.email > "$RUNNER_TEMP/email"
+          printf '%s' "$BUILD_LABEL" > "$RUNNER_TEMP/message"
+      - name: Not set up yet
+        if: env.API_URL == ''
+        run: echo "::notice::PHONE_TEST_API_URL is not set, so nothing was published. See docs/05-deployment/Phone-Test-App.md"
+      - name: Replace the phone-test branch
+        if: env.API_URL != ''
+        run: |
+          git config user.name "$(cat "$RUNNER_TEMP/name")"
+          git config user.email "$(cat "$RUNNER_TEMP/email")"
+          # One fresh commit with only what Vercel builds. Workflow files must stay out: this token can't push them.
+          git checkout --orphan phone-test-build
+          git rm -rq --cached .
+          git add backend frontend
+          git commit -q -F "$RUNNER_TEMP/message"
+          git push --force origin HEAD:refs/heads/phone-test

@@ -16,9 +16,16 @@ from app.services import budget, google_auth, ledger, mailer, resets
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _check_invited(email: str, settings: Settings) -> None:
+    allowed = {e.strip().lower() for e in settings.allowed_emails.split(",") if e.strip()}
+    if allowed and email.lower() not in allowed:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This is Tally's test app. Only its developers can sign up")
+
+
 @router.post("/register", response_model=TokenOut, status_code=201)
-def register(body: RegisterIn, db: Session = Depends(get_db)):
+def register(body: RegisterIn, db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     email = body.email.lower()
+    _check_invited(email, settings)
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
     with ledger.atomic(db):
@@ -61,6 +68,7 @@ def google(body: GoogleIn, request: Request, db: Session = Depends(get_db), sett
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Google sign-in failed. Please try again.") from exc
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
+        _check_invited(email, settings)
         with ledger.atomic(db):
             # No password: a random one nobody knows. "Forgot password" style flows aren't needed.
             user = User(email=email, password_hash=hash_password(secrets.token_urlsafe(32)), full_name=name,
