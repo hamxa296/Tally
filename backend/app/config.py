@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     session_days: int = 7
     # Origin of the React client allowed by CORS (NFR / 3.4).
     frontend_origin: str = "http://localhost:5173"
+    # Only these emails (comma-separated) can make an account; empty = anyone. For the phone test app.
+    allowed_emails: str = ""
 
     # SC-05: bank alerts are forwarded to one Gmail inbox, <inbox_user>+<token>@gmail.com,
     # which the backend reads over IMAP when the scheduler calls /internal/poll-inbox.

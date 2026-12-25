@@ -9,6 +9,8 @@
  *   to refresh, and opens the right screen when it's tapped.
  */
 const VERSION = 'tally-v2';
+// The phone test app sets this to true (tools/phone-test): there the newest build matters more than an instant open.
+const NEWEST_FIRST = false;
 const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png', '/icons/badge-96.png'];
 
 self.addEventListener('install', (event) => {
@@ -38,6 +40,7 @@ self.addEventListener('fetch', (event) => {
     event.waitUntil(fresh.then(() => undefined, () => undefined));   // keep the worker alive to save it
     event.respondWith((async () => {
       const saved = await caches.match('/');
+      if (saved && NEWEST_FIRST) return fresh.catch(() => saved);
       if (saved) return saved;                                       // instant, whatever the signal
       try { return await fresh; } catch { return Response.error(); }
     })());

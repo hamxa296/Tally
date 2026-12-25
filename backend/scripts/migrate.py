@@ -3,6 +3,9 @@
 Uses POSTGRES_URL_NON_POOLING from the Supabase/Neon integration (or TALLY_MIGRATION_DATABASE_URL), so the
 database password never has to be copied by hand. Does nothing when no Postgres database is configured,
 e.g. in preview builds without a database.
+
+Preview builds never migrate. They can be given the same database as production, and then a pull request would
+change it before being merged, and every branch without that migration would fail to build.
 """
 import os
 import sys
@@ -14,6 +17,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def main() -> int:
+    if os.environ.get("VERCEL_ENV") == "preview":
+        print("migrate: preview build, leaving the database alone")
+        return 0
     url = (os.environ.get("TALLY_MIGRATION_DATABASE_URL") or os.environ.get("POSTGRES_URL_NON_POOLING")
            or os.environ.get("TALLY_DATABASE_URL") or os.environ.get("POSTGRES_URL") or "")
     if not url.startswith(("postgres://", "postgresql")):
