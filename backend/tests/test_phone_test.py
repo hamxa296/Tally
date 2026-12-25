@@ -101,3 +101,11 @@ def test_refuses_a_database_that_already_has_users(pg):
     with pg.connect() as c:
         assert c.scalar(text("SELECT count(*) FROM users")) == 1
         assert not c.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'tally_phone_test')"))
+
+
+def test_preview_builds_never_migrate(monkeypatch):
+    from scripts import migrate
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setenv("TALLY_MIGRATION_DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none")
+    monkeypatch.setattr(migrate.command, "upgrade", lambda *a: pytest.fail("a preview build touched the database"))
+    assert migrate.main() == 0
