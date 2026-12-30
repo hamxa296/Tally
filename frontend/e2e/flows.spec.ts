@@ -597,7 +597,7 @@ test('one payment can be split between pots in Review (REQ-REV-06)', async ({ pa
   await expect(page.getByText('PKR 14,750').first()).toBeVisible();
 
   await page.goto('/transactions');
-  await expect(page.getByText('Split in 2').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText('From 2 pots').filter({ visible: true }).first()).toBeVisible();
   await page.getByText('Ali Store').filter({ visible: true }).first().click();
   await page.getByRole('button', { name: 'Send back to Review' }).click();
   await expect(page.getByText('Moved back to Review')).toBeVisible();
