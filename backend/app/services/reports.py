@@ -122,23 +122,29 @@ def build(db: Session, user_id: int, period: str, on: date | None = None) -> Rep
     by_who: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     per_day: dict[date, int] = defaultdict(int)
     loans = defaultdict(int)
+    whole: dict[int, int] = defaultdict(int)      # a payment several pots or parts paid for is one payment
+    counted: set[tuple[int, int | None]] = set()
     for t in _rows(db, user_id, start, end):
         if _is_spend(t):
             r.spent += t.amount
-            r.count += 1
+            key = t.parent_id or t.id
+            first = key not in whole
+            whole[key] += t.amount
+            r.count += first
             r.fees += t.fee or 0
             if t.status == TxnStatus.pending:
                 r.unsorted += t.amount
             by_label[t.label_id][0] += t.amount
-            by_label[t.label_id][1] += 1
+            by_label[t.label_id][1] += (key, t.label_id) not in counted
+            counted.add((key, t.label_id))
             by_pot[t.pot_id if t.status != TxnStatus.pending else None] += t.amount
             who = (t.counterparty or "").strip() or "Cash or unknown"
             by_who[who][0] += t.amount
-            by_who[who][1] += 1
+            by_who[who][1] += first
             per_day[t.occurred_at.astimezone(PKT).date()] += t.amount
-            if r.biggest is None or t.amount > r.biggest["amount"]:
-                r.biggest = {"amount": t.amount, "payee": t.counterparty, "on": t.occurred_at.astimezone(PKT).date(),
-                             "transaction_id": t.id}
+            if r.biggest is None or whole[key] > r.biggest["amount"]:
+                r.biggest = {"amount": whole[key], "payee": t.counterparty, "on": t.occurred_at.astimezone(PKT).date(),
+                             "transaction_id": key}
         elif _is_in(t):
             r.money_in += t.amount
         elif t.intent == Intent.loan_given:

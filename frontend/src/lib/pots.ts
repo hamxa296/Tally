@@ -1,4 +1,4 @@
-import type { Pot } from '../api/types';
+import type { Pot, Transaction } from '../api/types';
 
 const PALETTE = ['#E07A5F', '#3D7EA6', '#E8A33D', '#7A5CC2', '#2A9D8F', '#C2577A', '#6B8E23', '#B5651D'];
 
@@ -13,6 +13,13 @@ export function potColor(pot: Pot | undefined, all: Pot[] = []): string {
 
 /** What the user sees: the system pot for money in no pot is called "Not in a pot yet" (REQ-LED-16). */
 export const potLabel = (p: Pot | undefined) => (p?.kind === 'unallocated' ? 'Not in a pot yet' : p?.name ?? '');
+
+/** One payment that several pots paid for together (REQ-REV-15), as opposed to one split into different things. */
+export const paidFromPots = (t: Transaction) => {
+  const parts = t.parts ?? [];
+  return t.direction === 'debit' && parts.length > 1 && parts.every((p) => p.intent === parts[0].intent && p.loan_id == null)
+    && new Set(parts.map((p) => p.pot_id)).size === parts.length;
+};
 
 export const potSubtitle = (p: Pot) =>
   p.kind === 'pending' ? 'Waiting for review' : p.kind === 'unallocated' ? 'Not given a job yet' : p.protected ? 'Protected' : 'Spending pot';

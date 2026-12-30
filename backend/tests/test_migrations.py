@@ -41,3 +41,30 @@ def test_migrations_match_models(tmp_path, monkeypatch):
     assert tables == set(Base.metadata.tables)
     if url.startswith("postgres"):  # SQLite cannot hold the circular FK, so only Postgres is compared exactly
         assert diff == []
+
+
+def test_a_database_ahead_of_the_code_is_left_alone(tmp_path):
+    """An open pull request's preview may have migrated the shared database already (see scripts/migrate.py)."""
+    from sqlalchemy import text
+
+    from scripts.migrate import ahead
+    url = f"sqlite:///{tmp_path}/ahead.db"
+    cfg = Config(os.path.join(ROOT, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(ROOT, "migrations"))
+    eng = make_engine(url)
+
+    def at(revision):
+        with eng.begin() as c:
+            c.execute(text("DROP TABLE IF EXISTS alembic_version"))
+            c.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
+            c.execute(text("INSERT INTO alembic_version VALUES (:r)"), {"r": revision})
+    assert ahead(cfg, url) is False                  # empty: migrate as usual
+    Base.metadata.create_all(eng)
+    at("c4e1a7d93b52")
+    assert ahead(cfg, url) is False                  # a revision this version knows
+    at("not_in_this_branch")
+    assert ahead(cfg, url) is True
+    with eng.begin() as c:
+        c.execute(text("ALTER TABLE loans DROP COLUMN kind"))
+    assert ahead(cfg, url) is False                  # something is missing: let the build fail
+    eng.dispose()

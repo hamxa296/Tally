@@ -282,8 +282,15 @@ class TransactionCreated(BaseModel):
     duplicate: bool
 
 
+class PotShareIn(BaseModel):
+    """What one pot puts towards a payment that several pots pay for (REQ-REV-15)."""
+    pot_id: int
+    amount: str
+
+
 class AssignIn(BaseModel):
     intent: Intent
+    pots: list[PotShareIn] | None = Field(default=None, min_length=2, max_length=12, description="Money out paid by several pots together; instead of pot_id (REQ-REV-15)")
     pot_id: int | None = None
     label_id: int | None = None     # what it was for (REQ-LBL-02); omitted = keep Tally's guess
     account_id: int | None = None   # "Keep in <account> for now": where the money belongs (REQ-REV-10)
@@ -711,7 +718,8 @@ class LoanSortIn(BaseModel):
     """Sorting a transaction as a loan in Review (REQ-LON-09)."""
     action: str = Field(pattern="^(lend|borrow|repay|settle)$",
                         description="lend (money out), borrow (money in), repay, or settle (clear everything with a person)")
-    pot_id: int
+    pot_id: int | None = None
+    pots: list[PotShareIn] | None = Field(default=None, min_length=2, max_length=12, description="Money out paid by several pots together; instead of pot_id (REQ-REV-15)")
     loan_id: int | None = Field(default=None, description="The loan being repaid (action=repay)")
     person_id: int | None = Field(default=None, description="Who everything is settled with (action=settle), or who a new loan is with (lend/borrow)")
     person: str | None = Field(default=None, max_length=120, description="New loans: who; defaults to the payee")

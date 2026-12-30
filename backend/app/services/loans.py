@@ -30,8 +30,9 @@ class LoanBalance:
         return self.lent - self.repaid
 
 
-def balances(db: Session, user_id: int) -> list[LoanBalance]:
-    """Loan-sorted transactions that are not part of a registered loan (sorted before REQ-LON-09)."""
+def _linked_txns(db: Session, user_id: int) -> set[int]:
+    """Ids of the transactions that are on the Loans page: they started a loan, repaid one, or settled up.
+    When several pots paid (REQ-REV-15) this is the payment itself, and its parts are found by parent_id."""
     from app.models import Loan, LoanPayment
     linked = set(db.scalars(select(Loan.transaction_id).where(Loan.user_id == user_id,
                                                               Loan.transaction_id.is_not(None))))
@@ -39,10 +40,16 @@ def balances(db: Session, user_id: int) -> list[LoanBalance]:
         Loan.user_id == user_id, LoanPayment.transaction_id.is_not(None))))
     linked |= set(db.scalars(select(LoanPayment.settlement_txn_id).join(Loan).where(  # settled up in one payment
         Loan.user_id == user_id, LoanPayment.settlement_txn_id.is_not(None))))
+    return linked
+
+
+def balances(db: Session, user_id: int) -> list[LoanBalance]:
+    """Loan-sorted transactions that are not part of a registered loan (sorted before REQ-LON-09)."""
+    linked = _linked_txns(db, user_id)
     rows = [t for t in db.scalars(select(Transaction).where(
         Transaction.user_id == user_id, Transaction.intent.in_([Intent.loan_given, Intent.loan_repayment]),
         Transaction.old_loan_hidden.is_(False),
-    ).order_by(Transaction.occurred_at)) if t.id not in linked]
+    ).order_by(Transaction.occurred_at)) if t.id not in linked and t.parent_id not in linked]
     names = {c.id: c.display_name for c in db.scalars(select(Counterparty).where(Counterparty.user_id == user_id))}
     out: dict[str, LoanBalance] = {}
     for t in rows:
@@ -226,8 +233,12 @@ def _sortable_back(db: Session, user_id: int, txn_ids: list[int]) -> list[Transa
     txns: list[Transaction] = []
     for i in dict.fromkeys(txn_ids):
         t = db.get(Transaction, i)
-        if t is None or t.user_id != user_id or t.status != _TxnStatus.assigned \
-                or t.intent not in (Intent.loan_given, Intent.loan_repayment):
+        if t is None or t.user_id != user_id or t.status != _TxnStatus.assigned:
+            continue
+        # A loan several pots paid for hangs on the payment itself, whose parts carry the intent (REQ-REV-15)
+        kinds = {t.intent} if t.intent is not None else set(
+            db.scalars(select(Transaction.intent).where(Transaction.parent_id == t.id)))
+        if not kinds & {Intent.loan_given, Intent.loan_repayment}:
             continue
         if t.parent_id is not None:
             t = db.get(Transaction, t.parent_id)
@@ -419,10 +430,11 @@ def settle_plan(db: Session, user_id: int, person_id: int, out: bool) -> tuple[l
     return rows, net
 
 
-def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: LoanAction, pot_id: int,
+def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: LoanAction, pot_id: int | None = None,
                  loan_id: int | None = None, person: str | None = None, due_at: datetime | None = None,
                  note: str | None = None, person_id: int | None = None, kind: str = "loan",
-                 keep_extra: bool = False, extra_pot_id: int | None = None) -> LoanView:
+                 keep_extra: bool = False, extra_pot_id: int | None = None,
+                 shares: list[tuple[int, int]] | None = None) -> LoanView:
     """Sorting a transaction as a loan in Review records the real loan (REQ-LON-09).
 
     Money out is either a new loan you gave or a repayment of money you borrowed; money in is either
@@ -433,10 +445,19 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
     A repayment of more than is owed normally leaves the extra owed back (see repay). With `keep_extra`
     the extra is kept instead: the payment is split into the repayment and an "other" part in
     `extra_pot_id` (default: the same pot), and nothing is owed back.
+
+    `shares` (pot id, paisa) instead of `pot_id`: several pots pay for it together (REQ-REV-15). It is still
+    one loan, or one repayment, recorded against the payment itself.
     """
     txn = _owned(db, Transaction, transaction_id, user_id)
     out = txn.direction == Direction.debit
     principal = txn.amount - (txn.fee or 0)
+    if shares:
+        from app.services import splits
+        parts = splits.share_parts(db, user_id, txn, _Intent.loan_given, shares, whole=True)
+        pot_id = max(shares, key=lambda x: x[1])[0]  # the loan names one pot: the one that paid the most
+    elif pot_id is None:
+        raise InvalidOperation("Choose a pot")
     target: Loan | None = None
     if action == LoanAction.lend and not out:
         raise InvalidOperation("Money coming in can't be a loan you gave; choose borrowed or a repayment")
@@ -464,6 +485,8 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
         # More than is owed is fine: the extra becomes a small loan the other way (see repay), or is kept
         owed = target.principal - sum(p.amount for p in target.payments)
         if keep_extra and principal > owed:
+            if shares:
+                return _repay_and_keep_shared(db, user_id, txn, target, owed, pot_id, parts)
             return _repay_and_keep(db, user_id, txn, target, owed, pot_id, extra_pot_id or pot_id)
     elif person_id is not None:
         person = _owned(db, Person, person_id, user_id).name  # someone already on the Loans page
@@ -473,7 +496,7 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
     # or none of it does (a loan-sorted payment is never left off the Loans page).
     with atomic(db):
         if out:
-            _ledger.check_pots_cover(db, user_id, {pot_id: txn.amount}, resorting=txn)  # REQ-LED-17, before undoing
+            _ledger.check_pots_cover(db, user_id, dict(shares) if shares else {pot_id: txn.amount}, resorting=txn)  # REQ-LED-17, before undoing
         else:  # money in that already moved on from its old pot can't be taken back out of it
             _ledger.check_unsort_cover(db, user_id, txn, {pot_id: txn.amount})
         if txn.status == _TxnStatus.assigned:
@@ -487,7 +510,10 @@ def sort_as_loan(db: Session, user_id: int, transaction_id: int, *, action: Loan
             elif target is not None and db.get(Loan, target.id) is None:
                 raise InvalidOperation("This payment is the loan it would repay. Send it back to Review first")
         intent = _Intent.loan_given if out else _Intent.loan_repayment
-        _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
+        if shares:
+            splits.split_transaction(db, user_id, txn.id, parts)
+        else:
+            _ledger.assign_transaction(db, user_id, txn.id, intent, pot_id)
         if plan:
             group = f"s{txn.id}-{secrets.token_hex(6)}"
             cash = -principal if out else principal
@@ -531,6 +557,31 @@ def _repay_and_keep(db: Session, user_id: int, txn: Transaction, loan: Loan, owe
     return _view(db, loan)
 
 
+def _repay_and_keep_shared(db: Session, user_id: int, txn: Transaction, loan: Loan, owed: int, pot_id: int,
+                           parts: list) -> LoanView:
+    """_repay_and_keep when several pots paid: the repayment is taken from the pots in the order given, and
+    what is left of them is the extra."""
+    from app.services import splits
+    if owed <= 0:
+        raise InvalidOperation(f"Nothing is left to pay back on the loan with {loan.person}")
+    out, left = [], owed
+    for p in parts:
+        back = min(left, p.amount)
+        left -= back
+        if back:
+            out.append(splits.Part(back, p.intent, p.pot_id, account_id=p.account_id, whole=True))
+        if p.amount > back:
+            out.append(splits.Part(p.amount - back, _Intent.other, p.pot_id, account_id=p.account_id))
+    with atomic(db):
+        splits.split_transaction(db, user_id, txn.id, out)
+        if db.get(Loan, loan.id) is None:
+            raise InvalidOperation("This payment is the loan it would repay. Send it back to Review first")
+        repay(db, user_id, loan, owed, txn.occurred_at, txn.id, pot_id=pot_id)
+        db.flush()
+    db.refresh(loan)
+    return _view(db, loan)
+
+
 def hide_old_loans(db: Session, user_id: int, only: set[int] | None = None) -> int:
     """Clear old loan sorts from the Loans page without touching them: they stay sorted as they are
     (not sent back to Review, not turned into loans). `only` limits it to those transactions."""
@@ -565,16 +616,12 @@ def adopt_sorted_loans(db: Session, user_id: int, only: set[int] | None = None,
         Transaction.user_id == user_id, Transaction.intent.in_([Intent.loan_given, Intent.loan_repayment]),
         Transaction.old_loan_hidden.is_(False),
     ).order_by(Transaction.occurred_at, Transaction.id))]
-    linked = set(db.scalars(select(Loan.transaction_id).where(Loan.user_id == user_id, Loan.transaction_id.is_not(None))))
-    linked |= set(db.scalars(select(LoanPayment.transaction_id).join(Loan).where(
-        Loan.user_id == user_id, LoanPayment.transaction_id.is_not(None))))
-    linked |= set(db.scalars(select(LoanPayment.settlement_txn_id).join(Loan).where(
-        Loan.user_id == user_id, LoanPayment.settlement_txn_id.is_not(None))))
+    linked = _linked_txns(db, user_id)
     created = repaid = 0
     back: list[int] = []
     with atomic(db):
         for t in rows:
-            if t.id in linked or (only is not None and t.id not in only):
+            if t.id in linked or t.parent_id in linked or (only is not None and t.id not in only):
                 continue
             amount = t.amount - (t.fee or 0)
             if t.direction == Direction.debit:
