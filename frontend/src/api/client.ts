@@ -145,16 +145,16 @@ export const api = {
     request<Transaction[]>('GET', `/transactions?limit=${limit}${status ? `&status=${status}` : ''}`),
   addTransaction: (t: { account_id: number; amount: string; direction: 'debit' | 'credit'; occurred_at: string; counterparty?: string; label_id?: number | null }) =>
     request<{ transaction: Transaction; duplicate: boolean }>('POST', '/transactions', { ...t, operation_id: opId() }),
-  assign: (id: number, intent: Intent, pot_id: number | null, account_id?: number, label_id?: number | null) =>
-    request<Transaction>('POST', `/transactions/${id}/assign`, { intent, pot_id, account_id, label_id, operation_id: opId() }),
+  assign: (id: number, intent: Intent, pot_id: number | null, account_id?: number, label_id?: number | null, pots?: { pot_id: number; amount: string }[]) =>
+    request<Transaction>('POST', `/transactions/${id}/assign`, { intent, pot_id, account_id, label_id, pots, operation_id: opId() }),
   setLabel: (id: number, label_id: number | null) => request<Transaction>('PUT', `/transactions/${id}/label`, { label_id }),
   labels: (include_archived = false) => request<Label[]>('GET', `/labels${include_archived ? '?include_archived=true' : ''}`),
   createLabel: (name: string, color?: string) => request<Label>('POST', '/labels', { name, color }),
   changeLabel: (id: number, patch: Partial<Pick<Label, 'name' | 'color' | 'archived'>>) => request<Label>('PATCH', `/labels/${id}`, patch),
   report: (period: Period, date?: string) => request<Report>('GET', `/reports?period=${period}${date ? `&date=${date}` : ''}`),
   home: () => request<HomeData>('GET', '/home'),
-  reassign: (id: number, intent: Intent, pot_id: number | null) =>
-    request<Transaction>('POST', `/transactions/${id}/reassign`, { intent, pot_id, operation_id: opId() }),
+  reassign: (id: number, intent: Intent, pot_id: number | null, pots?: { pot_id: number; amount: string }[]) =>
+    request<Transaction>('POST', `/transactions/${id}/reassign`, { intent, pot_id, pots, operation_id: opId() }),
   splitTransaction: (id: number, parts: SplitPartIn[]) =>
     request<Transaction>('POST', `/transactions/${id}/split`, { parts, operation_id: opId() }),
   unassign: (id: number) => request<Transaction>('POST', `/transactions/${id}/unassign`),
@@ -229,7 +229,7 @@ export const api = {
   openPair: (token: string) => request<PairPreview>('GET', `/pair/${token}`),
   acceptPair: (token: string, person_id?: number | null) => request<Person>('POST', `/pair/${token}`, { person_id: person_id ?? null }),
   deleteLoan: (id: number) => request<void>('DELETE', `/loans/${id}`),
-  sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null; kind?: LoanKind; extra?: 'owe_back' | 'keep'; extra_pot_id?: number | null }) =>
+  sortAsLoan: (txnId: number, l: { action: LoanAction; pot_id: number | null; pots?: { pot_id: number; amount: string }[]; loan_id?: number | null; person_id?: number | null; person?: string | null; due_at?: string | null; note?: string | null; kind?: LoanKind; extra?: 'owe_back' | 'keep'; extra_pot_id?: number | null }) =>
     request<{ transaction: Transaction; loan: RegisteredLoan }>('POST', `/transactions/${txnId}/loan`, l),
   adoptLoans: (transaction_ids?: number[], who?: { id: number | null; name: string } | null) =>
     request<{ loans_created: number; repayments_linked: number; left_unlinked: number }>('POST', '/loans/adopt', transaction_ids || who

@@ -33,6 +33,7 @@ class Part:
     loan_id: int | None = None
     account_id: int | None = None   # where the money belongs; worked out from the pot or the only account
     person: str | None = None       # money out lent in this part: a new loan to this person (REQ-REV-12)
+    whole: bool = False             # one pot's share of a loan recorded once, on the payment itself (REQ-REV-15)
 
 
 def parts_of(db: Session, txn: Transaction) -> list[Transaction]:
@@ -83,7 +84,7 @@ def _validate(db: Session, user_id: int, txn: Transaction, parts: list[Part]) ->
             if not (out and p.intent == Intent.loan_given and p.loan_id is None):
                 raise InvalidOperation("Only money out can be lent to someone in a part")
             continue
-        if p.intent in LOAN_INTENTS:
+        if p.intent in LOAN_INTENTS and not p.whole:
             if p.loan_id is None:
                 raise InvalidOperation("Choose which loan each repayment part is for")
             loan = loans.get(p.loan_id) or ledger._owned(db, Loan, p.loan_id, user_id)
@@ -134,6 +135,7 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
                 occurred_at=txn.occurred_at, counterparty=txn.counterparty, counterparty_id=txn.counterparty_id,
                 fee=0, source="split", fingerprint=f"split:{txn.id}:{i}:{op}"[:64], status=TxnStatus.assigned,
                 intent=p.intent, pot_id=p.pot_id, parent_id=txn.id,
+                label_id=txn.label_id if p.intent in (Intent.purchase, Intent.other) else None,
             )
             db.add(part)
             db.flush()
@@ -151,4 +153,32 @@ def split_transaction(db: Session, user_id: int, transaction_id: int, parts: lis
         txn.assignment_entry_id = entry.id
         txn.auto_sorted = False
         moves.plan(db, user_id, txn, [(p.account_id, p.amount) for p in parts])
+        if txn.direction == Direction.debit and any(p.intent in (Intent.purchase, Intent.other) for p in parts):
+            from app.services import notify
+            notify.check_limits(db, user_id)  # REQ-NOT-06, as when one pot pays
     return txn
+
+
+def share_parts(db: Session, user_id: int, txn: Transaction, intent: Intent, shares: list[tuple[int, int]],
+                whole: bool = False) -> list[Part]:
+    """One part per pot for a payment that several pots pay together. `shares` is (pot id, paisa). A pot
+    with no home account counts as money in the account that paid, as it does when one pot pays."""
+    if txn.direction != Direction.debit:
+        raise InvalidOperation("Only money going out can be paid from several pots")
+    if len({pot_id for pot_id, _ in shares}) != len(shares):
+        raise InvalidOperation("Each pot can only be used once")
+    parts = []
+    for pot_id, amount in shares:
+        pot = ledger._owned(db, Pot, pot_id, user_id)
+        parts.append(Part(amount, intent, pot_id, account_id=pot.account_id or txn.account_id, whole=whole))
+    return parts
+
+
+def pay_from_pots(db: Session, user_id: int, transaction_id: int, intent: Intent, shares: list[tuple[int, int]],
+                  operation_id: str | None = None) -> Transaction:
+    """One payment, one kind, paid by several pots together (REQ-REV-15): for a payment bigger than any
+    single pot, without moving money between pots first. Loans go through loans.sort_as_loan(shares=...)."""
+    txn = ledger._owned(db, Transaction, transaction_id, user_id)
+    if operation_id and ledger._existing_entry(db, user_id, operation_id) is not None:
+        return txn  # idempotent replay
+    return split_transaction(db, user_id, txn.id, share_parts(db, user_id, txn, intent, shares), operation_id)

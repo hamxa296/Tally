@@ -816,6 +816,49 @@ test('an empty pot can’t pay for anything (REQ-LED-17)', async ({ page }) => {
   await expect(page.getByRole('article', { name: 'Tuck Shop PKR 140' })).toHaveCount(0);
 });
 
+test('a payment bigger than any one pot is paid from several, loan included (REQ-REV-15)', async ({ page }) => {
+  await register(page);
+  await setUp(page); // Mess 5,000, Not in a pot yet 15,000
+  const [acct] = await apiAs(page, 'GET', '/accounts');
+  const add = (amount: string, counterparty: string) => apiAs(page, 'POST', '/transactions', { account_id: acct.id, amount, direction: 'debit', occurred_at: new Date().toISOString(), counterparty });
+  await add('18000', 'GIKI Events');
+  await page.goto('/review');
+  const card = page.getByRole('article', { name: 'GIKI Events PKR 18,000' });
+  await expect(card.getByText('Which pots paid for it?')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Choose the pots' })).toBeDisabled();
+  await card.getByRole('button', { name: /^Not in a pot yet/ }).click();
+  await expect(card.getByRole('status')).toHaveText(/Still to cover\s*PKR 3,000/);
+  await expect(card.getByRole('button', { name: 'Cover the full amount' })).toBeDisabled();
+  await card.getByRole('button', { name: /^Mess/ }).click();
+  await expect(card.getByLabel('From Mess')).toHaveValue('3,000');
+  await card.getByLabel('From Mess').fill('4500');   // the other pot makes up the difference
+  await expect(card.getByLabel('From Not in a pot yet')).toHaveValue('13,500');
+  await card.getByLabel('Slide Mess').fill('4000');
+  await expect(card.getByLabel('From Not in a pot yet')).toHaveValue('14,000');
+  await card.getByRole('button', { name: 'Loan', exact: true }).click();
+  await card.getByRole('radio', { name: 'I lent it' }).click();
+  await card.getByLabel('Lent to').fill('Hassan');
+  await page.getByRole('button', { name: /Add .*Hassan/ }).first().click();
+  await card.getByRole('button', { name: 'Record loan' }).click();
+  await expect(page.getByText(/Hassan owes you PKR 18,000/)).toBeVisible();
+  const pots = await apiAs(page, 'GET', '/pots');
+  expect(pots.filter((p: { kind: string }) => p.kind !== 'pending').map((p: { balance: string }) => Number(p.balance)).sort()).toEqual([1000, 1000]);
+  expect((await apiAs(page, 'GET', '/loans')).loans).toHaveLength(1);
+
+  // changing it later opens with the same pots and amounts
+  await page.goto('/transactions');
+  await expect(page.getByText('From 2 pots').filter({ visible: true }).first()).toBeVisible();
+  await page.getByText('GIKI Events').filter({ visible: true }).first().click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByLabel('From Mess')).toHaveValue('4,000');
+  await sheet.getByRole('button', { name: 'Spending', exact: true }).click();
+  await sheet.getByLabel('From Mess').fill('5000');
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  expect((await apiAs(page, 'GET', '/loans')).loans).toHaveLength(0);
+  expect((await apiAs(page, 'GET', '/pots')).find((p: { name: string }) => p.name === 'Mess').balance).toBe('0.00');
+});
+
 test('an account can be renamed and its digits fixed; a full one cannot be archived (REQ-LED-18)', async ({ page }) => {
   await register(page);
   await setUp(page);

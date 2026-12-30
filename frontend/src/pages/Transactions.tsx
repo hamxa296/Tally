@@ -1,16 +1,18 @@
 import { Select } from '../components/Select';
 import { LabelPicker, LabelTag, useLabels } from '../components/Labels';
 import { useMemo, useState, type ReactElement } from 'react';
-import { ArrowLeftRight, Download, Mail, Plus, Scissors, Search, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowLeftRight, Download, Layers, Mail, Plus, Scissors, Search, Sparkles, Wand2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Account, Intent, Pot, Transaction } from '../api/types';
 import { refresh, useLoad } from '../lib/data';
 import { dayLabel, monthKey, monthName, thisMonth, time } from '../lib/dates';
 import { pkr, toPaisa } from '../lib/money';
-import { INTENT_LABEL, potColor, sourceLabel, potLabel } from '../lib/pots';
+import { INTENT_LABEL, potColor, paidFromPots, sourceLabel, potLabel } from '../lib/pots';
 import { LoanFields, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { OtherAccountField } from '../components/TransferSide';
+import { PotShares, sharesReady } from '../components/PotShares';
+import type { Share } from '../lib/shares';
 import { SplitSheet } from '../components/Split';
 import { Avatar, ErrorNote, InfoTip, PageHead, Sheet, Skeleton, useToast } from '../components/ui';
 import { AddTransactionSheet } from '../components/forms';
@@ -21,6 +23,7 @@ function PotTag({ t, pots }: { t: Transaction; pots: Pot[] }) {
   if (t.status === 'pending') return <span className="pill warn">Needs review</span>;
   if (t.intent === 'own_transfer') return <span className="pill"><ArrowLeftRight size={12} /> Own transfer</span>;
   if (t.intent === 'reversal') return <span className="pill">Reversal</span>;
+  if (paidFromPots(t)) return <span className="pill"><Layers size={12} /> From {t.parts!.length} pots</span>;
   if (t.parts?.length) return <span className="pill"><Scissors size={12} /> Split in {t.parts.length}</span>;
   const viaRule = t.rule_id ? <Wand2 size={12} aria-label="by rule" style={{ color: 'var(--muted)' }} />
     : t.auto_sorted ? <Sparkles size={12} aria-label="sorted by Tally" style={{ color: 'var(--muted)' }} /> : null;
@@ -32,11 +35,26 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
   const toast = useToast();
   const out = t.direction === 'debit';
   const [pot, setPot] = useState<number | null>(t.pot_id);
-  const [intent, setIntent] = useState<Intent>(t.intent ?? (out ? 'purchase' : 'income'));
+  const [intent, setIntent] = useState<Intent>(t.intent ?? (paidFromPots(t) ? t.parts![0].intent : null) ?? (out ? 'purchase' : 'income'));
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const [splitting, setSplitting] = useState(false);
-  const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived);
+  // What this payment already takes from its pots is theirs again while it is being changed
+  const choices = pots.filter((p) => p.kind !== 'pending' && !p.archived).map((p) => {
+    const back = !out || t.status !== 'assigned' ? 0 : t.parts?.length
+      ? t.parts.reduce((n, x) => (x.pot_id === p.id ? n + toPaisa(x.amount) : n), 0) : t.pot_id === p.id ? toPaisa(t.amount) : 0;
+    return back ? { ...p, balance: ((toPaisa(p.balance) + back) / 100).toFixed(2) } : p;
+  });
+  // REQ-REV-15: several pots pay for it together
+  const total = toPaisa(t.amount);
+  const funded = choices.filter((p) => toPaisa(p.balance) > 0);
+  const canCombine = out && funded.length > 1 && funded.reduce((n, p) => n + toPaisa(p.balance), 0) >= total;
+  const [several, setSeveral] = useState(paidFromPots(t));
+  const [shares, setShares] = useState<Share[]>(() => (paidFromPots(t) ? t.parts!.map((p) => ({ pot: p.pot_id!, set: toPaisa(p.amount) })) : []));
+  const combining = several && canCombine;
+  const paying = combining ? sharesReady(shares, total, choices) : null;
+  const from = paying && paying.length > 1 ? paying : undefined;
+  const potId = from ? null : paying ? paying[0].pot_id : pot;
   const noPot = intent === 'own_transfer' || intent === 'reversal';
   const isLoan = intent === 'loan_given' || intent === 'loan_repayment';
   const [loan, setLoan] = useLoanChoice(t);
@@ -71,25 +89,31 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
         {isTransfer && <OtherAccountField t={t} accounts={accounts} value={otherAcct} onChange={setOtherAcct} />}
         {!noPot && (
           <div>
-            <div className="small muted" style={{ marginBottom: 6 }}>Pot</div>
-            <div className="chips">{choices.map((p) => (
+            <div className="small muted" style={{ marginBottom: 6 }}>{combining ? 'Pots' : 'Pot'}</div>
+            {combining ? <div className="stack" style={{ gap: 10 }}><PotShares total={total} pots={pots} choices={choices} shares={shares} onChange={setShares} /></div> : <div className="chips">{choices.map((p) => (
               <button key={p.id} className={`chip${pot === p.id ? ' on' : ''}`} onClick={() => setPot(p.id)}>
                 <span className="swatch" style={{ background: pot === p.id ? 'var(--bg)' : potColor(p, pots) }} />{potLabel(p)}
               </button>))}
-            </div>
+            </div>}
+            {canCombine && (
+              <button type="button" className="link-btn ps-switch" disabled={busy} onClick={() => {
+                if (!combining && !shares.length && pot !== null) setShares([{ pot, set: null }]);
+                setSeveral(!combining);
+              }}><Layers size={14} /> {combining ? 'Pay from one pot' : 'Pay from more than one pot'}</button>
+            )}
           </div>
         )}
         <ErrorNote error={error} />
-        <button className="btn primary block" disabled={busy || (!noPot && pot == null) || (isLoan && !loanReady(loan)) || (isTransfer && otherAcct == null)} onClick={() => act(
-          () => (isTransfer ? api.sortAsTransfer(t.id, otherAcct) : isLoan ? sortLoan(t, loan, pot!) : (t.status === 'pending' ? api.assign : api.reassign)(t.id, intent, noPot ? null : pot)), isLoan ? 'Loan recorded' : 'Saved')}>
+        <button className="btn primary block" disabled={busy || (!noPot && (combining ? !paying : pot == null)) || (isLoan && !loanReady(loan)) || (isTransfer && otherAcct == null)} onClick={() => act(
+          () => (isTransfer ? api.sortAsTransfer(t.id, otherAcct) : isLoan ? sortLoan(t, loan, potId, from) : t.status === 'pending' ? api.assign(t.id, intent, noPot ? null : potId, undefined, undefined, noPot ? undefined : from) : api.reassign(t.id, intent, noPot ? null : potId, noPot ? undefined : from)), isLoan ? 'Loan recorded' : 'Saved')}>
           {t.status === 'pending' ? 'Sort it' : 'Save changes'}
         </button>
         {t.parts && t.parts.length > 0 && (
           <div className="card pad stack" style={{ gap: 6 }} aria-label="Parts of this split">
-            <div className="small muted">Split into {t.parts.length} parts</div>
+            <div className="small muted">{paidFromPots(t) ? `Paid from ${t.parts.length} pots` : `Split into ${t.parts.length} parts`}</div>
             {t.parts.map((p) => (
               <div key={p.id} className="row small" style={{ justifyContent: 'space-between' }}>
-                <span>{p.loan_person ? `Loan: ${p.loan_person}` : INTENT_LABEL[p.intent ?? 'other']} → {pots.find((x) => x.id === p.pot_id)?.name ?? 'pot'}</span>
+                <span>{p.loan_person ? `Loan: ${p.loan_person}` : INTENT_LABEL[p.intent ?? 'other']} → {potLabel(pots.find((x) => x.id === p.pot_id)) || 'pot'}</span>
                 <b>{pkr(p.amount)}</b>
               </div>
             ))}
@@ -97,7 +121,7 @@ function Detail({ t, pots, accounts, onClose }: { t: Transaction; pots: Pot[]; a
         )}
         {!(isTransfer || intent === 'own_transfer' || intent === 'reversal') && (
           <button type="button" className="btn soft block" disabled={busy} onClick={() => setSplitting(true)}>
-            <Scissors size={16} /> {t.parts?.length ? 'Change the split' : 'Split between pots or loans'}
+            <Scissors size={16} /> {t.parts?.length && !paidFromPots(t) ? 'Change the split' : 'Split between pots or loans'}
           </button>
         )}
         {splitting && <SplitSheet t={t} pots={pots} onClose={() => { setSplitting(false); onClose(); }} />}
@@ -134,7 +158,7 @@ export default function Transactions() {
   const rows = useMemo(() => (txns.data ?? []).filter((t) =>
     (month === 'all' || monthKey(t.occurred_at) === month)
     && (acct === 'all' || String(t.account_id) === acct)
-    && (pot === 'all' || (pot === 'review' ? t.status === 'pending' : String(t.pot_id) === pot))
+    && (pot === 'all' || (pot === 'review' ? t.status === 'pending' : String(t.pot_id) === pot || !!t.parts?.some((p) => String(p.pot_id) === pot)))
     && (lab === 'all' || (lab === 'none' ? t.direction === 'debit' && !t.label_id : String(t.label_id) === lab))
     && (!q || (t.counterparty ?? '').toLowerCase().includes(q.toLowerCase()) || t.amount.includes(q)),
   ).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)), [txns.data, q, acct, pot, lab, month]);

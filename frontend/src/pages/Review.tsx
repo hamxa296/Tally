@@ -1,7 +1,7 @@
 import { LabelPicker } from '../components/Labels';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, Check, LineChart, Plus, Scissors, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, Layers, LineChart, Plus, Scissors, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useSession } from '../lib/session';
 import type { Account, Intent, Pot, Suggestion, Transaction } from '../api/types';
@@ -15,6 +15,8 @@ import { TransferPotsCard } from '../components/TransferPots';
 import { MissingSideCard, OtherAccountField } from '../components/TransferSide';
 import { LoanFields, loanChoiceFrom, loanReady, sortLoan, useLoanChoice } from '../components/LoanSort';
 import { SplitSheet } from '../components/Split';
+import { PotShares, sharesReady } from '../components/PotShares';
+import type { Share } from '../lib/shares';
 import { DescribePayment } from '../components/DescribePayment';
 
 const SUSPECT_HIDE = 'tally.notTransfer';
@@ -101,6 +103,15 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
   const short = (p: Pot) => out && toPaisa(p.balance) < toPaisa(t.amount);
   const anyShort = choices.some(short);
   useEffect(() => { if (chosen && short(chosen)) setPotRaw(null); }, [chosen?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // REQ-REV-15: several pots pay together. It opens by itself when no single pot can pay but some can between them.
+  const total = toPaisa(t.amount);
+  const funded = choices.filter((p) => toPaisa(p.balance) > 0);
+  const onePotCan = choices.some((p) => !short(p));
+  const canCombine = out && funded.length > 1 && funded.reduce((n, p) => n + toPaisa(p.balance), 0) >= total;
+  const [several, setSeveral] = useState<boolean | null>(null);
+  const combining = needsPot && canCombine && (several ?? !onePotCan);
+  const [shares, setShares] = useState<Share[]>([]);
+  const paying = combining ? sharesReady(shares, total, choices) : null;
   const unalloc = pots.find((p) => p.kind === 'unallocated');
   const liveAccounts = accounts.filter((a) => !a.archived);
   // REQ-REV-10: leave it in an account and in no pot; if that is not the account it arrived in, it becomes a move to do.
@@ -113,13 +124,16 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
   }
   const accountName = (id: number) => accounts.find((a) => a.id === id)?.name ?? 'the account';
   // Rules can't assign loans or spend from protected pots (REQ-RUL-05), and need a name to match on.
-  const canRule = !!t.counterparty && !intent.startsWith('loan') && !isTransfer && !(needsPot && chosen?.protected && out);
+  const canRule = !!t.counterparty && !intent.startsWith('loan') && !isTransfer && !combining && !(needsPot && chosen?.protected && out);
 
   async function save(asRule: boolean) {
     setBusy(true);
     setError(undefined);
     try {
-      const where = needsPot ? chosen?.name : INTENT_LABEL[intent];
+      // Several pots, unless only one of them ended up paying anything
+      const from = paying && paying.length > 1 ? paying : undefined;
+      const potId = from ? null : paying ? paying[0].pot_id : pot;
+      const where = from ? `${from.length} pots` : needsPot ? choices.find((p) => p.id === potId)?.name : INTENT_LABEL[intent];
       if (asRule) {
         const r = await api.createRule({ counterparty_text: t.counterparty, direction: t.direction, intent, pot_id: needsPot ? pot : null, apply_now: true });
         refresh('data');
@@ -127,7 +141,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
         return;
       }
       if (isLoan) {
-        const r = await sortLoan(t, loan, pot!);
+        const r = await sortLoan(t, loan, potId, from);
         refresh('data');
         const l = r.loan;
         toast(loan.settleWith != null ? `Settled up with ${l.person}` : loan.action === 'repay' ? (l.settled ? `Repayment recorded: ${l.direction === 'lent' ? `${l.person} has` : 'you have'} paid it all back` : `Repayment recorded: ${pkr(l.outstanding)} still owed by ${l.direction === 'lent' ? l.person : 'you'}`)
@@ -145,9 +159,9 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
         });
         return;
       }
-      await api.assign(t.id, intent, needsPot ? pot : null, undefined, labelled ? label : undefined);
+      await api.assign(t.id, intent, needsPot ? potId : null, undefined, labelled ? label : undefined, from);
       refresh('data');
-      toast(`Sorted into ${where}`, {
+      toast(from ? `Paid from ${where}` : `Sorted into ${where}`, {
         label: 'Undo',
         run: async () => { await api.unassign(t.id); refresh('data'); },
       });
@@ -157,13 +171,15 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
     }
   }
 
-  const applyBlocked = busy || (needsPot && pot === null) || (isLoan && !loanReady(loan)) || (isTransfer && otherAcct === null);
+  const applyBlocked = busy || (combining ? !paying : needsPot && pot === null) || (isLoan && !loanReady(loan)) || (isTransfer && otherAcct === null);
   const name = t.counterparty || (out ? 'Money out' : 'Money in');
 
   const sortText = isTransfer ? (otherAcct === null ? 'Choose the other account' : 'Record transfer')
     : isLoan && !loanReady(loan) ? 'Add the loan details'
-    : needsPot && pot === null ? 'Choose a pot'
+    : combining && !paying ? (shares.length ? 'Cover the full amount' : 'Choose the pots')
+    : !combining && needsPot && pot === null ? 'Choose a pot'
     : isLoan ? 'Record loan'
+    : paying ? (paying.length > 1 ? `Pay from ${paying.length} pots` : `Sort into ${potLabel(choices.find((p) => p.id === paying[0].pot_id))}`)
     : needsPot && chosen ? `Sort into ${potLabel(chosen)}`
     : `Sort as ${INTENT_LABEL[intent].toLowerCase()}`;
 
@@ -186,7 +202,7 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
         </div>
       )}
 
-      {ai && <DescribePayment t={t} pot={needsPot ? pot : null} />}
+      {ai && <DescribePayment t={t} pot={needsPot && !combining ? pot : null} />}
 
       <div className="stack" style={{ gap: 10 }}>
         <div className="ro-q">{ai ? 'Or sort it yourself: what was it?' : 'What was it?'}</div>
@@ -203,8 +219,9 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
 
       {needsPot ? (
         <div className="stack" style={{ gap: 10 }}>
-          <div className="ro-q">{out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
-          <div className="ro-pots">
+          <div className="ro-q">{combining ? 'Which pots paid for it?' : out ? 'Which pot paid for it?' : 'Which pot does it go into?'}</div>
+          {combining && !onePotCan && <div className="tiny muted">No single pot has {pkr(t.amount)}, so pick a few and choose how much comes from each.</div>}
+          {combining ? <PotShares total={total} pots={pots} choices={choices} shares={shares} onChange={(s) => { touched.current = true; setShares(s); }} /> : <div className="ro-pots">
             {choices.map((p) => (
               <button key={p.id} type="button" aria-pressed={pot === p.id} className={`ro-pot${pot === p.id ? ' on' : ''}${short(p) ? ' short' : ''}`} disabled={short(p)}
                 title={short(p) ? `${potLabel(p)} has ${pkr(p.balance)}` : undefined} onClick={() => setPot(p.id)}>
@@ -213,8 +230,14 @@ function ReviewCard({ t, pots, accounts, sug, onSkip, ai }: { t: Transaction; po
                 {short(p) && <span className="chip-note">has {pkr(p.balance)}</span>}
               </button>
             ))}
-          </div>
-          {anyShort && <div className="tiny muted">Greyed pots don’t have enough in them<InfoTip>Move money into one first, or split the payment across pots.</InfoTip></div>}
+          </div>}
+          {!combining && anyShort && <div className="tiny muted">{onePotCan || !out ? 'Greyed pots don’t have enough in them' : 'All your pots together don’t have enough for this'}<InfoTip>{canCombine ? 'Pay from more than one pot, or move money into one first.' : 'Move money into one first, or set your pots’ amounts on the Pots page if they are out of step.'}</InfoTip></div>}
+          {canCombine && (onePotCan || !combining) && (
+            <button type="button" className="link-btn ps-switch" disabled={busy} onClick={() => {
+              if (!combining && !shares.length && pot !== null) setShares([{ pot, set: null }]);
+              setSeveral(!combining);
+            }}><Layers size={14} /> {combining ? 'Pay from one pot' : 'Pay from more than one pot'}</button>
+          )}
           {!out && !isLoan && unalloc && (
             <div className="chips">
               {liveAccounts.map((a) => (

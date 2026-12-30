@@ -13,7 +13,7 @@ from sqlalchemy import func
 from app.models import Counterparty, Intent, Loan, LoanPayment, ReviewItem, Transaction, TxnStatus, User
 from app.money import to_paisa, to_pkr
 from app.schemas import (
-    AssignIn, SplitIn, SplitPartOut, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
+    AssignIn, SplitIn, SplitPartOut, TransferSortIn, LoanSortIn, LoanSortOut, PotMoveIn, TransferPendingOut, TransferPotsIn, CounterpartyOut, CounterpartyPatch, EmailIn, EmailResult, ImportIn, MergeIn, ImportResult, PotShareIn, ReviewOut, SuggestionOut, TransactionCreated, TransactionIn, TransactionOut,
 )
 from app import forwarding
 from app.services import counterparties, imports, ingest, labels, ledger, loans, notify, rules, splits, suggest
@@ -30,12 +30,17 @@ def part_outs(db: Session, parent_ids: list[int]) -> dict[int, list[SplitPartOut
     pays = {p.transaction_id: p for p in db.scalars(select(LoanPayment).where(
         LoanPayment.transaction_id.in_([r.id for r in rows]))) } if rows else {}
     names = {l.id: l.person for l in db.scalars(select(Loan).where(Loan.id.in_([p.loan_id for p in pays.values()])))} if pays else {}
+    # Who a loan is with when it hangs on the payment itself, because several pots paid for it (REQ-REV-15)
+    who: dict[int, str] = dict(db.execute(select(Loan.transaction_id, Loan.person).where(Loan.transaction_id.in_(parent_ids))).all())
+    for col in (LoanPayment.transaction_id, LoanPayment.settlement_txn_id):
+        who |= dict(db.execute(select(col, Loan.person).join(Loan, Loan.id == LoanPayment.loan_id).where(col.in_(parent_ids))).all())
     out: dict[int, list[SplitPartOut]] = {}
     for r in rows:
         pay = pays.get(r.id)
         out.setdefault(r.parent_id, []).append(SplitPartOut(
             id=r.id, amount=to_pkr(r.amount), intent=r.intent, pot_id=r.pot_id, account_id=r.account_id,
-            loan_id=pay.loan_id if pay else None, loan_person=names.get(pay.loan_id) if pay else None))
+            loan_id=pay.loan_id if pay else None, loan_person=names.get(pay.loan_id) if pay
+            else who.get(r.parent_id) if r.intent in LOAN_INTENTS else None))
     return out
 
 
@@ -62,6 +67,16 @@ def list_transactions(status_: TxnStatus | None = Query(None, alias="status"), l
     rows = list(db.scalars(q))
     parts = part_outs(db, [t.id for t in rows if t.status == TxnStatus.assigned])
     return [txn_out(t, parts.get(t.id)) for t in rows]
+
+
+def _shares(pots: list[PotShareIn] | None) -> list[tuple[int, int]] | None:
+    """What each pot pays, when several pay together (REQ-REV-15)."""
+    if not pots:
+        return None
+    try:
+        return [(p.pot_id, to_paisa(p.amount)) for p in pots]
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Enter each amount as a number") from exc
 
 
 @router.post("/transactions/{txn_id}/split", response_model=TransactionOut, tags=["review"])
@@ -111,7 +126,8 @@ def sort_as_loan(txn_id: int, body: LoanSortIn, user: User = Depends(current_use
     v = loans.sort_as_loan(db, user.id, txn_id, action=loans.LoanAction(body.action), pot_id=body.pot_id,
                            loan_id=body.loan_id, person=body.person, due_at=due, note=body.note,
                            person_id=body.person_id, kind=body.kind,
-                           keep_extra=body.extra == "keep", extra_pot_id=body.extra_pot_id)
+                           keep_extra=body.extra == "keep", extra_pot_id=body.extra_pot_id,
+                           shares=_shares(body.pots))
     from app.routers.loans import loan_out
     from app.services import peers
     peers.push(db, user.id)
@@ -152,11 +168,15 @@ def assign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db: 
     _no_loans_here(body.intent)
     if body.intent == Intent.own_transfer:  # never one-sided: needs its other side (REQ-CPY-09)
         return txn_out(ledger.complete_transfer(db, user.id, txn_id))
-    t = ledger.assign_transaction(db, user.id, txn_id, body.intent, body.pot_id,
-                                  operation_id=body.operation_id, to_account_id=body.account_id)
+    shares = _shares(body.pots)
+    if shares:
+        t = splits.pay_from_pots(db, user.id, txn_id, body.intent, shares, operation_id=body.operation_id)
+    else:
+        t = ledger.assign_transaction(db, user.id, txn_id, body.intent, body.pot_id,
+                                      operation_id=body.operation_id, to_account_id=body.account_id)
     if body.label_id is not None:   # after sorting, so a refused sort leaves the label alone too
         t = labels.set_label(db, user.id, txn_id, body.label_id)
-    return txn_out(t)
+    return txn_out(t, part_outs(db, [t.id]).get(t.id) if shares else None)
 
 
 @router.post("/transactions/{txn_id}/discard", response_model=TransactionOut, tags=["review"])
@@ -187,6 +207,9 @@ def reassign(txn_id: int, body: AssignIn, user: User = Depends(current_user), db
         if t is not None and t.user_id == user.id and t.intent == Intent.own_transfer and t.related_txn_id:
             return txn_out(t)  # already a complete transfer: nothing to change
         return txn_out(ledger.complete_transfer(db, user.id, txn_id))
+    if (shares := _shares(body.pots)):
+        t = splits.pay_from_pots(db, user.id, txn_id, body.intent, shares, operation_id=body.operation_id)
+        return txn_out(t, part_outs(db, [t.id]).get(t.id))
     return txn_out(ledger.reassign_transaction(db, user.id, txn_id, body.intent, body.pot_id))
 
 

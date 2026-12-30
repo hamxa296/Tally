@@ -40,12 +40,13 @@ export function loanReady(c: LoanChoice) {
   return c.action === 'repay' ? c.loanId != null || c.settleWith != null : c.action != null && c.who != null;
 }
 
-export function sortLoan(t: Transaction, c: LoanChoice, potId: number) {
+/** `pots`: several pots pay for it together (REQ-REV-15); potId is then null. */
+export function sortLoan(t: Transaction, c: LoanChoice, potId: number | null, pots?: { pot_id: number; amount: string }[]) {
   if (c.action === 'repay' && c.settleWith != null) {
-    return api.sortAsLoan(t.id, { action: 'settle', pot_id: potId, person_id: c.settleWith });
+    return api.sortAsLoan(t.id, { action: 'settle', pot_id: potId, pots, person_id: c.settleWith });
   }
   return api.sortAsLoan(t.id, {
-    action: c.action === 'claim' ? 'lend' : c.action!, kind: c.action === 'claim' ? 'claim' : 'loan', pot_id: potId, loan_id: c.action === 'repay' ? c.loanId : null,
+    action: c.action === 'claim' ? 'lend' : c.action!, kind: c.action === 'claim' ? 'claim' : 'loan', pot_id: potId, pots, loan_id: c.action === 'repay' ? c.loanId : null,
     extra: c.action === 'repay' && c.extra === 'keep' ? 'keep' : 'owe_back', extra_pot_id: c.action === 'repay' && c.extra === 'keep' ? c.extraPot ?? null : null,
     person_id: c.action === 'repay' ? null : c.who?.id ?? null, person: c.action === 'repay' || c.who?.id != null ? null : c.who?.name ?? null, due_at: c.action !== 'repay' && c.due ? `${c.due}T12:00:00+05:00` : null,
   });

@@ -1019,9 +1019,10 @@ def unassign_transaction(db: Session, user_id: int, transaction_id: int, operati
             raise InvalidOperation("This is one part of a split payment; undo the split on the payment itself")
         from app.services import moves
         moves.cancel_for(db, txn.id)
-        for part in db.scalars(select(Transaction).where(Transaction.parent_id == txn.id)):
+        for part in db.scalars(select(Transaction).where(Transaction.parent_id == txn.id)).all():
             if part.intent in (Intent.loan_given, Intent.loan_repayment):
                 _unlink_loan(db, part)  # a part's repayment goes with it (REQ-REV-08)
+                _unlink_loan(db, txn)   # or the one loan its pots paid for together (REQ-REV-15)
             db.delete(part)
         db.flush()
         if txn.intent in (Intent.loan_given, Intent.loan_repayment):

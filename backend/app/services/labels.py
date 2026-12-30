@@ -13,7 +13,7 @@ import re
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.models import Counterparty, Direction, Label, Transaction
+from app.models import Counterparty, Direction, Intent, Label, Transaction
 from app.services.ledger import InvalidOperation, NotFound, _owned, atomic
 
 # Name, colour. Chosen for Pakistani students; anything can be renamed or archived.
@@ -108,7 +108,12 @@ def set_label(db: Session, user_id: int, txn_id: int, label_id: int | None, reme
     """Label one payment. The choice is remembered for its payee and given to their unlabelled payments."""
     with atomic(db):
         txn = _owned(db, Transaction, txn_id, user_id)
-        txn.label_id = owned(db, user_id, label_id)
+        old, txn.label_id = txn.label_id, owned(db, user_id, label_id)
+        # Reviews count the parts of a split, so they follow the payment's label unless they have their own
+        for part in db.scalars(select(Transaction).where(
+                Transaction.parent_id == txn.id, Transaction.intent.in_([Intent.purchase, Intent.other]))):
+            if part.label_id is None or part.label_id == old:
+                part.label_id = txn.label_id
         if remember and txn.counterparty_id and label_id is not None:
             cp = db.get(Counterparty, txn.counterparty_id)
             if cp is not None and not cp.is_self:
